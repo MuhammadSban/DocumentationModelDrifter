@@ -33,8 +33,10 @@ Add `Source/models/scope.schema.json`, with shape only and no `schema_version`. 
 
 `ownership.schema.json` runs first in `read_sources` and refuses everything `_ownership_rule` refuses: a non-object, rules that are not a list, a rule without a string pattern and a list of string owners. The existing `ownership-*` cases of `test_a_bad_model_file_is_invalid_models_naming_it` keep holding through the schema.
 
-- Files: `Source/drifter/check.py`
-- Check: `python -m pytest tests/drifter/test_cli.py -q -k "bad_model_file or ownership"` → all pass
+Its stale comment goes with it: `tests/drifter/test_cli.py`'s OWNED fixture says it "passes the hand-written ownership rule".
+
+- Files: `Source/drifter/check.py`, `tests/drifter/test_cli.py` (comment only)
+- Check: `python -m pytest tests/drifter/test_cli.py -q -k "bad_model_file or ownership" && git grep -n "_ownership_rule\|passes the hand-written ownership rule" -- Source tests` → all pass, and the grep prints nothing
 - Trailer: `Step: 2/4`
 
 ### Step 3/4: Make a missing schema file an error
@@ -57,7 +59,7 @@ Delete the two lines in `_schema_rule` that skip a missing schema, so reading th
 - The W3-1 row of `docs/state/WORK-ITEMS.md`, in full: it says build order step 1.1, not 1.2. Its Item says `_scope_rule` shrinks to the level loop and `_ownership_rule` is deleted, rather than both being deleted, and it drops "The model loader trusts validated input". Its Touches drops `Frontend/model_loader.py`, which keeps its own checks until 2.2. Its Done when says `_ownership_rule` is gone and `_scope_rule` holds only the level loop.
 
 - Files: `docs/diagrams/models-folder.md`, `docs/base/specifications.md`, `docs/diagrams/model-seam.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/behavior.md`, `docs/state/WORK-ITEMS.md`, `Source/drifter/check.py` (comment only)
-- Check: `git grep -n "W3-1 adds it\|no schema yet\|written no schema\|shares one layout: a .schema_version\|build order step 1.2): add .scope.schema\|the two hand-written rules are gone" -- docs/diagrams docs/base docs/state Source` → prints nothing
+- Check: `git grep -n "W3-1 adds it\|no schema yet\|written no schema\|shares one layout: a .schema_version\|E (build order step 1.2)\|the two hand-written rules are gone\|The model loader trusts validated input\|A schema_version field; a schema change bumps\|JSON Schemas of structural, behavioral and ownership" -- docs/diagrams docs/base docs/state Source` → prints nothing
 - Trailer: `Step: 4/4`
 
 ## Done criteria
@@ -87,6 +89,34 @@ This Epic's own:
 none: the card's open points were ruled before this draft (SCOPE-1, REF-3), and the card itself settles the rest (shape only, unknown keys allowed, a plain exception for a missing schema).
 
 ## Review
+
+REVISE · design-reviewer at c0212c2 · 2026-12-05
+
+- Step 4's check must catch each line the step says it fixes. Today the alternative `build order step 1.2): add .scope.schema` matches nothing. The row reads `**E (build order step 1.2)**: add`, with `**` between `)` and `:`, so `git grep -n "build order step 1.2): add .scope.schema" -- docs/state` prints nothing already. The check would pass with "step 1.2" left in the row. Replace that alternative with one that matches today, such as `E (build order step 1.2)`. Also add alternatives for the other lines that the step names and the check does not cover. Each must match today and print nothing once fixed: `The model loader trusts validated input` (`WORK-ITEMS.md:197`); `A schema_version field; a schema change bumps` (`specifications.md:298`, RULED/SCOPE-1); and `JSON Schemas of structural, behavioral and ownership` (`specifications.md:772`; do not use the bare `all three exist`, which also matches the closed W0-4 row at `WORK-ITEMS.md:101`). (EPIC.md, Step 4 check)
+- Step 2 must also fix the comment at `tests/drifter/test_cli.py:250`, "passes the hand-written ownership rule", which goes stale when `_ownership_rule` is deleted. Add `tests/drifter/test_cli.py` to Step 2's Files, and add `passes the hand-written ownership rule` to a check that runs over `tests` only. The bare `hand-written ownership rule` also matches `specifications.md:285`, which means something else and stays. (`tests/drifter/test_cli.py:250`)
+- All five findings of the earlier run are answered on disk:
+  - Step 4 rewrites the whole W3-1 row.
+  - Step 4 now covers `models-folder.md:5`, and its check matches it.
+  - Done 2 diffs from `87e34eb...HEAD`.
+  - The INV-2 row quotes `INVARIANTS.md:17`, and the old property is now E10-1.
+  - Steps 1 and 3 name the five tests that Done 8 selects. Today Done 8's `-k` selects 0 of 98, so none of the new names collides with an existing test.
+- Holds, re-checked at c0212c2:
+  - `_schema_rule` skips a missing schema (`check.py:476-477`).
+  - `read_sources` runs the schemas before the two rules (`check.py:308-313`).
+  - Neither `generate_models` (`:356`) nor `regenerate_models` (`:380`) runs a schema.
+  - `_allowed` refuses a float (`:162-164`).
+  - `ownership.schema.json` is a superset of `_ownership_rule` (`check.py:504-515`).
+  - `DEFAULT_SCOPE` (`:35`).
+  - The package-data glob (`pyproject.toml:21-22`).
+  - `_crash` (`api.py:77-82`).
+  - `init` and `update` both sit inside `except DriftError` (`cli.py:57-67`).
+  - The only direct test is at `test_cli.py:783`.
+  - Today's messages stay compatible: `test_a_bad_model_file_is_invalid_models_naming_it` asserts only the code and `models/<name>` (`test_cli.py:288-292`), and the schema message keeps both. No contract text quotes the old messages (`git grep "list of patterns\|not a JSON object" -- docs/contract`).
+  - The baselines run green: `test_cli.py` gives 98 passed; Step 2's `-k` gives 23 passed; E10-1's `-k` gives 57 passed; `tests/drifter tests/ownership` gives 123 passed; `test_model_golden.py` gives 32 passed and 0 skipped; `lint-imports` gives 5 kept, 0 broken; and Done 12 prints 3 today.
+  - The filled-copy check prints nothing for EPIC.md or DESIGN.md.
+- Open questions: none is open. SCOPE-1 and REF-3 rule the card's open points, and the card settles the rest.
+
+Earlier run:
 
 REVISE · design-reviewer at 40bbae3 · 2026-12-05
 
