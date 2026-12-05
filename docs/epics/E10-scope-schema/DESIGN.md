@@ -46,5 +46,6 @@ Models that change:
 | ID | What must stay true | Check |
 |---|---|---|
 | INV-1 | The same repository version, `/models` and tool version give byte-identical models and answers; the published goldens do not move. | `python -m pytest tests/connector/test_model_golden.py -q -rs` → passed, 0 skipped; `git diff --stat 87e34eb HEAD -- docs/contract` → empty |
-| INV-2 | No change to how ownership or scope rules are judged: a scope.json that passes today still passes, unknown keys included, and every malformed file still gives INVALID_MODELS. | `python -m pytest tests/drifter tests/ownership -q` → all pass |
+| INV-2 | A commit that changes a file its author does not own is a violation, and no author can change the ownership or scope rules to pass their own change (`INVARIANTS.md:17`). This Epic leaves it as it is: it changes how the shape of `/models` is checked, not which commits are judged or against which rules, and the self-grant gap stays where W0-7 puts it, steps 3.2, 3.3, 8.4 and 8.6. | `python -m pytest tests/drifter tests/ownership -q` → all pass |
+| E10-1 | A scope.json that passes today still passes, unknown keys included, and every malformed scope.json or ownership.json still gives INVALID_MODELS. | `python -m pytest tests/drifter/test_cli.py -q -k "bad_model_file or scope or level or volatility"` → all pass |
 | INV-3 | Module boundaries unchanged. | `PYTHONPATH=Source lint-imports` → contracts kept |

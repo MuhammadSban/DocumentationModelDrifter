@@ -21,9 +21,9 @@ One commit per step, made after the step's check passes.
 ### Step 1/4: Check scope.json's shape with scope.schema.json
 
 Add `Source/models/scope.schema.json`, with shape only and no `schema_version`. `_scope_rule` keeps only the `PARAMETERS` level loop. `generate_models` and `regenerate_models` call `_schema_rule("scope.json", …)` before `_scope_rule`. `read_sources` already runs `_schema_rule` on every file. The direct test of `_scope_rule` in `test_every_declared_parameter_is_read_validated_and_defaulted` is replaced by tests through `read_sources` and the CLI:
-- a verbosity of 3.0 gives INVALID_MODELS;
-- an unknown key is accepted;
-- `drifter init --force` and `drifter update` on a committed scope.json whose `include` is not a list end with INVALID_MODELS and exit 2.
+- `test_a_scope_level_of_3_0_is_invalid_models`: a verbosity of 3.0 gives INVALID_MODELS;
+- `test_an_unknown_scope_key_is_accepted`: an unknown key is accepted;
+- `test_init_on_a_scope_whose_include_is_not_a_list_is_invalid_models` and `test_update_on_a_scope_whose_include_is_not_a_list_is_invalid_models`: `drifter init --force` and `drifter update` on a committed scope.json whose `include` is not a list end with INVALID_MODELS and exit 2.
 
 - Files: `Source/models/scope.schema.json` (new), `Source/drifter/check.py`, `tests/drifter/test_cli.py`
 - Check: `python -m pytest tests/drifter/test_cli.py -q` → all pass, none skipped
@@ -39,7 +39,7 @@ Add `Source/models/scope.schema.json`, with shape only and no `schema_version`. 
 
 ### Step 3/4: Make a missing schema file an error
 
-Delete the two lines in `_schema_rule` that skip a missing schema, so reading the file raises `FileNotFoundError`, a plain exception and not a `DriftError`. A new test runs `read_sources` with the `models` package's resources pointed at a copy that lacks one schema file.
+Delete the two lines in `_schema_rule` that skip a missing schema, so reading the file raises `FileNotFoundError`, a plain exception and not a `DriftError`. A new test runs `read_sources` with the `models` package's resources pointed at a copy that lacks one schema file: `test_a_missing_schema_file_is_an_error_not_invalid_models`.
 
 - Files: `Source/drifter/check.py`, `tests/drifter/test_cli.py`
 - Check: `python -m pytest tests/drifter/test_cli.py -q -k missing_schema` → 1 passed
@@ -47,16 +47,17 @@ Delete the two lines in `_schema_rule` that skip a missing schema, so reading th
 
 ### Step 4/4: Bring the docs and models in line (R2, R6)
 
+- `docs/diagrams/models-folder.md:5`: the shared layout's `schema_version` is narrowed to the three models that have one (SCOPE-1).
 - `docs/diagrams/models-folder.md:20`: names `scope.schema.json`, which checks shape only, with the levels in `PARAMETERS`.
 - `docs/base/specifications.md`: at :298 the `schema_version` bullet is narrowed to the three models that have one (SCOPE-1); at :772-773 the settled list names all four schemas.
 - `docs/diagrams/model-seam.md`: the core row names `scope.schema.json`.
 - The comment of `_schema_rule`: no longer speaks of a model whose owner has written no schema.
 - `docs/diagrams/data-flow.md`: `read_sources`'s row, and the `init` and `update` validation.
 - `docs/diagrams/behavior.md`: the 500 `ANALYSIS_FAILED` row and the `Checking drift` edge.
-- The W3-1 row of `docs/state/WORK-ITEMS.md`: its Touches drops `Frontend/model_loader.py`, which keeps its own checks until 2.2.
+- The W3-1 row of `docs/state/WORK-ITEMS.md`, in full: it says build order step 1.1, not 1.2. Its Item says `_scope_rule` shrinks to the level loop and `_ownership_rule` is deleted, rather than both being deleted, and it drops "The model loader trusts validated input". Its Touches drops `Frontend/model_loader.py`, which keeps its own checks until 2.2. Its Done when says `_ownership_rule` is gone and `_scope_rule` holds only the level loop.
 
 - Files: `docs/diagrams/models-folder.md`, `docs/base/specifications.md`, `docs/diagrams/model-seam.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/behavior.md`, `docs/state/WORK-ITEMS.md`, `Source/drifter/check.py` (comment only)
-- Check: `git grep -n "W3-1 adds it\|no schema yet\|written no schema" -- docs/diagrams docs/base Source` → prints nothing
+- Check: `git grep -n "W3-1 adds it\|no schema yet\|written no schema\|shares one layout: a .schema_version\|build order step 1.2): add .scope.schema\|the two hand-written rules are gone" -- docs/diagrams docs/base docs/state Source` → prints nothing
 - Trailer: `Step: 4/4`
 
 ## Done criteria
@@ -66,7 +67,7 @@ Each line is a command and the output that means done. The auditor re-runs every
 Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
-2. Spec lines updated: `git diff --stat main...HEAD -- docs/base/specifications.md` → every spec line this Epic made wrong is in the diff; empty when the Epic changes no behavior
+2. Spec lines updated: `git diff --stat 87e34eb...HEAD -- docs/base/specifications.md` (87e34eb is this Epic's base; the local `main` is behind it) → every spec line this Epic made wrong is in the diff; empty when the Epic changes no behavior
 3. No open row for this Epic: `git grep -n "E10" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
@@ -87,4 +88,23 @@ none: the card's open points were ruled before this draft (SCOPE-1, REF-3), and 
 
 ## Review
 
-pending: the design reviewer writes its verdict here.
+REVISE · design-reviewer at 40bbae3 · 2026-12-05
+
+- Step 4 must bring the whole W3-1 row in line, not only its Touches. The row still says "build order step 1.2", "delete the hand-written `_scope_rule` and `_ownership_rule` checks", "The model loader trusts validated input" and, as Done, "the two hand-written rules are gone". The Epic keeps `_scope_rule`'s level loop and leaves the loader alone, so the lower doc must be fixed in the same change (CLAUDE.md, authority order). (`docs/state/WORK-ITEMS.md:197`)
+- Step 4 must also narrow `docs/diagrams/models-folder.md:5`, "Every model file shares one layout: a `schema_version`". That is the same claim SCOPE-1 narrows at `specifications.md:298`, and it sits in a level-6 model that the Epic already edits. Extend Step 4's check so that it catches this line. (RULED/SCOPE-1; `docs/diagrams/models-folder.md:5`)
+- Done 2 must diff from the base, `87e34eb...HEAD`, not from `main...HEAD`. The local `main` and `origin/main` (0407ac8) are both behind 87e34eb, so `git diff --stat main...87e34eb -- docs/base/specifications.md` already shows 44 changed lines from 896d40f and 87e34eb before E10 does anything. As written, the line cannot show which spec lines this Epic changed. (EPIC.md, Done 2)
+- DESIGN.md's INV-2 row must state INV-2 as `INVARIANTS.md:17` gives it ("no author can change the ownership or scope rules to pass their own change") and say why the Epic leaves it as it is. As drafted, the row paraphrases INV-2 into a different property ("a scope.json that passes today still passes ... every malformed file still gives INVALID_MODELS"). Keep that property, but as this Epic's own must-stay-true row, not under the INV-2 id. (`docs/invariants/INVARIANTS.md:17`; DESIGN.md, Must stay true)
+- Steps 1 and 3 must give the new tests the names that Done 8 selects with `-k` (`scope_level_of_3_0`, `unknown_scope_key`, `init_on_a_scope`, `update_on_a_scope`, `missing_schema`). The steps do not name them today, so "5 passed" depends on names the builder may not choose. (EPIC.md, Steps 1 and 3; Done 8)
+- Holds: every other premise and cited location was checked against the disk, and each holds:
+  - `_schema_rule` skips a missing schema (`check.py:476-477`).
+  - `read_sources` runs the schemas before `_scope_rule` and `_ownership_rule` (`check.py:308-313`).
+  - `generate_models` and `regenerate_models` call `_scope_rule` with no schema check (`check.py:356`, `:380`).
+  - `_allowed` refuses a float (`check.py:162-164`).
+  - `ownership.schema.json` refuses everything `_ownership_rule` refuses.
+  - `DEFAULT_SCOPE` (`check.py:35`).
+  - The package-data glob (`pyproject.toml:21-22`).
+  - `_crash` (`api.py:78-82`) and `except DriftError` (`cli.py:65`).
+  - The one direct test (`test_cli.py:783`), `models-folder.md:20` and `specifications.md:298` and `:772-773`.
+  - The baselines run green: `test_cli.py` gives 98 passed; `test_model_golden.py` gives 32 passed and 0 skipped; the Step 2 `-k` selects 23; `lint-imports` keeps 5 contracts; and the Done 12 wheel check runs and prints 3 today.
+  - The filled-copy check prints nothing for EPIC.md or DESIGN.md.
+- Open questions: none is open. The draft's "none" holds, because SCOPE-1 and REF-3 rule the card's open points and the card settles the rest.
