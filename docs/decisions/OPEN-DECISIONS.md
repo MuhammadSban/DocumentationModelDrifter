@@ -8,12 +8,6 @@ An index only: the detail stays in the file each row names. Paths are relative t
 - **Adding a row.** The design reviewer settles what it can first; only what is left gets a row.
 - **Ruling on a row.** The human moves it to `decisions/RULED/`. Agents never write there. After that, agents cite the ruling.
 
-## The self-grant hole
-
-| ID | Question | Options + recommendation | Epic | Blocks | Since |
-|---|---|---|---|---|---|
-| W0-7 | How is the ownership and scope self-grant hole closed, including gaps G1 to G4, and `scope.json`'s `verbosity` and `volatility`? | S1 rules from the base, S2 rules from each commit's parent, S3 flag every rules change, S4 GitHub enforces it. Recommended, not decided: S1 + S4. Detail: `state/WORK-ITEMS.md`, "W0-7 in detail". | none yet | W3-5, W4-1, W4-7 | 2026-11-05 |
-
 ## Model generation parameters, and verbosity (N7)
 
 Detail for all three: `closed/E02-model-parameters/EPIC.md`, "Open questions", and its `DESIGN.md`.
