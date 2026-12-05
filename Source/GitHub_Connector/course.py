@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import sys
 import threading
@@ -22,8 +23,9 @@ UNCOUNTED = frozenset({"course.py"})
 
 # words the report's basis, the reference service's sentence with our package and method
 BASIS = (
-    f"Executable source lines of the {PACKAGE} package's v1 modules, the course routes excepted, "
-    "executed while handling requests since this session was set up (coverage.py statement lines, Python line events, line coverage)"
+    f"Executable source lines inside functions of the {PACKAGE} package's v1 modules, the course routes excepted; "
+    "import-time lines (imports, class bodies, constants, definitions) are not counted, since they run before any session. "
+    "Executed while handling requests since this session was set up (coverage.py statement lines, Python line events, line coverage)"
 )
 
 
@@ -121,7 +123,7 @@ class LineMonitor:
 
 
 class Statements:
-    # counts the package's executable lines the way coverage.py does, parsing each file once
+    # counts the package's executable lines inside functions the way coverage.py does, parsing each file once
 
     def __init__(self, root: Path) -> None:
         self._root = root
@@ -138,8 +140,18 @@ class Statements:
         # parses a file once, the deployed source never changes while the process runs
         if path not in self._parsed:
             reporter = PythonFileReporter(path, coverage=self._coverage)
-            self._parsed[path] = (reporter, set(reporter.lines()))
+            self._parsed[path] = (reporter, set(reporter.lines()) & self._in_functions(path))
         return self._parsed[path]
+
+    @staticmethod
+    def _in_functions(path: str) -> set[int]:
+        # lists the lines of every function body, the only lines a request can run; the rest run at import
+        lines: set[int] = set()
+        for node in ast.walk(ast.parse(Path(path).read_text("utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for statement in node.body:
+                    lines.update(range(statement.lineno, (statement.end_lineno or statement.lineno) + 1))
+        return lines
 
     def count(self, executed: dict[str, set[int]]) -> tuple[int, int]:
         # returns (covered, total), mapping each executed line to the statement it belongs to
