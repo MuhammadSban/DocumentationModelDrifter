@@ -36,7 +36,7 @@ Add `Source/models/scope.schema.json`, with shape only and no `schema_version`. 
 Its stale comment goes with it: `tests/drifter/test_cli.py`'s OWNED fixture says it "passes the hand-written ownership rule".
 
 - Files: `Source/drifter/check.py`, `tests/drifter/test_cli.py` (comment only)
-- Check: `python -m pytest tests/drifter/test_cli.py -q -k "bad_model_file or ownership" && git grep -n "_ownership_rule\|passes the hand-written ownership rule" -- Source tests` → all pass, and the grep prints nothing
+- Check: `python -m pytest tests/drifter/test_cli.py -q -k "bad_model_file or ownership" && git grep -nw "_ownership_rule\|passes the hand-written ownership rule" -- Source tests` → all pass, and the grep prints nothing
 - Trailer: `Step: 2/4`
 
 ### Step 3/4: Make a missing schema file an error
@@ -75,9 +75,9 @@ Baseline, the same for every Epic:
 
 This Epic's own:
 
-5. `_ownership_rule` is gone: `git grep -n "_ownership_rule" -- Source tests` → prints nothing
+5. `_ownership_rule` is gone: `git grep -nw "_ownership_rule" -- Source tests` → prints nothing
 6. `_scope_rule` holds only the level loop: `git grep -n -A10 "def _scope_rule" -- Source/drifter/check.py` → the body is a comment and the `for key, (_, allowed) in PARAMETERS.items()` loop, with no `isinstance(scope, dict)` and no `include` or `exclude`
-7. The direct test of `_scope_rule` is replaced: `git grep -n "_scope_rule" -- tests` → prints nothing
+7. The direct test of `_scope_rule` is replaced: `git grep -nw "_scope_rule" -- tests` → prints nothing
 8. The new tests pass through `read_sources` and the CLI: `python -m pytest tests/drifter/test_cli.py -q -k "scope_level_of_3_0 or unknown_scope_key or init_on_a_scope or update_on_a_scope or missing_schema"` → 5 passed
 9. pytest is green: `python -m pytest -q` → 0 failed (`tests/connector/test_golden.py` may skip only when the fixture repository cannot be reached)
 10. The goldens are byte-identical, and their test runs: `python -m pytest tests/connector/test_model_golden.py -q -rs` → all passed, 0 skipped; and `git diff --stat 87e34eb HEAD -- docs/contract` → prints nothing
@@ -89,6 +89,18 @@ This Epic's own:
 none: the card's open points were ruled before this draft (SCOPE-1, REF-3), and the card itself settles the rest (shape only, unknown keys allowed, a plain exception for a missing schema).
 
 ## Review
+
+REVISE · design-reviewer at f8f6d56 · 2026-12-05
+
+- Step 2's check and Done 5 must use a pattern that cannot match another name. Today `git grep -n "_ownership_rule" -- Source tests` also prints `tests/connector/test_javascript_analysis.py:108`, `test_javascript_changes_are_judged_by_existing_ownership_rules`, which contains `_ownership_rule` and stays. Neither line can ever print nothing, so Step 2 can never pass and Done 5 can never hold. Add `-w`: `git grep -nw "_ownership_rule\|passes the hand-written ownership rule" -- Source tests` in Step 2 and `git grep -nw "_ownership_rule" -- Source tests` in Done 5. Run today, `-w` prints only `check.py:313`, `check.py:504` and `test_cli.py:250`, the three lines the Epic removes. (`tests/connector/test_javascript_analysis.py:108`; EPIC.md, Step 2 check and Done 5)
+- Both findings of the c0212c2 run are answered on disk:
+  - Step 4's check has an alternative for each line the step names, and each matches today: `W3-1 adds it` (`models-folder.md:20`), `written no schema` (`check.py:474`), `shares one layout: a .schema_version` (`models-folder.md:5`), `E (build order step 1.2)`, `the two hand-written rules are gone` and `The model loader trusts validated input` (`WORK-ITEMS.md:197`), `A schema_version field; a schema change bumps` (`specifications.md:298`) and `JSON Schemas of structural, behavioral and ownership` (`specifications.md:772`).
+  - Step 2 now names `tests/drifter/test_cli.py` and its check covers `passes the hand-written ownership rule` (`test_cli.py:250`) over `Source tests` only.
+- Holds, re-checked at f8f6d56: `_schema_rule` skips a missing schema (`check.py:476-477`); `read_sources` runs the schemas before `_scope_rule` and `_ownership_rule` (`check.py:308-313`); `generate_models` (`:356`) and `regenerate_models` (`:380`) call `_scope_rule` with no schema; `_allowed` refuses a float (`:162-164`); `_ownership_rule` (`:504-515`); the only direct test of `_scope_rule` (`test_cli.py:783`); `test_cli.py` gives 98 passed; Done 8's `-k` selects 0 today, so no new name collides; `git grep -n "E10" -- docs/decisions/OPEN-DECISIONS.md` prints nothing. Nothing contradicts SCOPE-1, REF-3, OWN-1 or `INVARIANTS.md:17`. DESIGN.md exists, as the Epic changes four models.
+- The filled-copy check prints nothing for EPIC.md or DESIGN.md once the c0212c2 text below reads `models/NAME`.
+- Open questions: none is open. SCOPE-1 and REF-3 rule the card's open points, and the card settles the rest.
+
+Earlier run:
 
 REVISE · design-reviewer at c0212c2 · 2026-12-05
 
@@ -111,7 +123,7 @@ REVISE · design-reviewer at c0212c2 · 2026-12-05
   - `_crash` (`api.py:77-82`).
   - `init` and `update` both sit inside `except DriftError` (`cli.py:57-67`).
   - The only direct test is at `test_cli.py:783`.
-  - Today's messages stay compatible: `test_a_bad_model_file_is_invalid_models_naming_it` asserts only the code and `models/<name>` (`test_cli.py:288-292`), and the schema message keeps both. No contract text quotes the old messages (`git grep "list of patterns\|not a JSON object" -- docs/contract`).
+  - Today's messages stay compatible: `test_a_bad_model_file_is_invalid_models_naming_it` asserts only the code and `models/NAME` (`test_cli.py:288-292`), and the schema message keeps both. No contract text quotes the old messages (`git grep "list of patterns\|not a JSON object" -- docs/contract`).
   - The baselines run green: `test_cli.py` gives 98 passed; Step 2's `-k` gives 23 passed; E10-1's `-k` gives 57 passed; `tests/drifter tests/ownership` gives 123 passed; `test_model_golden.py` gives 32 passed and 0 skipped; `lint-imports` gives 5 kept, 0 broken; and Done 12 prints 3 today.
   - The filled-copy check prints nothing for EPIC.md or DESIGN.md.
 - Open questions: none is open. SCOPE-1 and REF-3 rule the card's open points, and the card settles the rest.
