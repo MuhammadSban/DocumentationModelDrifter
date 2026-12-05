@@ -7,16 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from drifter.check import DriftError, _element_rule
-from models.behavioral_model import generate_behavioral
+from drifter.check import GENERATORS, DriftError, _element_rule
 from models.common import write_model
-from models.structural_model import generate_structural
-
-# lists the generators under test; an owner adds one line here to run the seam on theirs
-SEAM_GENERATORS = {
-    "behavioral": generate_behavioral,
-    "structural": generate_structural,
-}
 
 # holds each owner's <name>.schema.json, next to the generators
 SCHEMAS = Path(__file__).resolve().parents[2] / "Source" / "models"
@@ -67,20 +59,20 @@ def check_seam(name, model):
 
 
 @pytest.mark.parametrize("snippet", SNIPPETS)
-@pytest.mark.parametrize("name", SEAM_GENERATORS)
+@pytest.mark.parametrize("name", GENERATORS)
 def test_generator_meets_the_seam(name, snippet):
-    check_seam(name, SEAM_GENERATORS[name](SNIPPETS[snippet]))
+    check_seam(name, GENERATORS[name](SNIPPETS[snippet]))
 
 
 @pytest.mark.parametrize("snippet", SNIPPETS)
-@pytest.mark.parametrize("name", SEAM_GENERATORS)
+@pytest.mark.parametrize("name", GENERATORS)
 def test_generator_output_is_valid_against_its_schema(name, snippet):
     schema_path = SCHEMAS / f"{name}.schema.json"
     if not schema_path.exists():
         pytest.skip(f"{schema_path.name} is not written yet")
     import jsonschema
 
-    jsonschema.validate(SEAM_GENERATORS[name](SNIPPETS[snippet]), json.loads(schema_path.read_text("utf-8")))
+    jsonschema.validate(GENERATORS[name](SNIPPETS[snippet]), json.loads(schema_path.read_text("utf-8")))
 
 
 def element(element_id, **extra):

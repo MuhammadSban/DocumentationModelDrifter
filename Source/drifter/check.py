@@ -182,10 +182,7 @@ def generate_one(name: str, files: dict[str, str], verbosity: int = FULL) -> dic
 
 
 def model_differences(name: str, sources: Sources) -> list[dict]:
-    # regenerates one model and sets it against the committed one by element id; a model with no
-    # registered generator reports no differences
-    if name not in GENERATORS:
-        return []
+    # regenerates one model and sets it against the committed one by element id
     try:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing

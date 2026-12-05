@@ -80,4 +80,4 @@ flowchart TB
 
 - Its own snippet goldens pass: small code, exact expected JSON.
 - Output is byte-identical on Linux and Windows (REQ-07).
-- The shared seam test passes (`tests/common/test_seam.py`): element rule, unique ids, sorted lists, valid against the schema, `write_model` round trip.
+- The shared seam test passes (`tests/common/test_seam.py`): element rule, unique ids, sorted lists, valid against the schema, `write_model` round trip. The test imports `GENERATORS` from `drifter.check`, so a generator is registered and seam-tested in one PR.
