@@ -6,7 +6,7 @@ Filed by the human. Agents cite this ruling by its ID and act on it as written.
 
 ## Ruling
 
-The research runs before the tag: W5-1 (Phase 6 build order step 6.1), then step 6.2, the rulings on O1 to O5. It touches only research/ and the rulings, never Source/.
+The research runs before the tag: W5-1 (Phase 6 build order step 6.1), then step 6.2, the rulings on O1 to O5. It touches only docs/research/ and the rulings, never Source/. (Folder reworded by the human on 2026-12-06: the prototype of W5-1 was built under docs/research/, not a root research/.)
 
 The code is handed off to Barshan and runs after the tag: W5-2 (parse once) and W5-3 (the language waves, and Python steps a to d). W5-2 does not wait on W5-1.
 
