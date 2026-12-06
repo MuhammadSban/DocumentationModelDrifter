@@ -182,7 +182,7 @@ drifter 9.9.9
 ### 4. The two escapes
 
 - **A workflow command**, as `escapeData` and `escapeProperty` of the Actions toolkit do, in this order: `%` to `%25`, CR to `%0D`, LF to `%0A`; in the value of `file=` also `:` to `%3A` and `,` to `%2C`.
-- **The summary.** Every value from the answer, and nothing else: first `&` to `&amp;`, the less-than sign to `&lt;` and the greater-than sign to `&gt;`; then a backslash before each of backslash, backtick, `*`, `_`, `[`, `]` and the pipe; then LF to the three characters backslash, backslash, `n` and CR to backslash, backslash, `r`, which GitHub draws as `\n` and `\r`. So a table row stays one row and no value starts a line.
+- **The summary.** Every value from the answer but one, and nothing else. The one is a no-verdict `code`: it is only ever one of the contract's four names, checked before anything is written, so it is written as it is (`MODELS_NOT_FOUND`, not `MODELS\_NOT\_FOUND`); its `message` is escaped. The escape: first `&` to `&amp;`, the less-than sign to `&lt;` and the greater-than sign to `&gt;`; then a backslash before each of backslash, backtick, `*`, `_`, `[`, `]` and the pipe; then LF to the three characters backslash, backslash, `n` and CR to backslash, backslash, `r`, which GitHub draws as `\n` and `\r`. So a table row stays one row and no value starts a line.
 
 Both stdout and the summary file are written as bytes, UTF-8 with `errors="backslashreplace"`, so a name that is not UTF-8 (a lone surrogate from a JSON escape) is written as `\udc80` and never raises.
 
