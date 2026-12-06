@@ -116,7 +116,7 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 | No verdict: the file holds `drift` null and a `drift_error` | 2, also with `--advisory` | one `::error` with the code and the message | ⛔ No verdict |
 | No verdict: the file is missing, empty or not an answer, as after a check that ended in a traceback | 2, also with `--advisory` | one `::error` | ⛔ No verdict |
 
-A violation's annotation sits on its path, an ADDED or MODIFIED difference's on its file; a REMOVED difference has no file, since the answer cannot say the file still exists. The summary opens with the heading and a count line built before anything is cut, lists up to three tables (ownership violations, structural differences, behavioral differences) and ends with the drifter version. The exact strings are in `docs/epics/E13-reporter/DESIGN.md`, section 3, until that Epic closes, and then under `docs/closed/`.
+A violation's annotation sits on its path, an ADDED or MODIFIED difference's on its file; a REMOVED difference has no file, since the answer cannot say the file still exists. The summary opens with the heading and a count line built before anything is cut, lists up to three tables (ownership violations, structural differences, behavioral differences) and ends with the drifter version. The exact strings are in `docs/closed/E13-reporter/DESIGN.md`, section 3.
 
 ## The lifecycle's own transitions
 

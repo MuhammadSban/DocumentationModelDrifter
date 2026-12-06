@@ -1,6 +1,6 @@
 # E13: The reporter, drifter report
 
-Status: ratified · Owner: Claude (Fable 5.2)
+Status: closed · Owner: Claude (Fable 5.2)
 
 W-row: W4-3 in `docs/state/WORK-ITEMS.md` · Branch: `E13-reporter`
 
