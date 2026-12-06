@@ -208,20 +208,16 @@ typescript-rxjs typescript-interfaces.scm 1017 11 1 0 0 0 6 0 0 0 4 0 0 0 0 0 - 
 
 ## O3: Go import paths
 
-Two rows per repository: `with` and `without` `_test.go` files. `go_mod_files` is the number of modules in the repository. An import path is `inside` when it starts with the module path of the nearest `go.mod` above the importing file, `sibling` when it names another module of the same repository, `standard` when its first part has no dot, and `outside` otherwise. `no_package` counts the inside paths that name a folder with no Go file among the counted files. `pairs` is the number of distinct pairs of importing folder and imported folder inside one module, a package's own test package left out: the `imports` edges a `package` node kind would add. `packages` is the number of folders with a Go file: the nodes it would add.
+One row per repository: the counts with `_test.go` files, then the same counts without them, in the columns that end in `_without_tests`. `go_mod_files` is the number of modules in the repository. An import path is `inside` when it starts with the module path of the nearest `go.mod` above the importing file, `sibling` when it names another module of the same repository, `standard` when its first part has no dot, and `outside` otherwise. `no_package` counts the inside paths that name a folder with no Go file among the counted files. `pairs` is the number of distinct pairs of importing folder and imported folder inside one module, a package's own test package left out: the `imports` edges a `package` node kind would add. `packages` is the number of folders with a Go file: the nodes it would add.
 
 `python go_imports.py`
 
 ```
-repository go_mod_files tests files packages imports inside sibling standard outside no_package pairs
-go-prometheus 4 with 717 116 6459 1728 1 3149 1581 0 630
-go-prometheus 4 without 444 114 3518 955 1 1734 828 0 508
-go-gin 1 with 97 7 511 31 0 388 92 3 12
-go-gin 1 without 57 7 214 20 0 175 19 0 11
-go-cobra 1 with 36 2 190 12 0 167 11 0 1
-go-cobra 1 without 19 2 105 5 0 90 10 0 1
-go-caddy 1 with 389 50 3123 601 0 2095 427 0 214
-go-caddy 1 without 224 48 1923 419 0 1177 327 0 201
+repository go_mod_files files packages imports inside sibling standard outside no_package pairs files_without_tests packages_without_tests imports_without_tests inside_without_tests sibling_without_tests standard_without_tests outside_without_tests no_package_without_tests pairs_without_tests
+go-prometheus 4 717 116 6459 1728 1 3149 1581 0 630 444 114 3518 955 1 1734 828 0 508
+go-gin 1 97 7 511 31 0 388 92 3 12 57 7 214 20 0 175 19 0 11
+go-cobra 1 36 2 190 12 0 167 11 0 1 19 2 105 5 0 90 10 0 1
+go-caddy 1 389 50 3123 601 0 2095 427 0 214 224 48 1923 419 0 1177 327 0 201
 
 the modules: repository, folder of the go.mod file, module path
 go-prometheus compliance compliance

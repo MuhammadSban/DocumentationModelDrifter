@@ -43,7 +43,7 @@ Then, with that environment's `python`:
 | `python m1.py` | O2: parse failures per repository, before and after fix M1, and without Go's `_test.go` files; then each file that still fails | One row per repository |
 | `python duplicates.py` | O1: duplicate ids per repository and cause; the ids left after the proposed fix; the options for a Scala companion object and several Go `init` | Three tables |
 | `python duplicates.py --typescript` | The TypeScript test: duplicate ids with `method_signature` read everywhere and only inside an interface | Two rows per TypeScript repository |
-| `python go_imports.py` | O3: Go import paths inside and outside the module, and the package pairs | Two rows per Go repository |
+| `python go_imports.py` | O3: Go import paths inside and outside the module, and the package pairs, with and without `_test.go` files | One row per Go repository |
 | `python compare_python_edges.py` | O5: the edge comparison at the pinned commit | Exit 0; the last line is `154 of 154 edges identical` |
 | `python check_results.py` | Runs the six measurement commands again and checks `RESULTS.md` holds what they print | The last line is `RESULTS.md holds the output of 6 commands` |
 | `python bench.py` | Timings per repository | One row per repository |
