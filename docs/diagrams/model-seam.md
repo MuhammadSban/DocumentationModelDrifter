@@ -52,7 +52,7 @@ Steps a model's own code does are marked **(generator)**; every other step is th
 ```mermaid
 flowchart TB
     accTitle: The model seam in one check
-    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against those rules.
+    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against the ownership.json at the base, before the push, or the head's when the base has none.
 
     subgraph SB[Structural and behavioral]
         Files[in-scope files, path to text<br/>chosen by scope.json] --> Parse[shared language dispatch and validation<br/>no verdict: PARSE_FAILED, FILE_TOO_LARGE]
@@ -67,7 +67,7 @@ flowchart TB
         Log[git integration: every commit up to head,<br/>newest first, as CommitRecord<br/>sha, author_email, parents, paths]
         Log -- init and /generate --> Prop["propose_ownership<br/>(generator)"] --> Write[write_model: ownership.json]
         Log -- non-merge commits base..head --> Check[checker: first matching rule wins,<br/>no rule means anyone,<br/>a rename is judged on its old path]
-        Rules["ownership.json, validated<br/>against the model's schema"] --> Check
+        Rules["ownership.json at the base, validated<br/>against the model's schema<br/>the head's when the base has none or for a root commit<br/>no verdict: INVALID_MODELS, naming the base"] --> Check
         Check --> Viol[VIOLATION<br/>author, commit, owners, path]
     end
 

@@ -150,8 +150,9 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
 Given a Git repository, a commit and an optional base commit, the system shall read the code and
 /models at that commit, read-only. A short SHA is expanded to the full one; a SHA that cannot be
 fetched or is ambiguous gives COMMIT_NOT_FOUND, asking for the full SHA. The base defaults to the
-commit's first parent and decides which commits the ownership check judges; for a root commit it
-is null and only that commit is judged. A base given in the request is used as given.
+commit's first parent and decides which commits the ownership check judges, and against which
+rules: the ownership.json at the base (§3.2, "Comparison"); for a root commit it is null and only
+that commit is judged, with its own ownership.json. A base given in the request is used as given.
 
 #### REQ-02 - Flag drift between the code and its models
 
@@ -254,6 +255,15 @@ subset the existing generators consume. That representation is never compiled or
     owned file out from under its rule. The rule itself stays on the old path; people move it to
     the new path in ownership.json. Co-authors do not count, and bots get no special case (list a
     bot's email to allow it). A violation names the commit, the path, the author and the owners.
+    Every commit is judged against the ownership.json at the base, as it was before the push, so
+    a push cannot change the rules it is judged by: a non-owner who grants themselves a path and
+    edits it in one push is a violation (ruling W0-7). The head's ownership.json is used only when
+    the base has none, as for the push that first adds /models, and a root commit is judged with
+    its own (OWN-2). An ownership.json at the base that is not readable JSON or breaks its schema
+    gives no verdict, INVALID_MODELS, naming the base commit; the push that repairs it also gets
+    no verdict, once (OWN-1). The fix holds for the range the caller passes: without --base,
+    drifter check takes the commit's first parent as the base and judges that commit alone, so a
+    grant in one commit and an edit in the next are caught only when the push's base is passed.
 
 Why ownership is checked differently: it is mined from history, and history grows with every push,
 including the push being checked. Regenerating and comparing it would fail whenever someone new
@@ -499,7 +509,7 @@ drift is null and drift_error says why:
 | Code | Meaning |
 | --- | --- |
 | MODELS_NOT_FOUND | the commit has no /models, or a file in it is missing |
-| INVALID_MODELS | a file in /models fails its schema |
+| INVALID_MODELS | a file in /models fails its schema, or the ownership.json at the base does; the message names the file, and the base commit for the second |
 | PARSE_FAILED | an in-scope file cannot be parsed, or is binary or not UTF-8; the message names the file and, for a syntax error, the line |
 | FILE_TOO_LARGE | an in-scope file is over 1 MB; the message names it |
 

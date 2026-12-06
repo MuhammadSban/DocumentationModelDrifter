@@ -60,21 +60,27 @@ class DriftError(Exception):
 
 
 class Reader(Protocol):
-    # reads one commit of a repository; LocalReader reads a checkout, the connector's Comparison a
-    # fresh blobless clone, so every entry point gathers its Sources the same way
+    # reads a repository at its head and, for the rules at the base, at any other commit;
+    # LocalReader reads a checkout, the connector's Comparison a fresh blobless clone, so every
+    # entry point gathers its Sources the same way
     head: str
+    base: str | None  # the full sha of the base, None for a root commit
 
-    def tree(self) -> dict[str, str]:
-        # maps every regular file at the commit to its blob
+    def tree(self, commit: str | None = None) -> dict[str, str]:
+        # maps every regular file at the commit, the head by default, to its blob
         ...
 
-    def read(self, paths: list[str]) -> dict[str, bytes]:
-        # returns each path's bytes at the commit
+    def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
+        # returns each path's bytes at the commit, the head by default
         ...
 
     def log(self) -> str:
         # returns the commits base..head as one LOG_ARGS log, newest first
         ...
+
+
+# names the rule files a push is judged by as they were at the base, before the push (W0-7, S1)
+BASE_FILES = ("ownership.json",)
 
 
 @dataclass(frozen=True)
@@ -83,6 +89,7 @@ class Sources:
     files: dict[str, str]  # in-scope path -> text at the commit
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
+    base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -96,7 +103,7 @@ def answer(sources: Sources) -> dict:
     # level, so a tolerated change is reported and simply does not turn the verdict.
     structural = model_differences("structural", sources)
     behavioral = model_differences("behavioral", sources)
-    ownership = check_ownership(sources.models["ownership.json"], sources.commits)
+    ownership = check_ownership(sources.base_models["ownership.json"], sources.commits)
     tolerance = tolerance_of(sources.models["scope.json"])
     drifted = len(structural) > tolerance or len(behavioral) > tolerance
     return {
@@ -310,8 +317,32 @@ def read_sources(reader: Reader) -> Sources:
     for name in ("behavioral.json", "structural.json"):
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
+    base_models = _base_models(reader, tree, models)
     files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
-    return Sources(files=files, models=models, commits=_parse_history(reader.log()))
+    return Sources(files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models)
+
+
+def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) -> dict[str, dict]:
+    # reads each of BASE_FILES as it was at the base, so a push cannot change the rules it is judged
+    # by. The head's copy stands in for a root commit (OWN-2), a base without the file (G1) and a
+    # file the push left as it was, which costs one tree listing and no download.
+    base_tree = reader.tree(reader.base) if reader.base else {}
+    head_blobs = {name: tree[f"models/{name}"] for name in BASE_FILES}
+    changed = [name for name in BASE_FILES if base_tree.get(f"models/{name}", head_blobs[name]) != head_blobs[name]]
+    raw = reader.read([f"models/{name}" for name in changed], reader.base) if changed else {}
+    based = {name: _base_model(name, raw[f"models/{name}"], reader.base) for name in changed}
+    return {name: based.get(name, models[name]) for name in BASE_FILES}
+
+
+def _base_model(name: str, raw: bytes, base: str | None) -> dict:
+    # parses and validates one rule file at the base as the head's copy is, naming the base commit
+    # when it is broken: no verdict, never a quiet fall back to the head's rules (OWN-1)
+    try:
+        model = _model(f"models/{name}", raw)
+        _schema_rule(name, model)
+    except DriftError as exc:
+        raise DriftError(exc.code, f"models/{name} at the base {base}: {exc.message}") from None
+    return model
 
 
 def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:
@@ -406,25 +437,36 @@ class LocalReader:
         if base is None:
             parents = _git(repo, "rev-parse", f"{self.head}^@").split()
             base = parents[0] if parents else None
+        else:
+            # resolves a given base to its full sha, as the hosted reader does, so a message can name it
+            base = _git(repo, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
         self.base = base
         self._tree: dict[str, str] | None = None
 
-    def tree(self) -> dict[str, str]:
-        # lists the whole tree once, whichever folder of the checkout the command runs in
+    def tree(self, commit: str | None = None) -> dict[str, str]:
+        # lists the whole tree at the commit, whichever folder of the checkout the command runs in;
+        # only the head's listing is cached, being the one read twice
+        if commit is not None and commit != self.head:
+            return self._list(commit)
         if self._tree is None:
-            self._tree = {}
-            for entry in _git(self.repo, "ls-tree", "-r", "-z", "--full-tree", self.head).split("\0"):
-                meta, _, path = entry.partition("\t")
-                if meta:
-                    mode, _, sha = meta.split()
-                    if mode in REGULAR:
-                        self._tree[path] = sha
+            self._tree = self._list(self.head)
         return self._tree
 
-    def read(self, paths: list[str]) -> dict[str, bytes]:
-        # reads each path's blob at the head in one git call, so a large checkout starts one
-        # process, not one per file
-        tree = self.tree()
+    def _list(self, commit: str) -> dict[str, str]:
+        # maps every regular file at one commit to its blob
+        tree = {}
+        for entry in _git(self.repo, "ls-tree", "-r", "-z", "--full-tree", commit).split("\0"):
+            meta, _, path = entry.partition("\t")
+            if meta:
+                mode, _, sha = meta.split()
+                if mode in REGULAR:
+                    tree[path] = sha
+        return tree
+
+    def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
+        # reads each path's blob at the commit, the head by default, in one git call, so a large
+        # checkout starts one process, not one per file
+        tree = self.tree(commit)
         shas = sorted({tree[path] for path in paths})
         raw = _run(self.repo, "cat-file", "--batch", input="".join(f"{sha}\n" for sha in shas).encode())
         blobs, at = {}, 0

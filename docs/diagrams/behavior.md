@@ -77,7 +77,7 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 |---|---|---|---|---|
 | Aligned | 200 | `drift.aligned` is `true`; `drift_error` is null. At volatility 1, the default, the three lists are empty; above it `structural` and `behavioral` may each list up to the level's tolerance (3, 9 or 29), and `ownership` is empty: an ownership violation is never tolerated | no model carries more differences than `scope.json`'s volatility tolerates, none at the default, and no commit breaks an ownership rule | yes |
 | Drift | 200 | `drift.aligned` is `false`; `structural`, `behavioral` and `ownership` list each difference | a model carries more differences than `scope.json`'s volatility tolerates (any at the default, 1), or a commit breaks an ownership rule | yes |
-| No verdict | 200 | `drift` is null; `drift_error.code` is `MODELS_NOT_FOUND`, `INVALID_MODELS`, `FILE_TOO_LARGE` or `PARSE_FAILED`, with a message that names the file | a file in `/models` is missing or invalid; an in-scope file is over 1 MB, not UTF-8 or does not parse | yes |
+| No verdict | 200 | `drift` is null; `drift_error.code` is `MODELS_NOT_FOUND`, `INVALID_MODELS`, `FILE_TOO_LARGE` or `PARSE_FAILED`, with a message that names the file | a file in `/models` is missing or invalid; the ownership.json at the base is invalid, and the message also names the base commit (OWN-1), so the push that repairs it ends here once; an in-scope file is over 1 MB, not UTF-8 or does not parse | yes |
 | Over the change limit | 200 | `status` is `ERROR`; `error.code` is `CHANGE_LIMIT_EXCEEDED`; `changes`, `skipped` and `unmapped` are empty | more than 2000 files changed between base and head. It is not a fourth verdict: `drift` or `drift_error` is filled as in one of the three rows above | yes |
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
 | Not found | 404 | `code` is `REPOSITORY_NOT_FOUND` | the clone exits with an error, whatever the cause: no such repository, a repository that is not public, or a network failure. The message always says the repository was not found or is not public. A clone cut off by a time limit is a 500 instead | no |
@@ -108,7 +108,7 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 
 - **No models to Proposed.** `drifter init` writes the four files. If one of them exists it writes nothing and exits 1, unless `--force`.
 - **Proposed to Baselined.** A person reviews the draft, corrects `ownership.json`, and commits `/models`. This is the only write into the repository, and a person makes it.
-- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them. An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it.
+- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them. An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it. Nor is it cleared by editing `ownership.json` in the same push: each commit is judged against the ownership.json at the base, before the push, so a new rule takes effect from the next push.
 
 ## Premises, verified
 
@@ -130,7 +130,7 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | Over 2000 changed files sets `status` `ERROR` and `CHANGE_LIMIT_EXCEEDED` and empties the three lists; the result is still built and saved, with the drift answer made before the limit is judged. | `GitHub_Connector/analysis.py:106`, `:115-121`, `:123-141`; `docs/contract/mapping-v1.1.yaml:78` | yes |
 | `status` is `ERROR` only for the change limit. | `GitHub_Connector/schemas.py:31-34`; `GitHub_Connector/analysis.py:115-119` | yes |
 | A drift error is caught and becomes `drift` null with `drift_error`; it leaves `status` alone. | `GitHub_Connector/analysis.py:162-169` | yes |
-| The four no-verdict codes and where each is raised: `MODELS_NOT_FOUND`; `INVALID_MODELS`; `FILE_TOO_LARGE`; `PARSE_FAILED`. | `drifter/check.py:297-299`, `:365-366`; `:444-512`; `:319-320`; `:321-325`, `:436-441` and `models/common.py:12-39` | yes |
+| The four no-verdict codes and where each is raised: `MODELS_NOT_FOUND`; `INVALID_MODELS`; `FILE_TOO_LARGE`; `PARSE_FAILED`. | `drifter/check.py:297-299`, `:365-366`; `:444-512`, and for the ownership.json at the base `drifter/check.py:_base_model`; `:319-320`; `:321-325`, `:436-441` and `models/common.py:12-39` | yes |
 | A failed or incomplete download inside the drift check is an `AnalysisError`, which the drift check does not catch: 500, not no verdict. | `GitHub_Connector/fetch.py:93-95`, `:106-107`, `:125-129`; `GitHub_Connector/analysis.py:168` | yes |
 | Any other failure, a git call that exits non-zero included, is 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:183-184`; `GitHub_Connector/api.py:77-82` | yes |
 | `aligned` is true only when no model carries more differences than `scope.json`'s volatility tolerates and the ownership list is empty; at the default, 1, that is all three lists empty. | `drifter/check.py:91-107`, `:127-144` | yes |
@@ -144,4 +144,4 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:57-67`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
 | `drifter init` refuses with exit 1 when a file exists and `--force` is absent. | `drifter/cli.py:72-80` | yes |
 | `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:60-63`; `drifter/check.py:361-379` | yes |
-| An ownership violation is judged per commit in base..head, so regenerating `/models` does not clear it. | `drifter/check.py:243-266`; `GitHub_Connector/fetch.py:135-139` | yes |
+| An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |

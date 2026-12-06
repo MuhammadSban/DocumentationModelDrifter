@@ -9,7 +9,7 @@ The boxes are those of `dependency.md`: the CLI, the hosted `/system`, the git r
 ```mermaid
 flowchart TB
     accTitle: Data flow of one check
-    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against ownership.json. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes only structural and behavioral, and a person edits ownership and scope by hand.
+    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against the ownership.json at the base. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes only structural and behavioral, and a person edits ownership and scope by hand.
 
     subgraph HOSTED[Hosted way in]
         Req(["POST /system/analyze<br/>repository, commit, base"])
@@ -39,7 +39,7 @@ flowchart TB
         Read --> Scope --> Files --> Gen --> Cmp
         Read -- committed structural, behavioral --> Cmp
         Read --> Hist --> Own
-        Read -- ownership rules --> Own
+        Read -- ownership.json at the base --> Own
         Cmp & Own --> Ans
     end
 
@@ -87,12 +87,12 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 | Hosted git reader | `GitHub_Connector.fetch` | GitHub, over git | a reader of one clone | every hosted route that clones: `/system/analyze`, `/system/generate`, `/models/view`. Not the CLI |
 | Local git reader | `drifter.check.LocalReader` | the local checkout | a reader | `drifter check`, `init` and `update`. Not the hosted service |
 | Change detection | `GitHub_Connector.fetch`, `.rules`, `.analysis` | the clone's diff, the mapping file | `changes`, `skipped`, `unmapped`, `status` | the hosted result and every run saved after the change. Not the drift answer, not the CLI |
-| `read_sources` and its validation | `drifter.check` | the reader, the 4 files in `/models` | files, models, commits | both ways in: the no-verdict codes `MODELS_NOT_FOUND` and `INVALID_MODELS`, each file checked against its `Source/models/` schema, which must ship in the package. Not `init`, `update` or `/system/generate`, which do not call it, but which check a committed `scope.json` against `scope.schema.json` and `PARAMETERS` the same way |
+| `read_sources` and its validation | `drifter.check` | the reader, the 4 files in `/models` at the head, and the ownership.json at the base when the push changed it | files, models, commits, and the base's rules | both ways in: the no-verdict codes `MODELS_NOT_FOUND` and `INVALID_MODELS`, each file checked against its `Source/models/` schema, which must ship in the package; a broken ownership.json at the base is `INVALID_MODELS` naming the base commit (OWN-1). An ownership.json the push left as it was is not read again: one listing of the base's tree, no download. Not `init`, `update` or `/system/generate`, which do not call it, but which check a committed `scope.json` against `scope.schema.json` and `PARAMETERS` the same way |
 | Scope | `drifter.check.in_scope` | `scope.json`, or the defaults | the in-scope paths | which files reach the generators in a check, `update` and `/models/view`; `init` and `/system/generate` use the defaults |
 | Read and parse | `drifter.check._read_files`, `models.common.parse_files` | the in-scope files | text by path | a check, `init`, `update`, `/system/generate`: the no-verdict codes `FILE_TOO_LARGE` and `PARSE_FAILED`. Each generator parses the text again with the same `parse_files` |
 | Generators | `models.structural_model`, `models.behavioral_model` | text by path | a fresh model | everything: a check, `init`, `update`, `/system/generate`, `/models/view`. A change in their output shows as drift in every repository until its `/models` is regenerated, and changes the published answers in `docs/contract/model-golden-outputs.json` |
 | Comparison | `drifter.check.differences` | fresh and committed model | the `structural` and `behavioral` lists | the answer, both ways in. Its rules are drawn in `model-seam.md` |
-| Ownership check | `drifter.check.check_ownership` | `ownership.json`, the commits | the `ownership` list | the answer, both ways in. Its rules are drawn in `model-seam.md` |
+| Ownership check | `drifter.check.check_ownership` | the ownership.json at the base, or the head's when the base has none or for a root commit; the commits | the `ownership` list | the answer, both ways in. Its rules are drawn in `model-seam.md` |
 | Ownership proposal | `models.ownership_model.propose_ownership` | all history | a proposed `ownership.json` | `init`, `/system/generate`, and `/models/view` for a repository without one. Never a check |
 | `answer` | `drifter.check` | the three lists, and `scope.json`'s volatility | the four fields | CLI output and exit code; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
 | Serialise and save | `GitHub_Connector.runs` | the result | one file per run | the bytes of the POST response and of every later GET. Runs already saved are served as they were written |
@@ -110,7 +110,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | `analyze` takes its deadline at arrival, validates, waits for a slot until that deadline, then clones through `fetch` under the same deadline. | `GitHub_Connector/analysis.py:65-90`, `:95` | yes |
 | The clone is blobless and without a checkout: commits and folder listings, no file contents. | `GitHub_Connector/fetch.py:280-286` | yes |
 | The clone is deleted when the request ends, whatever its ending. | `GitHub_Connector/fetch.py:265-277` | yes |
-| With no base given, the base is the head's first parent, on both ways in; a root commit has none. | `GitHub_Connector/fetch.py:269`, `:322-325`; `drifter/check.py:390-396` | yes |
+| With no base given, the base is the head's first parent, on both ways in; a root commit has none. A base given to the CLI is resolved to its full SHA, as the hosted way resolves it. | `GitHub_Connector/fetch.py:269`, `:322-325`; `drifter/check.py:LocalReader.__init__` | yes |
 | Change detection is the clone's diff, classified by the mapping file; it does not call `drifter.check`. | `GitHub_Connector/fetch.py:272-274`, `:338-340`, `:371-373`; `GitHub_Connector/analysis.py:96-113`; `GitHub_Connector/rules.py:62-86`; `GitHub_Connector/settings.py:36` | yes |
 | The hosted way calls `read_sources`, then `answer`, with the clone as reader. | `GitHub_Connector/analysis.py:167` | yes |
 | The CLI calls `local_sources`, which is `read_sources` on a `LocalReader`, then `answer`. | `drifter/cli.py:64`; `drifter/check.py:287-289` | yes |
@@ -122,7 +122,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | The structural generator also writes text made by `ast.unparse` of the running Python. | `models/structural_model.py:_decorator` | yes |
 | Each generator parses the text again with `parse_files`. | `models/structural_model.py:generate_structural`; `models/behavioral_model.py:generate_behavioral` | yes |
 | Structural and behavioral are regenerated and diffed by id; ownership is judged, never regenerated. | `drifter/check.py:answer`, `model_differences`, `check_ownership` | yes |
-| The commits judged are base..head, or the head alone for a root commit, on both ways in. | `GitHub_Connector/fetch.py:135-139`; `drifter/check.py:LocalReader.log` | yes |
+| The commits judged are base..head, or the head alone for a root commit, on both ways in. They are judged against the ownership.json at the base, read through the same reader at the base commit, or the head's when the base has none or for a root commit. | `GitHub_Connector/fetch.py:Comparison.log`, `Comparison.tree`, `Comparison.read`; `drifter/check.py:LocalReader.log`, `read_sources`, `_base_models`, `answer` | yes |
 | The answer has four fields: `aligned`, `behavioral`, `ownership`, `structural`. | `drifter/check.py:answer` | yes |
 | The CLI prints the answer and exits 0, 1 or 2; it saves nothing. | `drifter/cli.py:main`, `_print` | yes |
 | The hosted result joins the drift answer, or a drift error, with change detection. | `GitHub_Connector/analysis.py:123-139`, `:162-169` | yes |

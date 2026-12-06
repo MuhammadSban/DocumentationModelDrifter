@@ -61,11 +61,13 @@ class Comparison:
     _git: _Git | None = None
     _tree: dict[str, str] | None = None
 
-    def tree(self) -> dict[str, str]:
-        # maps every readable file at head to its object, so a caller chooses what to read before
-        # any of it is downloaded; symlinks and submodules are left out, as unread.
-        # No sizes: ls-tree -l reports them only by fetching every blob, which is the file-by-file
-        # crawl the batch below exists to avoid, so size is judged after the download.
+    def tree(self, commit: str | None = None) -> dict[str, str]:
+        # maps every readable file at head, or at another commit, to its object, so a caller
+        # chooses what to read before any of it is downloaded; symlinks and submodules are left
+        # out, as unread. No sizes: ls-tree -l reports them only by fetching every blob, which is
+        # the file-by-file crawl the batch below exists to avoid, so size is judged after the download.
+        if commit is not None and commit != self.head:
+            return self.tree_at(commit)
         if self._tree is None:
             self._tree = self.tree_at(self.head)
         return self._tree

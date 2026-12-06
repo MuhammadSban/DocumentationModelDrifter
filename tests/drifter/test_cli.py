@@ -494,6 +494,159 @@ def test_a_root_commit_judges_only_itself(tmp_path, monkeypatch, capsysbinary):
     ]
 
 
+# ------------------------------------------ ownership judged with the rules at the base (W0-7, S1)
+
+
+def _rules(repo, *rules):
+    # writes ownership.json with rules given as (pattern, owners) pairs, without committing
+    body = {"rules": [{"owners": o, "pattern": p} for p, o in rules], "schema_version": 1}
+    (repo / "models/ownership.json").write_bytes(write_model(body).encode())
+
+
+def test_a_non_owner_who_grants_themselves_ownership_in_the_same_push_is_a_violation(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # judges zed's one commit by bea's rule at the base, not by the grant the commit makes
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
+    head = _edit(repo, "docs/a.md", "zed@x.com")
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary)
+
+    assert code == 1
+    assert ownership == [
+        {"author": "zed@x.com", "change": "VIOLATION", "commit": head, "owners": ["bea@x.com"], "path": "docs/a.md"},
+    ]
+
+
+def test_a_grant_in_one_commit_and_an_edit_in_the_next_are_a_violation_with_the_push_base(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # judges the edit by the rules before the push, not by its parent's, which already holds the
+    # grant: this is what tells S1 from S2
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
+    _commit(repo, "grant", "zed@x.com")
+    edit = _edit(repo, "docs/a.md", "zed@x.com")
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 1
+    assert [(v["commit"], v["path"], v["owners"]) for v in ownership] == [(edit, "docs/a.md", ["bea@x.com"])]
+
+
+def test_an_owner_the_push_removes_from_the_rule_may_still_edit_in_it(tmp_path, monkeypatch, capsysbinary):
+    # judges bea's commit by the rule at the base, which she owns, not by the hand-over it makes to cal
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["cal@x.com"]))
+    _edit(repo, "docs/a.md", "bea@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+def test_a_non_owner_who_removes_the_rule_owning_ownership_json_is_a_violation(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # judges zed's edit of ownership.json by the base's rule giving that file to bea, which the edit deletes
+    repo = _owned(tmp_path, ("models/ownership.json", ["bea@x.com"]), ("docs/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["bea@x.com"]))
+    _commit(repo, "drop the rule", "zed@x.com")
+    head = _sha(repo)
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary)
+
+    assert code == 1
+    assert ownership == [
+        {"author": "zed@x.com", "change": "VIOLATION", "commit": head, "owners": ["bea@x.com"],
+         "path": "models/ownership.json"},
+    ]
+
+
+def test_a_handover_inside_one_push_is_a_violation(tmp_path, monkeypatch, capsysbinary):
+    # flags cal's edit, though bea handed docs/ to cal earlier in the same push: the false alert G2,
+    # which step 4.4 documents
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    _rules(repo, ("docs/**", ["bea@x.com", "cal@x.com"]))
+    _commit(repo, "hand over", "bea@x.com")
+    edit = _edit(repo, "docs/a.md", "cal@x.com")
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 1
+    assert [(v["commit"], v["author"], v["path"]) for v in ownership] == [(edit, "cal@x.com", "docs/a.md")]
+
+
+def test_a_non_owner_who_edits_only_ownership_json_where_no_rule_owns_it_passes(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # passes, because no rule at the base owns models/ownership.json; step 3.3 (OWN-4) closes this
+    # by letting only a rule's owners change its owners. A guard: green before step 3.2 and after.
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["zed@x.com"]))
+    _commit(repo, "take docs", "zed@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+def test_a_base_without_ownership_json_judges_with_the_heads_rules(tmp_path, monkeypatch, capsysbinary):
+    # the L0 bootstrap (G1): the push that first adds /models is judged by the rules it adds, so
+    # ana's commit of them passes and zed's edit of bea's docs does not. A guard: green before and after.
+    repo = _code_repo(tmp_path, CODE)
+    base = _sha(repo)
+    rules = {"rules": [{"owners": ["bea@x.com"], "pattern": "docs/**"}], "schema_version": 1}
+    (repo / "models").mkdir()
+    for name, model in {"behavioral.json": {"schema_version": 1, "states": [], "transitions": []},
+                        "ownership.json": rules, "scope.json": SCOPE,
+                        "structural.json": generate_structural(CODE)}.items():
+        (repo / "models" / name).write_bytes(write_model(model).encode())
+    _commit(repo, "models", "ana@x.com")
+    edit = _edit(repo, "docs/a.md", "zed@x.com")
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 1
+    assert [(v["commit"], v["path"]) for v in ownership] == [(edit, "docs/a.md")]
+
+
+def test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # gives no verdict for the push that repairs ownership.json, once, naming the broken base
+    # commit: neither text that is not JSON nor JSON that breaks the schema falls back to the
+    # head's rules (OWN-1)
+    for name, broken in (("text", "{not json"), ("schema", '{"rules": "src/**", "schema_version": 1}')):
+        repo = _owned(tmp_path / name, ("docs/**", ["bea@x.com"]))
+        (repo / "models/ownership.json").write_bytes(broken.encode())
+        _commit(repo, "break the rules")
+        base = _sha(repo)
+        _rules(repo, ("docs/**", ["bea@x.com"]))
+        _commit(repo, "repair the rules")
+
+        code, out = _check(repo, monkeypatch, capsysbinary)
+
+        error = json.loads(out)["drift_error"]
+        assert (code, error["code"]) == (2, "INVALID_MODELS")
+        assert error["message"].startswith(f"models/ownership.json at the base {base}: models/ownership.json ")
+
+
+def test_local_reader_reads_a_file_at_a_given_commit(tmp_path):
+    # lists and reads ownership.json at the base, which the head has changed, and resolves --base
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    before = (repo / "models/ownership.json").read_bytes()
+    (repo / "models/ownership.json").write_bytes(write_model(NO_RULES).encode())
+    _commit(repo, "drop the rules")
+
+    reader = check.LocalReader(repo, "HEAD", "HEAD~1")
+
+    assert reader.base == base
+    assert reader.tree(base)["models/ownership.json"] != reader.tree()["models/ownership.json"]
+    assert reader.read(["models/ownership.json"], base) == {"models/ownership.json": before}
+    assert reader.read(["models/ownership.json"]) == {"models/ownership.json": write_model(NO_RULES).encode()}
+
+
 # ---------------------------------------------------------------- drifter init and update (#17)
 
 
