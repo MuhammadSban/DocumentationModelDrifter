@@ -67,7 +67,8 @@ def count(files: dict[str, list[str]], modules: dict[str, str]) -> dict[str, int
 
 def main() -> int:
     row = engine.load("go")
-    print("repository go_mod_files tests", *COLUMNS)
+    # prints one row per repository: the counts with _test.go files, then the same counts without them
+    print("repository go_mod_files", *COLUMNS, *(f"{column}_without_tests" for column in COLUMNS))
     for repository in clone_repos.repositories():
         if repository.language != "go":
             continue
@@ -81,8 +82,7 @@ def main() -> int:
             if not m1.excluded(path):
                 files[path] = engine.extract(row, source)["imports"]
         without = {path: paths for path, paths in files.items() if not m1.go_test(path)}
-        for label, chosen in (("with", files), ("without", without)):
-            print(repository.name, len(modules), label, *count(chosen, modules).values())
+        print(repository.name, len(modules), *count(files, modules).values(), *count(without, modules).values())
     print()
     print("the modules: repository, folder of the go.mod file, module path")
     for repository in clone_repos.repositories():
