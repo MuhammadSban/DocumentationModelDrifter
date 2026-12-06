@@ -45,6 +45,24 @@ namespace M { export function f() {} }
 """
         self.assertEqual(causes("typescript", source), [("A.make", "class_instance"), ("A.x", "getter_setter"), ("f", "container")])
 
+    def test_the_narrow_query_reads_a_method_signature_only_inside_an_interface(self):
+        source = b"""class A {
+  go(a: string): void;
+  go(a: number): void;
+  go(a: any) {}
+}
+interface I { go(a: string): void; go(a: number): void }
+declare class D { run(a: string): void }
+"""
+        names = {}
+        for query in (None, duplicates.NARROW):
+            definitions = engine.extract(engine.load("typescript", query), source, detail=True)["definitions"]
+            names[query] = [definition["name"] for definition in definitions]
+        self.assertEqual(names[None], ["A", "A.go", "A.go", "A.go", "I", "I.go", "I.go", "D", "D.run"])
+        self.assertEqual(names[duplicates.NARROW], ["A", "A.go", "I", "I.go", "I.go", "D"])
+        wide = engine.extract(engine.load("typescript"), source, detail=True)["definitions"]
+        self.assertEqual(duplicates.unread_by_the_narrow_query(wide), (3, 1))
+
     def test_scala_overload_and_companion_object(self):
         source = "class A { def go(a: Int) = 1; def go(a: String) = 2 }\nobject A { def make() = 1 }\n"
         self.assertEqual(causes("scala", source), [("A", "companion"), ("A.go", "overload")])

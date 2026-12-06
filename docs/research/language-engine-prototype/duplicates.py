@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import collections
 import sys
+from pathlib import Path
 
 import clone_repos
 import engine
@@ -18,6 +19,9 @@ CAUSES = (
     "overload", "constructor", "trait", "class_instance", "getter_setter", "companion", "init",
     "conditional", "container", "impl_blocks", "parent", "reopened", "redefinition", "other",
 )  # fmt: skip
+
+# names the query file of the TypeScript test: a method signature is read only inside an interface
+NARROW = Path(__file__).resolve().parent / "queries" / "typescript-interfaces.scm"
 
 # names the languages where one name may be defined twice with different parameters
 OVERLOADING = {"typescript", "scala"}
@@ -138,7 +142,48 @@ def left(language: str, definitions: list[dict], **options) -> tuple[collections
     return collections.Counter(cause(language, group) for group in found.values() if len(group) > 1), len(elements)
 
 
+def unread_by_the_narrow_query(definitions: list[dict]) -> tuple[int, int]:
+    # counts what the narrow query no longer reads in one file: the method signatures outside an interface,
+    # and those among them whose name has no method with a body, so the method is lost and not only an overload
+    by_name: dict[str, list] = {}
+    for definition in definitions:
+        if not definition["in_function"]:
+            by_name.setdefault(definition["name"], []).append(definition["node"])
+    unread = lost = 0
+    for nodes in by_name.values():
+        outside = [n for n in nodes if n.type == "method_signature" and n.parent.type != "interface_body"]
+        unread += len(outside)
+        if not any(node.type == "method_definition" for node in nodes):
+            lost += len(outside)
+    return unread, lost
+
+
+def typescript() -> int:
+    # prints the TypeScript test: the duplicate ids with a method signature read everywhere and only in an interface
+    print("the TypeScript test: duplicate ids without the fix, per cause, by query file")
+    print("repository query elements duplicate_ids", *CAUSES, "signatures_unread methods_lost")
+    for repository in clone_repos.repositories():
+        if repository.language != "typescript":
+            continue
+        for query in (None, NARROW):
+            elements = unread = lost = 0
+            counts: collections.Counter = collections.Counter()
+            for _, language, definitions in read(repository, query):
+                elements += sum(not definition["in_function"] for definition in definitions)
+                counts.update(cause(language, group) for group in groups(definitions).values())
+                if query is None:
+                    signatures, methods = unread_by_the_narrow_query(definitions)
+                    unread += signatures
+                    lost += methods
+            name = query.name if query else "typescript.scm"
+            tail = (unread, lost) if query is None else ("-", "-")
+            print(repository.name, name, elements, sum(counts.values()), *(counts[n] for n in CAUSES), *tail)
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--typescript"]:
+        return typescript()
     before, after, choices = [], [], []
     for repository in clone_repos.repositories():
         files = with_duplicates = elements = kept = 0
