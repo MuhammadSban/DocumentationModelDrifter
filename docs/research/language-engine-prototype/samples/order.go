@@ -33,6 +33,14 @@ func (o Order) Total() int {
 	return len(o.Lines)
 }
 
+type Stack[T any] struct {
+	items []T
+}
+
+func (s *Stack[T]) Push(item T) {
+	s.items = append(s.items, item)
+}
+
 func Notify(order *Order, channel string) {
 	go func() { fmt.Println(order, channel) }()
 }

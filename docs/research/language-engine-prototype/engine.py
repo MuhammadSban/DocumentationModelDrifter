@@ -72,7 +72,8 @@ def facts(row: Row, tree, source: bytes) -> dict:
                 _attach(found, capture, item)
             else:
                 loose.append((start, end, capture, item))
-    ordered = _nest(defs, loose)
+    # drops a definition no pattern named: an element needs a name
+    ordered = _nest([d for d in defs.values() if d["name"]], loose)
     return {
         "definitions": [_fact(d) for d in ordered],
         "has_error": tree.root_node.has_error,
@@ -97,10 +98,10 @@ def _attach(definition: dict, capture: str, item: tuple[int, str]) -> None:
         definition[capture].add(item)
 
 
-def _nest(defs: dict, loose: list) -> list[dict]:
+def _nest(defs: list[dict], loose: list) -> list[dict]:
     # finds each definition's enclosing definition with one sort by (start, -end) and a stack, and gives a
     # capture matched outside any definition pattern to the innermost definition around it
-    ordered = sorted(defs.values(), key=lambda d: (d["start"], -d["end"]))
+    ordered = sorted(defs, key=lambda d: (d["start"], -d["end"]))
     events = [(d["start"], -d["end"], 0, d) for d in ordered] + [(s, -e, 1, (c, i)) for s, e, c, i in loose]
     stack: list[dict] = []
     for start, _, is_loose, payload in sorted(events, key=lambda e: e[:3]):
