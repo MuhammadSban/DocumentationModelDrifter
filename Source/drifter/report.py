@@ -19,6 +19,15 @@ SENTENCES = {
 }
 SYMBOLS = {"ADDED": "➕", "REMOVED": "➖", "MODIFIED": "✏️"}
 VIOLATION = "commit {sha} by {author} changed {path}; owners: {names}"
+# caps the annotations of one level, GitHub keeps no more per step
+ANNOTATIONS = 10
+# caps the rows of one table: enough to see the pattern of a large drift, answer.json has every row
+ROWS = 200
+# caps the finished summary in UTF-8 bytes: half of GitHub's 1 MiB, which drops a longer one
+SUMMARY_BYTES = 512 * 1024
+# keeps 4 KiB back for everything that is not a row: the heading, the count line, the titles and
+# headers, the lines that count cut rows and the version line stay under 1 KiB together
+ROW_BYTES = SUMMARY_BYTES - 4096
 LISTS = ("ownership", "structural", "behavioral")
 # names the contract's no-verdict codes; any other code is not an answer
 CODES = ("MODELS_NOT_FOUND", "INVALID_MODELS", "PARSE_FAILED", "FILE_TOO_LARGE")
@@ -47,7 +56,7 @@ def report(path: Path, advisory: bool = False) -> int:
         blocks.append(f"drifter {metadata.version('drifter')}")
     except metadata.PackageNotFoundError:
         blocks.append("drifter (not installed)")
-    _write(sys.stdout.buffer, "".join(line + "\n" for line in lines))
+    _write(sys.stdout.buffer, "".join(line + "\n" for line in _capped(lines)))
     # GitHub Actions names the file a step's summary is appended to; anywhere else it goes to stdout
     target = os.environ.get("GITHUB_STEP_SUMMARY")
     if target:
@@ -107,12 +116,16 @@ def _is_verdict(answer: object) -> bool:
     )
 
 
-def _no_verdict(reason: str, line: str) -> tuple[list[str], list[str], int]:
+def _no_verdict(reason: str, line: str) -> tuple[list[tuple], list[str], int]:
     # builds the one error and the summary that must never look like an empty table that passed
-    return [_command("error", f"No verdict: {reason}")], ["## ⛔ No verdict", line], 2
+    data = line.encode("utf-8", "backslashreplace")
+    if len(data) > ROW_BYTES:
+        # cuts an over-long line at the byte budget, on a character boundary
+        line = data[:ROW_BYTES].decode("utf-8", "ignore") + "…"
+    return [("error", f"No verdict: {reason}", None)], ["## ⛔ No verdict", line], 2
 
 
-def _verdict(answer: dict, advisory: bool) -> tuple[list[str], list[str], int]:
+def _verdict(answer: dict, advisory: bool) -> tuple[list[tuple], list[str], int]:
     # builds the annotations, the summary's blocks and the exit code of an answer with a verdict
     violations = sorted(answer["ownership"], key=lambda v: (v["commit"], v["path"]))
     lists = {name: sorted(answer[name], key=lambda d: (d["file"], d["id"])) for name in ("structural", "behavioral")}
@@ -122,13 +135,13 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[str], list[str], int]:
         # takes green from aligned, never from empty lists: a tolerated difference is still listed
         them = "it" if len(found) == 1 else "them"
         notice = TOLERATED.format(count=_plural(len(found), "difference"), them=them)
-        lines = [_command("notice", notice)] if found else []
+        lines = [("notice", notice, None)] if found else []
         blocks = ["## ✅ Aligned", counts + (", tolerated by scope.json's volatility" if found else "")]
         code = 0
     else:
         level = "warning" if advisory else "error"
         lines = [
-            _command(level, VIOLATION.format(**v, sha=v["commit"][:7], names=", ".join(v["owners"]) or "none"), v["path"])
+            (level, VIOLATION.format(**v, sha=v["commit"][:7], names=", ".join(v["owners"]) or "none"), v["path"])
             for v in violations
         ]
         # lists differences beside a violation as warnings: the answer has one aligned value, not
@@ -136,7 +149,7 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[str], list[str], int]:
         doubt = " (may be within scope.json's volatility)" if violations else ""
         # leaves a REMOVED element without a file, the answer cannot say the file still exists at head
         lines += [
-            _command(
+            (
                 "warning" if violations else level,
                 SENTENCES[d["change"]].format(**d) + doubt,
                 None if d["change"] == "REMOVED" else d["file"],
@@ -145,19 +158,51 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[str], list[str], int]:
         ]
         blocks = ["## ⚠️ Drift (advisory: not blocking)" if advisory else "## ❌ Drift", counts]
         code = 0 if advisory else 1
-    if violations:
-        table = ["| change | commit | author | path | owners |", "|---|---|---|---|---|"]
-        table += [
-            f"| ⛔ VIOLATION | {_md(v['commit'][:7])} | {_md(v['author'])} | {_md(v['path'])} | {_md(', '.join(v['owners']))} |"
-            for v in violations
+    budget = [ROW_BYTES]
+    rows = [
+        f"| ⛔ VIOLATION | {_md(v['commit'][:7])} | {_md(v['author'])} | {_md(v['path'])} | {_md(', '.join(v['owners']))} |"
+        for v in violations
+    ]
+    blocks += _table("### Ownership violations", "| change | commit | author | path | owners |", rows, budget)
+    for name, differences in lists.items():
+        rows = [
+            f"| {SYMBOLS[d['change']]} {d['change']} | {_md(d['kind'])} | {_md(d['id'])} | {_md(d['file'])} |"
+            for d in differences
         ]
-        blocks += ["### Ownership violations", "\n".join(table)]
-    for name, rows in lists.items():
-        if rows:
-            table = ["| change | kind | id | file |", "|---|---|---|---|"]
-            table += [f"| {SYMBOLS[d['change']]} {d['change']} | {_md(d['kind'])} | {_md(d['id'])} | {_md(d['file'])} |" for d in rows]
-            blocks += [f"### {name.capitalize()} differences", "\n".join(table)]
+        blocks += _table(f"### {name.capitalize()} differences", "| change | kind | id | file |", rows, budget)
     return lines, blocks, code
+
+
+def _table(title: str, header: str, rows: list[str], budget: list[int]) -> list[str]:
+    # builds one table's blocks: none when it is empty, and a line that counts the rows it cut.
+    # budget holds the bytes the rows of all tables may still take, and is drawn down here
+    if not rows:
+        return []
+    kept = []
+    for row in rows:
+        # leaves out a row the byte budget cannot take and tries the next, so one over-long row
+        # hides only itself
+        size = len(row.encode("utf-8", "backslashreplace")) + 1
+        if len(kept) < ROWS and size <= budget[0]:
+            kept.append(row)
+            budget[0] -= size
+    blocks =[title, "\n".join([header, "|---" * header.count(" | ") + "|---|", *kept])]
+    if len(kept) < len(rows):
+        blocks.append(f"… and {len(rows) - len(kept)} more, see answer.json")
+    return blocks
+
+
+def _capped(findings: list[tuple[str, str, str | None]]) -> list[str]:
+    # writes the commands level by level; GitHub keeps 10 annotations per level per step, so a
+    # level with more shows its first 9 and says how many it left out
+    lines = []
+    for level in ("error", "warning", "notice"):
+        own = [finding for finding in findings if finding[0] == level]
+        if len(own) > ANNOTATIONS:
+            more = f"… and {len(own) - ANNOTATIONS + 1} more, see the job summary"
+            own = [*own[: ANNOTATIONS - 1], (level, more, None)]
+        lines += [_command(*finding) for finding in own]
+    return lines
 
 
 def _command(level: str, message: str, file: str | None = None) -> str:

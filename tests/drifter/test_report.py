@@ -440,3 +440,111 @@ def test_a_name_that_is_not_utf_8_is_written_with_backslashes(tmp_path, monkeypa
         rb"::error file=src/caf\udce9.py::function a:f is in the code but not in the models" + b"\n"
     )
     assert rb"| a:f | src/caf\udce9.py |" in (tmp_path / "summary.md").read_bytes()
+
+
+# -------------------------------------------------------------------------------------- the caps
+
+
+def _added(file):
+    # builds one ADDED difference in a file of its own
+    return {"change": "ADDED", "file": file, "id": f"{file}:f", "kind": "function"}
+
+
+def _line(level, file):
+    # writes the annotation of one _added difference listed beside a violation
+    return (
+        f"::{level} file={file}::function {file}:f is in the code but not in the models"
+        " (may be within scope.json's volatility)\n"
+    )
+
+
+def test_over_the_cap_a_level_shows_nine_findings_and_an_and_n_more_line(tmp_path, monkeypatch, capsysbinary):
+    # lists the differences out of order, so the kept ones show the agreed order: structural
+    # before behavioral, each by file
+    structural = [_added(f"s{n:02}.py") for n in (8, 7, 6, 5, 4, 3, 2, 1)]
+    behavioral = [_added(f"b{n:02}.py") for n in (4, 3, 2, 1)]
+    answer = _answer(False, structural=structural, behavioral=behavioral, ownership=[VIOLATION])
+    eight = "".join(_line("warning", f"s{n:02}.py") for n in range(1, 9))
+
+    code, out, _ = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert code == 1
+    assert out == (
+        f"::error file=docs/a.md::{VIOLATION_MESSAGE}\n"
+        + eight
+        + _line("warning", "b01.py")
+        + "::warning::… and 3 more, see the job summary\n"
+    )
+
+    code, out, _ = _report(tmp_path, monkeypatch, capsysbinary, answer, "--advisory")
+
+    assert code == 0
+    assert out == (
+        f"::warning file=docs/a.md::{VIOLATION_MESSAGE}\n" + eight + "::warning::… and 4 more, see the job summary\n"
+    )
+
+
+def test_a_table_of_250_rows_shows_200_and_and_50_more(tmp_path, monkeypatch, capsysbinary):
+    answer = _answer(False, structural=[_added(f"s{n:03}.py") for n in range(250)], behavioral=[MODIFIED])
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    rows = [line for line in summary.splitlines() if line.startswith("| ➕ ADDED")]
+    assert rows == [f"| ➕ ADDED | function | s{n:03}.py:f | s{n:03}.py |" for n in range(200)]
+    assert (
+        "| ➕ ADDED | function | s199.py:f | s199.py |\n\n… and 50 more, see answer.json\n\n### Behavioral differences\n\n"
+    ) in summary
+    assert summary.count("more, see answer.json") == 1
+
+
+def test_the_count_line_gives_the_full_counts_when_rows_are_cut(tmp_path, monkeypatch, capsysbinary):
+    answer = _answer(False, structural=[_added(f"s{n:03}.py") for n in range(250)])
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert summary.split("\n\n")[1] == "0 violations, 250 differences (250 structural, 0 behavioral)"
+
+
+CAP = 512 * 1024
+
+
+def test_one_over_long_row_leaves_the_summary_under_the_byte_cap(tmp_path, monkeypatch, capsysbinary):
+    # escapes to four bytes a character, so the one row alone is far over the cap
+    long = {"change": "ADDED", "file": "s2.py", "id": "&" * 600_000, "kind": "function"}
+    answer = _answer(False, structural=[_added("s1.py"), long, _added("s3.py")], behavioral=[_added("b1.py"), _added("b2.py")])
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert len(summary.encode("utf-8")) <= CAP
+    assert summary == (
+        "## ❌ Drift\n\n0 violations, 5 differences (3 structural, 2 behavioral)\n\n"
+        "### Structural differences\n\n| change | kind | id | file |\n|---|---|---|---|\n"
+        "| ➕ ADDED | function | s1.py:f | s1.py |\n| ➕ ADDED | function | s3.py:f | s3.py |\n\n"
+        "… and 1 more, see answer.json\n\n"
+        "### Behavioral differences\n\n| change | kind | id | file |\n|---|---|---|---|\n"
+        "| ➕ ADDED | function | b1.py:f | b1.py |\n| ➕ ADDED | function | b2.py:f | b2.py |\n\n"
+        "drifter 9.9.9\n"
+    )
+
+
+def test_many_long_rows_together_stay_under_the_byte_cap(tmp_path, monkeypatch, capsysbinary):
+    # holds 300 rows of about 3 KiB each: no row is over-long, the 200 kept would be about 600 KiB
+    answer = _answer(False, structural=[_added(f"s{n:03}{'x' * 1500}.py") for n in range(300)])
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    kept = sum(line.startswith("| ➕ ADDED") for line in summary.splitlines())
+    assert CAP - 8192 < len(summary.encode("utf-8")) <= CAP
+    assert 0 < kept < 200
+    assert f"\n\n… and {300 - kept} more, see answer.json\n\ndrifter 9.9.9\n" in summary
+
+
+def test_an_over_long_no_verdict_message_is_cut_under_the_byte_cap(tmp_path, monkeypatch, capsysbinary):
+    answer = {"drift": None, "drift_error": {"code": "PARSE_FAILED", "message": "é" * 600_000}}
+
+    code, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert code == 2
+    assert CAP - 8192 < len(summary.encode("utf-8")) <= CAP
+    assert summary.startswith(f"{NO_VERDICT}PARSE_FAILED: ééé")
+    assert summary.endswith("é…\n\ndrifter 9.9.9\n")
