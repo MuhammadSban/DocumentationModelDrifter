@@ -474,8 +474,6 @@ def _schema_rule(name: str, model: object) -> None:
     # rejects a model that breaks the owner's <name>.schema.json beside its generator; a model
     # whose owner has written no schema yet is left to the hand-written rules (model-seam.md)
     schema = resources.files("models") / name.replace(".json", ".schema.json")
-    if not schema.is_file():
-        return
     validator = jsonschema.Draft202012Validator(json.loads(schema.read_text("utf-8")))
     error = jsonschema.exceptions.best_match(validator.iter_errors(model))
     if error is not None:

@@ -814,6 +814,23 @@ def test_update_on_a_scope_whose_include_is_not_a_list_is_invalid_models(tmp_pat
     assert code == 2
 
 
+def test_a_missing_schema_file_is_an_error_not_invalid_models(tmp_path, monkeypatch):
+    # a schema missing from the installed package is our packaging fault, not the repository's, so it
+    # fails loudly as an unexpected error instead of skipping the check or blaming /models
+    repo = _repo(tmp_path / "repo", CODE)
+    package = tmp_path / "models"
+    package.mkdir()
+    for schema in (Path(check.__file__).parents[1] / "models").glob("*.schema.json"):
+        if schema.name != "scope.schema.json":
+            (package / schema.name).write_bytes(schema.read_bytes())
+    monkeypatch.setattr(check.resources, "files", lambda _: package)
+
+    with pytest.raises(Exception) as raised:
+        check.local_sources(repo)
+
+    assert not isinstance(raised.value, check.DriftError)
+
+
 def test_every_declared_parameter_is_read_validated_and_defaulted(tmp_path, monkeypatch, capsysbinary):
     # the seam a second parameter plugs into: one declaration decides what scope.json may hold, and
     # the reader and the check both work from it, so a parameter cannot be half-added
