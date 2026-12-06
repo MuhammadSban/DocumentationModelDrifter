@@ -82,6 +82,10 @@ class Reader(Protocol):
 # names the rule files a push is judged by as they were at the base, before the push (W0-7, S1)
 BASE_FILES = ("ownership.json",)
 
+# names the admin rule's pattern: the owners of the first rule with exactly this pattern, at the
+# base, are the rules admins, who may make any change to the rule list (OWN-4, OWN-6)
+ADMIN_PATTERN = "models/ownership.json"
+
 
 @dataclass(frozen=True)
 class Sources:
@@ -103,7 +107,11 @@ def answer(sources: Sources) -> dict:
     # level, so a tolerated change is reported and simply does not turn the verdict.
     structural = model_differences("structural", sources)
     behavioral = model_differences("behavioral", sources)
-    ownership = check_ownership(sources.base_models["ownership.json"], sources.commits)
+    ownership = sorted(
+        check_ownership(sources.base_models["ownership.json"], sources.commits)
+        + check_rules(sources.base_models["ownership.json"], sources.models["ownership.json"], sources.commits),
+        key=lambda v: (v["commit"], v["path"]),
+    )
     tolerance = tolerance_of(sources.models["scope.json"])
     drifted = len(structural) > tolerance or len(behavioral) > tolerance
     return {
@@ -256,6 +264,7 @@ def default_scope(paths) -> dict:
 def check_ownership(rules: dict, commits: list[CommitRecord]) -> list[dict]:
     # judges every non-merge commit: each file it changes must have its git author among the
     # owners of the first rule matching that path. A path no rule matches is open to anyone.
+    # ownership.json itself is check_rules' to judge, never an ordinary path here.
     # Returns the contract's OwnershipViolation objects, sorted by commit then path.
     patterns = [
         (rule["pattern"], tuple(owner.lower() for owner in rule["owners"])) for rule in rules.get("rules", ())
@@ -266,6 +275,8 @@ def check_ownership(rules: dict, commits: list[CommitRecord]) -> list[dict]:
             # a merge is never judged, it carries no change of its own (spec 3.2)
             continue
         for path in _changed(commit):
+            if path == ADMIN_PATTERN:
+                continue
             owners = _match(path, patterns)
             author = commit.author_email.lower()
             if owners is not None and author not in owners:
@@ -277,6 +288,42 @@ def check_ownership(rules: dict, commits: list[CommitRecord]) -> list[dict]:
                     "path": path,
                 })
     return sorted(violations, key=lambda v: (v["commit"], v["path"]))
+
+
+def check_rules(base: dict, head: dict, commits: list[CommitRecord]) -> list[dict]:
+    # judges a change to ownership.json between base and head by who may make it, per range: each
+    # author of a non-merge commit that touches the file must be allowed every change, or, when no
+    # such commit exists, each merge commit's author (a change made only in a merge). Returns the
+    # contract's OwnershipViolation objects on the path ownership.json.
+    allowed = _who_may(base.get("rules", []), head.get("rules", []))
+    if allowed is None:
+        return []
+    touching = [c for c in commits if len(c.parents) <= 1 and ADMIN_PATTERN in _changed(c)]
+    judged = touching or [c for c in commits if len(c.parents) > 1]
+    return [
+        {"author": c.author_email.lower(), "change": "VIOLATION", "commit": c.sha, "owners": sorted(allowed),
+         "path": ADMIN_PATTERN}
+        for c in judged
+        if c.author_email.lower() not in allowed
+    ]
+
+
+def _who_may(old: list[dict], new: list[dict]) -> set[str] | None:
+    # returns who may make every change from old to new, None when anyone may: rules are matched by
+    # position over the base's patterns. Changing a rule's owners is for that rule's owners at the
+    # base, a rule added after all the others is for anyone, and anything else is for the rules admins.
+    admins = next((_owners(rule) for rule in old if rule["pattern"] == ADMIN_PATTERN), set())
+    if [rule["pattern"] for rule in new[:len(old)]] != [rule["pattern"] for rule in old]:
+        return admins
+    changed = [_owners(o) for o, n in zip(old, new) if _owners(o) != _owners(n)]
+    if not changed:
+        return None
+    return set.intersection(*changed) | admins
+
+
+def _owners(rule: dict) -> set[str]:
+    # reads one rule's owners as a set of lowercase emails
+    return {owner.lower() for owner in rule["owners"]}
 
 
 def _changed(commit: CommitRecord) -> list[str]:

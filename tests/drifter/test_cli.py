@@ -506,7 +506,8 @@ def _rules(repo, *rules):
 def test_a_non_owner_who_grants_themselves_ownership_in_the_same_push_is_a_violation(
     tmp_path, monkeypatch, capsysbinary
 ):
-    # judges zed's one commit by bea's rule at the base, not by the grant the commit makes
+    # judges zed's one commit by bea's rule at the base, not by the grant the commit makes, and
+    # the grant itself is a change to the rules only bea may make (OWN-4)
     repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
     _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
     head = _edit(repo, "docs/a.md", "zed@x.com")
@@ -516,6 +517,7 @@ def test_a_non_owner_who_grants_themselves_ownership_in_the_same_push_is_a_viola
     assert code == 1
     assert ownership == [
         {"author": "zed@x.com", "change": "VIOLATION", "commit": head, "owners": ["bea@x.com"], "path": "docs/a.md"},
+        _rules_violation("zed@x.com", head, ["bea@x.com"]),
     ]
 
 
@@ -528,12 +530,15 @@ def test_a_grant_in_one_commit_and_an_edit_in_the_next_are_a_violation_with_the_
     base = _sha(repo)
     _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
     _commit(repo, "grant", "zed@x.com")
+    grant = _sha(repo)
     edit = _edit(repo, "docs/a.md", "zed@x.com")
 
     code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
 
     assert code == 1
-    assert [(v["commit"], v["path"], v["owners"]) for v in ownership] == [(edit, "docs/a.md", ["bea@x.com"])]
+    assert [(v["commit"], v["path"], v["owners"]) for v in ownership] == sorted(
+        [(edit, "docs/a.md", ["bea@x.com"]), (grant, "models/ownership.json", ["bea@x.com"])]
+    )
 
 
 def test_an_owner_the_push_removes_from_the_rule_may_still_edit_in_it(tmp_path, monkeypatch, capsysbinary):
@@ -578,18 +583,6 @@ def test_a_handover_inside_one_push_is_a_violation(tmp_path, monkeypatch, capsys
     assert [(v["commit"], v["author"], v["path"]) for v in ownership] == [(edit, "cal@x.com", "docs/a.md")]
 
 
-def test_a_non_owner_who_edits_only_ownership_json_where_no_rule_owns_it_passes(
-    tmp_path, monkeypatch, capsysbinary
-):
-    # passes, because no rule at the base owns models/ownership.json; step 3.3 (OWN-4) closes this
-    # by letting only a rule's owners change its owners. A guard: green before step 3.2 and after.
-    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
-    _rules(repo, ("docs/**", ["zed@x.com"]))
-    _commit(repo, "take docs", "zed@x.com")
-
-    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
-
-
 def test_a_base_without_ownership_json_judges_with_the_heads_rules(tmp_path, monkeypatch, capsysbinary):
     # the L0 bootstrap (G1): the push that first adds /models is judged by the rules it adds, so
     # ana's commit of them passes and zed's edit of bea's docs does not. A guard: green before and after.
@@ -629,6 +622,187 @@ def test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base(
         error = json.loads(out)["drift_error"]
         assert (code, error["code"]) == (2, "INVALID_MODELS")
         assert error["message"].startswith(f"models/ownership.json at the base {base}: models/ownership.json ")
+
+
+# ------------------------------------------------- who may change ownership.json (OWN-4, OWN-6, OWN-7)
+
+# the base rules most tests below start from: the admin rule names ana as the rules admin, and
+# models/** before it gives cal the path models/ownership.json under the old, ordinary-path check
+RULES = (
+    ("models/**", ["cal@x.com"]),
+    ("models/ownership.json", ["ana@x.com"]),
+    ("src/**", ["bea@x.com"]),
+    ("docs/**", ["bea@x.com"]),
+)
+
+# changes to RULES that only a rules admin may make (OWN-6)
+STRUCTURAL = {
+    "insert": (*RULES[:3], ("lib/**", ["bea@x.com"]), RULES[3]),
+    "remove": RULES[:3],
+    "reorder": (*RULES[:2], RULES[3], RULES[2]),
+}
+
+
+def _rules_violation(author, commit, owners):
+    # builds the one violation a change to the rules gives
+    return {"author": author, "change": "VIOLATION", "commit": commit, "owners": owners, "path": "models/ownership.json"}
+
+
+def _merge(repo, author, branch):
+    # starts a merge of branch as author and stops before committing it, so the test can change the result
+    subprocess.run([*_git(repo, author), "merge", "-q", "--no-ff", "--no-commit", branch], capture_output=True)
+
+
+def test_a_non_owner_who_adds_themselves_to_a_rule_in_a_push_of_its_own_is_a_violation(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # closes the two-push self-grant: zed's grant alone is a violation, and checked from the base
+    # before it, as a pull request's check sees it, so is the edit he pushes next (OWN-4)
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
+    _commit(repo, "grant", "zed@x.com")
+    grant = _sha(repo)
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (1, [_rules_violation("zed@x.com", grant, ["bea@x.com"])])
+
+    edit = _edit(repo, "docs/a.md", "zed@x.com")
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 1
+    assert [(v["commit"], v["path"]) for v in ownership] == sorted([(grant, "models/ownership.json"), (edit, "docs/a.md")])
+
+
+def test_an_owner_of_a_rule_may_add_a_teammate_to_it(tmp_path, monkeypatch, capsysbinary):
+    # lets bea change the owners of her own rule with no rules admin (OWN-4), though models/** gives
+    # the file to cal: the rules judge, not the ordinary-path check, judges ownership.json
+    repo = _owned(tmp_path, *RULES)
+    _rules(repo, *RULES[:3], ("docs/**", ["bea@x.com", "dan@x.com"]))
+    _commit(repo, "add dan", "bea@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+@pytest.mark.parametrize("change", sorted(STRUCTURAL))
+def test_a_non_rules_admin_who_inserts_removes_or_reorders_rules_is_a_violation(
+    tmp_path, monkeypatch, capsysbinary, change
+):
+    # flags cal, who owns models/** but is no rules admin: the change names ana, the admin rule's owner
+    repo = _owned(tmp_path, *RULES)
+    _rules(repo, *STRUCTURAL[change])
+    _commit(repo, change, "cal@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (1, [_rules_violation("cal@x.com", _sha(repo), ["ana@x.com"])])
+
+
+@pytest.mark.parametrize("change", sorted(STRUCTURAL))
+def test_a_rules_admin_may_insert_remove_or_reorder_rules(tmp_path, monkeypatch, capsysbinary, change):
+    # lets ana, the admin rule's owner, make any change to the rule list (OWN-4, OWN-6)
+    repo = _owned(tmp_path, *RULES)
+    _rules(repo, *STRUCTURAL[change])
+    _commit(repo, change, "ana@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+def test_anyone_may_add_a_rule_after_all_the_others(tmp_path, monkeypatch, capsysbinary):
+    # lets zed add a last rule: the first matching rule wins, so it claims only paths no rule owns (OWN-6)
+    repo = _owned(tmp_path, *RULES)
+    _rules(repo, *RULES, ("lib/**", ["zed@x.com"]))
+    _commit(repo, "add lib", "zed@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+def test_on_a_base_with_no_admin_rule_anyone_may_add_the_first_one_a_stated_limit(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # the stated limit of OWN-5 and OWN-6: a repository set up before step 3.3 has no admin rule, and
+    # anyone may add the first one after all the others. A guard: green before and after.
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["bea@x.com"]), ("models/ownership.json", ["zed@x.com"]))
+    _commit(repo, "make zed the rules admin", "zed@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (0, [])
+
+
+def test_a_structural_change_on_a_base_with_no_admin_rule_is_a_violation_naming_nobody(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # flags bea's removal of her own rule: with no admin rule nobody may make it, so owners is empty
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]), ("src/**", ["bea@x.com"]))
+    _rules(repo, ("docs/**", ["bea@x.com"]))
+    _commit(repo, "drop src", "bea@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary) == (1, [_rules_violation("bea@x.com", _sha(repo), [])])
+
+
+def test_a_rules_change_made_only_in_a_merge_commit_is_judged_on_the_merges_author(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # judges zed's merge, which adds zed to bea's rule while no non-merge commit in the range touches
+    # ownership.json: otherwise the change would have no judged author
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    subprocess.run([*_git(repo, "zed@x.com"), "checkout", "-q", "-b", "side"], check=True)
+    _edit(repo, "notes/zed.md", "zed@x.com")
+    subprocess.run([*_git(repo, "zed@x.com"), "checkout", "-q", "main"], check=True)
+    _edit(repo, "notes/ana.md", "ana@x.com")
+    subprocess.run([*_git(repo, "zed@x.com"), "checkout", "-q", "side"], check=True)
+    _merge(repo, "zed@x.com", "main")
+    _rules(repo, ("docs/**", ["bea@x.com", "zed@x.com"]))
+    _commit(repo, "merge main", "zed@x.com")
+    merge = _sha(repo)
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert (code, ownership) == (1, [_rules_violation("zed@x.com", merge, ["bea@x.com"])])
+
+
+def test_an_evil_merge_beside_an_allowed_change_to_the_same_rule_passes_a_stated_limit(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # the stated limit of OWN-7, left to S4: bea may change her own rule, and the range holds her
+    # commit, so zed's addition hidden in his merge of her branch is not judged. A guard: green
+    # before and after.
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    subprocess.run([*_git(repo, "bea@x.com"), "checkout", "-q", "-b", "bea"], check=True)
+    _rules(repo, ("docs/**", ["bea@x.com", "cal@x.com"]))
+    _commit(repo, "add cal", "bea@x.com")
+    subprocess.run([*_git(repo, "zed@x.com"), "checkout", "-q", "-b", "side", base], check=True)
+    _edit(repo, "notes/zed.md", "zed@x.com")
+    _merge(repo, "zed@x.com", "bea")
+    _rules(repo, ("docs/**", ["bea@x.com", "cal@x.com", "zed@x.com"]))
+    _commit(repo, "merge bea", "zed@x.com")
+
+    assert _ownership(repo, monkeypatch, capsysbinary, "--base", base) == (0, [])
+
+
+def test_a_base_older_than_the_target_tip_can_flag_an_accepted_rule_change_a_stated_limit(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # the cost of judging per range: bea's change, accepted on main, and cal's change on his branch
+    # share a range from the old base, and each author must be allowed every change in it
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]), ("src/**", ["cal@x.com"]))
+    base = _sha(repo)
+    _rules(repo, ("docs/**", ["bea@x.com", "dan@x.com"]), ("src/**", ["cal@x.com"]))
+    _commit(repo, "add dan", "bea@x.com")
+    beas = _sha(repo)
+    subprocess.run([*_git(repo, "cal@x.com"), "checkout", "-q", "-b", "cal", base], check=True)
+    _rules(repo, ("docs/**", ["bea@x.com"]), ("src/**", ["cal@x.com", "eve@x.com"]))
+    _commit(repo, "add eve", "cal@x.com")
+    cals = _sha(repo)
+    _merge(repo, "cal@x.com", "main")
+    _rules(repo, ("docs/**", ["bea@x.com", "dan@x.com"]), ("src/**", ["cal@x.com", "eve@x.com"]))
+    _commit(repo, "merge main", "cal@x.com")
+
+    code, ownership = _ownership(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 1
+    assert ownership == sorted(
+        [_rules_violation("bea@x.com", beas, []), _rules_violation("cal@x.com", cals, [])], key=lambda v: v["commit"]
+    )
 
 
 def test_local_reader_reads_a_file_at_a_given_commit(tmp_path):
