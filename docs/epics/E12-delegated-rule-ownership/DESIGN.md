@@ -22,7 +22,7 @@ Two checks judge the ownership list, both pure functions in `Source/drifter/chec
 
 `drifter init` (OWN-5): `generate_models(reader, verbosity, admin=None)` puts the admin rule first in `ownership.json` when `admin` is given; `propose_ownership` is unchanged and still writes no rule under `models/`. `cli._init` reads `git config user.email`, refuses with exit 1 before writing anything when it is unset, then writes `/models` and appends the CODEOWNERS line. `POST /system/generate` keeps calling `generate_models(cmp, verbosity=None)` and so returns what it returns today: its bytes, and every golden, stay as they are. Init's `ownership.json` and `/generate`'s now differ by exactly the admin rule.
 
-Models that change: `model-seam.md` (the ownership half of "One check" gains the rules judge), `data-flow.md` (the ownership check's row and arrow, init's writer row, the init premise), `behavior.md` (the Drift row, :110, :111, the init premise), `models-folder.md` (init's writer row). `dependency.md` does not change: no import is added.
+Models that change: `model-seam.md` (the ownership half of "One check" gains the rules judge), `data-flow.md` (the ownership check's row and arrow, init's writer row, the init premise), `behavior.md` (the Drift row, :110, :111, the init premise), `models-folder.md` (init's writer row). `dependency.md` changes only its claim that committing /models is the only write into the repository (:10, :40): no import is added.
 
 ## Premises, verified
 

@@ -21,7 +21,7 @@ Out of scope: judging commit by commit; `git log -c` to see what a merge changes
 
 ## Relies on
 
-- Models: `docs/diagrams/model-seam.md` (changes: the ownership half of "One check" gains the rules judge); `docs/diagrams/data-flow.md` (changes: the ownership check's rows and arrow, the `drifter init` writer row, a premise); `docs/diagrams/behavior.md` (changes: the Drift row's cause, "Proposed to Baselined" at :110, which calls `/models` the only write into the repository, "Drifted and back", the init premise); `docs/diagrams/models-folder.md` (changes: the `drifter init` row of "Who writes /models"); `docs/diagrams/dependency.md` (reads: no import changes).
+- Models: `docs/diagrams/model-seam.md` (changes: the ownership half of "One check" gains the rules judge); `docs/diagrams/data-flow.md` (changes: the ownership check's rows and arrow, the `drifter init` writer row, a premise); `docs/diagrams/behavior.md` (changes: the Drift row's cause, "Proposed to Baselined" at :110, which calls `/models` the only write into the repository, "Drifted and back", the init premise); `docs/diagrams/models-folder.md` (changes: the `drifter init` row of "Who writes /models"); `docs/diagrams/dependency.md` (changes: the accDescr at :10 and the label at :40, which call the developer committing /models the only write into the repository; no import changes).
 - Rulings: OWN-4 (delegated ownership; supersedes OWN-3 in part and W0-7's "Not: S3"), OWN-5 (init writes the admin rule and the CODEOWNERS line; no notice from check; supersedes W0-7's line on init), OWN-3 (reads: INV-2's full promise, before the tag), W0-7 (reads: S1 + S4, G1), OWN-1 and OWN-2 (reads: the base read is E11's and unchanged), D7.4 (reads: a forged email is S4's; INV-2 names S4), CLI-1 (reads: an open row, init's exit codes stay).
 - Invariants: INV-1 (reads: the goldens stay byte-identical), INV-2 (changes: its Check text, its rulings and the tests it names; the grade is the human's to approve), INV-3 (reads: no import changes).
 
@@ -81,10 +81,11 @@ Changed test in `tests/connector/test_generate.py`: `test_the_four_texts_equal_d
 
 ### Step 3/3: Bring the spec, the models, the glossary and the queue in line (R2, R6)
 
-- `docs/base/specifications.md` §3.2: the init paragraph (:241-250) says init writes the admin rule first for its runner and the `/models/` CODEOWNERS line, and that `POST /system/generate` writes neither. "Comparison" (:251-266) says `models/ownership.json` is judged by the rules judge, not as an ordinary path, with the three kinds of change, the rules admins, the merge case and the stated limits below.
+- `docs/base/specifications.md`: REQ-02 (:160), which says the check judges every non-merge commit, adds the merge commits the rules judge may judge; :523, which says `/generate` returns the files as `drifter init` would write them, adds "except the admin rule". §3.2: the init paragraph (:241-250) says init writes the admin rule first for its runner and the `/models/` CODEOWNERS line, and that `POST /system/generate` writes neither. "Comparison" (:251-266) says `models/ownership.json` is judged by the rules judge, not as an ordinary path, with the three kinds of change, the rules admins, the merge case and the stated limits below.
 - `docs/diagrams/model-seam.md`: the ownership half of "One check" and its accDescr gain the rules judge, comparing the rules at the base and the head.
 - `docs/diagrams/data-flow.md`: the ownership check's row (:95) and arrow, the `drifter init` row of "Who writes /models" (:76), which now also writes a CODEOWNERS line, and the premise at :132.
 - `docs/diagrams/behavior.md`: the Drift row (:79) names a change to the rules by someone who may not make it; "Proposed to Baselined" (:110) no longer says `/models` is the only write into the repository; "Drifted and back" (:111) and the init premise (:145).
+- `docs/diagrams/dependency.md`: the accDescr (:10) and the label (:40) no longer call committing /models the only write into the repository: the developer also commits the CODEOWNERS line init writes.
 - `docs/diagrams/models-folder.md`: the `drifter init` row of "Who writes /models" (:96).
 - `GLOSSARY.md`: the one new term, **Rules admin**, readable on its own (grilling Q14). No other term.
 - `docs/invariants/INVARIANTS.md`: INV-2 cites OWN-4 and OWN-5, names this step's tests, the evil-merge limit and S4 (D7.4). Its wording and grade are shown to the human and committed only with their approval.
@@ -97,7 +98,7 @@ The stated limits, each written in spec §3.2 and listed as an item for step 4.4
 3. On a base with no admin rule anyone may add the first one (OWN-5).
 4. What adopters will notice: a broader rule such as `models/**` no longer protects `ownership.json` as an ordinary path, anyone may append a rule after all the others, and only the first rule whose pattern is exactly `models/ownership.json` names the rules admins.
 
-- Files: `docs/base/specifications.md`, `docs/diagrams/model-seam.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/behavior.md`, `docs/diagrams/models-folder.md`, `GLOSSARY.md`, `docs/invariants/INVARIANTS.md`, `docs/state/WORK-ITEMS.md`
+- Files: `docs/base/specifications.md`, `docs/diagrams/model-seam.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/behavior.md`, `docs/diagrams/dependency.md`, `docs/diagrams/models-folder.md`, `GLOSSARY.md`, `docs/invariants/INVARIANTS.md`, `docs/state/WORK-ITEMS.md`
 - Check: `git grep -ci "rules admin" -- docs/base/specifications.md docs/diagrams/model-seam.md docs/diagrams/data-flow.md docs/diagrams/behavior.md docs/diagrams/models-folder.md GLOSSARY.md docs/invariants/INVARIANTS.md` → seven lines, one per file
 - Trailer: `Step: 3/3`
 
@@ -108,7 +109,7 @@ Each line is a command and the output that means done. The auditor re-runs every
 Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
-2. Spec lines updated: `git diff 2bc0693...HEAD -- docs/base/specifications.md` (2bc0693 is this Epic's base) → the init paragraph and "Comparison" of §3.2 are in the diff
+2. Spec lines updated: `git diff 2bc0693...HEAD -- docs/base/specifications.md` (2bc0693 is this Epic's base) → REQ-02, the init paragraph and "Comparison" of §3.2, and the `/generate` line are in the diff
 3. No open row for this Epic: `git grep -n "E12" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
@@ -116,7 +117,7 @@ This Epic's own:
 
 5. The card's tests pass: `python -m pytest -q tests/drifter/test_cli.py tests/connector/test_analyze_drift.py tests/connector/test_generate.py -k "adds_themselves_to_a_rule or adding_themselves_to_a_rule or add_a_teammate or non_rules_admin_who_inserts or rules_admin_may_insert or add_a_rule_after_all or no_admin_rule_anyone_may or no_admin_rule_is_a_violation or only_in_a_merge_commit or evil_merge_beside or older_than_the_target_tip or admin_rule_first or new_github_codeowners or existing_codeowners or no_second_models_line or codeowners_with_a_models_line or without_a_git_email or but_for_the_admin_rule"` → 22 passed (14 in Step 1's `test_cli.py`, counting each parametrized case, 1 through the route, 7 in Step 2)
 6. The hole's pin is gone: `git grep -n "edits_only_ownership_json_where_no_rule_owns_it_passes" -- tests` → prints nothing
-7. No combined-diff log: `git grep -n "\"-c\"" -- Source/drifter/check.py Source/GitHub_Connector/fetch.py` → prints nothing
+7. No combined-diff log: `git grep -n "^LOG_ARGS = " -- Source/drifter/check.py` → one line, holding none of `"-c"`, `"--cc"` and `"-m"`
 8. pytest is green: `python -m pytest -q` → 0 failed (`tests/connector/test_golden.py` may skip only when the fixture repository cannot be reached)
 9. The goldens are byte-identical, and their test runs: `python -m pytest tests/connector/test_model_golden.py -q -rs` → all passed, 0 skipped; and `git diff --stat 2bc0693 HEAD -- docs/contract` → prints nothing
 10. Lint and imports: `ruff check` → `All checks passed!`; `PYTHONPATH=Source lint-imports` → 5 kept, 0 broken
@@ -130,8 +131,9 @@ The human answered these in the grilling of 2026-12-06; each is now a fact of th
 
 - A rules change that arrives only through a merge commit: the merge's author is judged when no non-merge commit in the range touches `ownership.json` (Q1 (b)). `git log -c` was tried instead and dropped: it flags whoever merges two parallel rule changes (Q15).
 - A base older than the target branch's tip: a known false alert, the cost of judging per range; pinned by a test and documented in step 4.4 (Q2).
-- A change hidden in a merge beside an allowed author's change to the same rule passes: a stated limit, covered by S4, an item for step 4.4 (the human, after Q15).
+- A change hidden in a merge beside an allowed author's change to the same rule passes: a stated limit, covered by S4, an item for step 4.4 (the human, after Q15).  Not a ruling yet: row E12-d.
 - A structural change on a base with no admin rule is a violation with `owners: []` (Q3).
+- Anyone may add a rule after all the others (the card and the grilling): OWN-4 as filed says a new rule needs an admin; row E12-c.
 - The card's "the edit they then push is a violation too" means the edit checked from the original base, as a pull request's check sees it (Q4).
 - `owners` in a rules violation is the people allowed every change (Q5); the rules admins are the owners, at the base, of the first rule whose pattern is exactly `models/ownership.json` (Q6); rules are matched by position over the base's patterns, owners as lowercase sets (Q7).
 - `check_ownership` always skips `models/ownership.json` (Q8); the change adopters will notice is a stated limit and an item for step 4.4.
@@ -139,8 +141,22 @@ The human answered these in the grilling of 2026-12-06; each is now a fact of th
 - Which CODEOWNERS file, and an existing `/models/` line (Q10); init's notice on stderr (Q11).
 - The glossary term is "Rules admin", and the rule is the "admin rule" (Q14).
 
+Rows from the design review of 99273f7: E12-a (`/generate` and the contract), E12-b (`OwnershipViolation` and the contract), E12-c (appending a rule, OWN-4), E12-d (the evil-merge limit and INV-2).
+
 Left to the human during the build, not an open row: INV-2's wording and grade (Step 3).
 
 ## Review
 
-Not reviewed yet.
+REVISE · design-reviewer at 99273f7 · 2026-12-06
+
+What holds, so the next draft need not re-verify it: the filled-copy check prints nothing for both files; every `file:line` premise in `DESIGN.md` holds (`check.py:41`, `:98-113`, `:256-279`, `:288-296`, `:305-334`, `:375-395`; `cli.py:72-80`; `analysis.py:156`; `ownership_model.py:29`, `:109`; `pod-contract.openapi.yml:354-364`; a scratch evil merge lists no path under `LOG_ARGS`); the baseline is 563 passed; the cited diagram and spec lines say what Step 3 says they say. Step 1's ten scenarios, written as scratch tests through `main()` against the code at 2bc0693: 12 failed and 2 passed, the two being the guards (no-admin-first-rule, evil merge), so every "Red today" and both guards hold. A prototype `check_rules` built as `DESIGN.md` describes passes all 14 cases, and the full suite under it fails exactly the four tests Step 1 names as changing or removed, nothing else. Done line 5 collects nothing today (133 deselected), and its 18 keywords match exactly the 22 named tests. `ruff check`, `lint-imports` (5 kept) and `test_model_golden.py` (32 passed, 0 skipped) are green at HEAD.
+
+- Done line 7 can never pass: `git grep -n "\"-c\"" -- Source/drifter/check.py Source/GitHub_Connector/fetch.py` prints `fetch.py:104` and `fetch.py:172` today, both `git -c <config>` and out of scope. Replace it with a check on `LOG_ARGS` alone, for example `git grep -n "^LOG_ARGS = " -- Source/drifter/check.py` → one line holding none of `"-c"`, `"--cc"`, `"-m"`. (`Source/GitHub_Connector/fetch.py:104`, `:172`)
+- Step 2 contradicts the pod contract (level 2): `/generate` "Returns the exact text of each /models file as drifter init would write it" and `GenerateResult.files` is "byte for byte as drifter init writes it"; after Step 2 init's `ownership.json` has the admin rule and the route's does not. A contract change needs both teams (`pod-contract.md` §10), and Done line 9 forbids one. Needs the human's call in a row, OPEN-DECISIONS E12-a below, before RATIFY. (`docs/contract/pod-contract.openapi.yml:70-71`, `:391`)
+- Step 1 contradicts the pod contract's `OwnershipViolation`: "A non-merge commit changed a path whose owners do not include its git author", `owners` "The matching rule's owners". Q1 (b) puts a violation on a merge commit, and Q5 gives `owners` as the allowed set: `["ana@x.com"]` where the matching rule (`models/**`) is cal's, `[]` where no rule is. The schema passes; the described meaning does not. Needs a row, E12-b, or a violation shape the description already covers. (`docs/contract/pod-contract.openapi.yml:356`, `:363`; grilling Q1 (b), Q5)
+- "Anyone may add a rule after all the others" (Goal, Step 1's `test_anyone_may_add_a_rule_after_all_the_others` and `..._no_admin_rule_anyone_may_add_the_first_one...`, stated limit 3) contradicts OWN-4 as filed: "anything else (a new rule, a removed rule, a changed order) needs someone on the admin list". The grilling is not a ruling on file. Needs a row, E12-c, or the human's superseding ruling. (RULED/OWN-4)
+- The evil-merge stated limit (Step 1's `test_an_evil_merge_beside_...`, stated limit 2) lets a non-owner grant themselves a rule through a merge beside an allowed author's change, so INV-2's second half does not fully hold; OWN-4 keeps OWN-3's "INV-2 keeps its full promise", and unlike the forged email (D7.4) no ruling hands this case to S4. INV-2's approval in Step 3 is not a ruling. Needs a row, E12-d. (RULED/OWN-3, RULED/OWN-4, RULED/D7.4)
+- R2 and R6: Step 3 misses lines this Epic makes untrue. Spec :523 "POST /system/generate ... returns the exact text of the four /models files, as drifter init would write them" (Step 2); spec :160, REQ-02, "check every non-merge commit ... against the ownership rules" (Q1 (b) judges a merge's author); `dependency.md:10` and `:40`, "the only write into the repository is the developer committing /models", the same claim Step 3 fixes at `behavior.md:110`, now that the developer also commits CODEOWNERS. Add them to Step 3 and drop "dependency.md does not change" from Relies on and `DESIGN.md`, or say why each stays true. (`docs/base/specifications.md:160`, `:523`; `docs/diagrams/dependency.md:10`, `:40`)
+- Not blocking, for the human: OWN-3 forecloses "drifter init writing the rule that owns the two rule files", and OWN-5 supersedes only W0-7's line of the same text. The admin rule owns `ownership.json` alone, so it is not that rule, but OWN-5's Supersedes line could name OWN-3's line too. (RULED/OWN-3, RULED/OWN-5)
+
+Questions that need a row in `docs/decisions/OPEN-DECISIONS.md` (the human's call, R1): E12-a, `/generate` versus init's bytes in the contract; E12-b, `OwnershipViolation`'s description for a rules violation; E12-c, whether OWN-4 lets anyone append a rule; E12-d, whether the evil-merge limit narrows INV-2's full promise.
