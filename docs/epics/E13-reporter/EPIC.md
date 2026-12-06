@@ -1,6 +1,6 @@
 # E13: The reporter, drifter report
 
-Status: draft · Owner: Claude (Fable 5.2)
+Status: ratified · Owner: Claude (Fable 5.2)
 
 W-row: W4-3 in `docs/state/WORK-ITEMS.md` · Branch: `E13-reporter`
 
@@ -139,7 +139,14 @@ None is open. Settled before the draft:
 
 ## Review
 
-REVISE · design-reviewer at 60fcd3d · 2026-12-06
+RATIFY · design-reviewer at 9ae4f5c · 2026-12-06
+
+- The one finding of the review at 60fcd3d is fixed. `DESIGN.md:220` now cites `.github/workflows/ci.yml:21`, and that line is `- run: pip install -r requirements.txt -r requirements-dev.txt`. The only other change since 60fcd3d is this Review section (`git diff 60fcd3d 9ae4f5c --stat`).
+- Every claim holds at 9ae4f5c. The filled-copy check prints nothing for either file. These anchors say what is claimed: `check.py:102-122,210-235`; `cli.py:67-69,133-136`, and its header comment does not name `report` yet; `.importlinter:18` (`drifter.check`); `pyproject.toml:9` (`0.1.0`); `pod-contract.openapi.yml:339-379`; `dependency.md:16,62,104,123`; `behavior.md:94`; `data-flow.md:97`; `specifications.md:561,647`; `WORK-ITEMS.md:221` ("one flag in `cli.py`"); `test_cli.py:56,156,656,740`; and the E12 Epic, whose Goal (`:15`) gives an admin-less violation `owners: []`. `model-seam.md` and `models-folder.md` do not name the CLI's output. The card `step-4.1.v2.md` differs from `step-4.1.v2-before-line11.md` only at line 108, and its "Done when" items match Done lines 5 to 19 in order. ACT-1, ACT-2, ACT-3, REL-1, INV-1, INV-3, CLI-1 and VOL-1 say what the Epic cites them for. Re-runs gave these results: `python -m pytest -q` gave `583 passed`; `tests/drifter/test_cli.py` gave `131 passed`; `ruff check` gave `All checks passed!`; `PYTHONPATH=Source lint-imports --no-cache` gave `Contracts: 5 kept, 0 broken.`; the "KEPT (1 ignored import)" count was `2`; and `metadata.version('drifter')` raised `PackageNotFoundError`. I also ran a scratch copy of `Source/` with `.importlinter:18` changed to `drifter.check | drifter.report` and `cli.py` importing a stub `report.py`. It gave `5 kept, 0 broken`. When the stub also imported `drifter.check`, it gave `Entry points, services, core, generators BROKEN` and `4 kept, 1 broken`. Before the build, Done lines 3, 24 and 28 print nothing, lines 25 to 27 count nothing, and line 30 matches only the W4-3 row. Each `-k` expression in Done lines 5 to 19 and in the "Must stay true" rows matches a test that Steps 1 to 3 name.
+- Not blocking: Step 1's drifted-checkout test takes its element id from a real check. If the builder picks a function name that holds `_`, an expected summary row written without escapes breaks at Step 2. Step 2's check would show it red.
+- The open questions have sourced answers, and no row in `OPEN-DECISIONS.md` is needed.
+
+Superseded, REVISE · design-reviewer at 60fcd3d · 2026-12-06
 
 - One cited line fails. `DESIGN.md:220` gives `.github/workflows/ci.yml:22` as the source for "CI installs only the two requirements files". Line 22 is `- run: pytest`. The install is on line 21, `- run: pip install -r requirements.txt -r requirements-dev.txt` (`grep -n install .github/workflows/ci.yml` prints `21:`, and the line is the same at `fbab320`). The premise is true, but its anchor is wrong. For RATIFY, `DESIGN.md:220` must cite `.github/workflows/ci.yml:21`. The old Review entries below repeat `ci.yml:22`. They are history and need no change.
 - Both findings of the review at 575ad5c are fixed. `DESIGN.md:29` and the Step 1 bullet now say the test makes `importlib.metadata.version` raise `PackageNotFoundError` itself, so it does not depend on how the runner was set up. `DESIGN.md:48` has the premise row quote `drifter.check \| drifter.report`, so Done line 27 gets its three lines: the Core row, the contracts row and the premise row.
