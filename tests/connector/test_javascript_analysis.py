@@ -220,6 +220,8 @@ def test_cli_round_trip_with_mixed_source(tmp_path, capsysbinary):
     repo.mkdir()
     git = ["git", "-C", str(repo), "-c", "user.name=ana", "-c", "user.email=ana@x.com"]
     subprocess.run([*git, "init", "-q", "-b", "main"], check=True, capture_output=True)
+    # sets the email drifter init names as the first rules admin, whatever the machine's config holds
+    subprocess.run([*git, "config", "user.email", "ana@x.com"], check=True)
     (repo / "app.py").write_text(PYTHON, encoding="utf-8")
     (repo / "order.js").write_text(JAVASCRIPT, encoding="utf-8")
 

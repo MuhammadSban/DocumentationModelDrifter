@@ -145,6 +145,23 @@ def _drifter(folder: Path, command: str) -> None:
                    capture_output=True, env={**os.environ, **CLEAN, "PYTHONPATH": str(SOURCE)})
 
 
+def _generate(folder: Path) -> None:
+    # writes the first /models as POST /system/generate returns them: drifter init's files without
+    # the admin rule init writes for the person who runs it (OWN-5), so L0 and every published SHA stay
+    subprocess.run([sys.executable, "-c", GENERATE, str(folder)], check=True, capture_output=True,
+                   env={**os.environ, **CLEAN, "PYTHONPATH": str(SOURCE)})
+
+
+GENERATE = """import sys
+from pathlib import Path
+from drifter.check import LocalReader, generate_models
+models = Path(sys.argv[1]) / "models"
+models.mkdir(exist_ok=True)
+for name, text in generate_models(LocalReader(Path(sys.argv[1]))).items():
+    (models / name).write_bytes(text.encode("utf-8"))
+"""
+
+
 def build(folder: Path) -> None:
     # creates the repository in an empty or missing folder and makes every commit, one day apart
     folder.mkdir(parents=True, exist_ok=True)
@@ -162,7 +179,7 @@ def build(folder: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(text.encode("utf-8"))
         if command == "init":
-            _drifter(folder, "init")
+            _generate(folder)
         _git(folder, "add", "-A")
         _git(folder, "commit", "-q", "--allow-empty", "-m", message, env=env)
         if command == "update":

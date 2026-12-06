@@ -1,8 +1,10 @@
 # runs the drifter command line on a local checkout, the current folder by default. check prints the
 # four-field answer as canonical JSON and exits 0 when aligned, 1 on drift, 2 with no verdict.
 # init writes the four /models files from a commit and refuses (exit 1) to overwrite one unless
-# --force; --verbosity sets how much of the code the structural model describes, before the first
-# model is generated, and is written into scope.json where it is not the default. update rewrites
+# --force; it names the person who runs it, by their git email, as the first rules admin in
+# ownership.json and as the owner of /models/ in CODEOWNERS (OWN-5). --verbosity sets how much of
+# the code the structural model describes, before the first model is generated, and is written
+# into scope.json where it is not the default. update rewrites
 # structural.json and behavioral.json from the scope committed at the commit, leaving
 # ownership.json alone; it writes scope.json only when its own --verbosity gives a new level, which
 # regenerates at that level and makes it the baseline in one commit. A no-verdict code prints its
@@ -69,15 +71,50 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if verdict["aligned"] else 1
 
 
+# names the CODEOWNERS files GitHub reads, in the order it looks for them; it uses the first it finds
+CODEOWNERS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+
+
 def _init(repo: Path, commit: str, force: bool, verbosity: int = FULL) -> int:
-    # writes the four files into the checkout's top-level /models, refusing to replace one unless forced
+    # writes the four files into the checkout's top-level /models, refusing to replace one unless
+    # forced, then gives /models/ to the runner in CODEOWNERS
     models = _models_folder(repo)
     existing = [name for name in MODEL_FILES if (models / name).exists()]
     if existing and not force:
         print(f"drifter: models/{existing[0]} exists; use --force to overwrite", file=sys.stderr)
         return 1
-    _write(models, generate_models(LocalReader(repo, commit), verbosity))
+    email = _email(repo)
+    if not email:
+        print("drifter: set git user.email; init names you as the first rules admin", file=sys.stderr)
+        return 1
+    _write(models, generate_models(LocalReader(repo, commit), verbosity, admin=email))
+    _own_models(models.parent, email)
     return 0
+
+
+def _email(repo: Path) -> str:
+    # reads the git email of the person running init, lowercased, or "" when none is set
+    found = subprocess.run(["git", "-C", str(repo), "config", "user.email"], capture_output=True)
+    return found.stdout.decode("utf-8").strip().lower()
+
+
+def _own_models(top: Path, email: str) -> None:
+    # appends "/models/ EMAIL" to the CODEOWNERS file GitHub reads, keeping every line, or creates
+    # .github/CODEOWNERS; a file that already names an owner of /models/ is left alone
+    name = next((name for name in CODEOWNERS if (top / name).is_file()), CODEOWNERS[0])
+    path = top / name
+    text = path.read_bytes().decode("utf-8") if path.exists() else ""
+    if any(line.split()[:1] == ["/models/"] for line in text.splitlines()):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    path.write_bytes(f"{text}/models/ {email}\n".encode("utf-8"))
+    print(
+        f'drifter: wrote "/models/ {email}" to {name}; GitHub accepts an email there only if it belongs to a '
+        "GitHub account, and not for managed users",
+        file=sys.stderr,
+    )
 
 
 def _models_folder(repo: Path) -> Path:

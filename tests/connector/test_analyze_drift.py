@@ -51,6 +51,8 @@ def repo(tmp_path, monkeypatch):
     # returns the work checkout and a publish() that serves its current state as the bare repo owner/repo
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    # sets the email drifter init names as the first rules admin, whatever the machine's config holds
+    _git(work, "config", "user.email", "ana@x.com")
     bare = tmp_path / "remotes" / "owner" / "repo.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     _git(bare, "config", "uploadpack.allowFilter", "true")
@@ -262,8 +264,8 @@ def test_the_route_at_a_lowered_level_agrees_with_drifter_check(repo, capsysbina
 
 
 def test_a_self_grant_in_one_push_is_the_same_violation_through_the_route(repo, capsysbinary):
-    # judges bob's commit by ana's rule at the base, not by the grant it makes, and says so in the
-    # same bytes as drifter check (W0-7, S1)
+    # judges bob's commit by ana's rule at the base, not by the grant it makes, which is itself a
+    # change to the rules only ana may make, and says so in the same bytes as drifter check (W0-7, OWN-4)
     work, publish = repo
     _commit(work, {**CODE, **_models(CODE)})
     grant = {"rules": [{"owners": ["ana@x.com", "bob@x.com"], "pattern": "src/app.py"}], "schema_version": 1}
@@ -274,6 +276,26 @@ def test_a_self_grant_in_one_push_is_the_same_violation_through_the_route(repo, 
     body = _analyze(head).json()
 
     assert body["drift"]["ownership"] == [
+        {"author": "bob@x.com", "change": "VIOLATION", "commit": head, "owners": ["ana@x.com"],
+         "path": "models/ownership.json"},
         {"author": "bob@x.com", "change": "VIOLATION", "commit": head, "owners": ["ana@x.com"], "path": "src/app.py"},
+    ]
+    assert write_model(body["drift"]).encode("utf-8") == _cli_check(work, head, capsysbinary)
+
+
+def test_a_non_owner_adding_themselves_to_a_rule_is_the_same_violation_through_the_route(repo, capsysbinary):
+    # judges bob's grant, pushed alone, by who may change ana's rule, in the same bytes as drifter
+    # check (OWN-4)
+    work, publish = repo
+    _commit(work, {**CODE, **_models(CODE)})
+    grant = {"rules": [{"owners": ["ana@x.com", "bob@x.com"], "pattern": "src/app.py"}], "schema_version": 1}
+    head = _commit(work, {"models/ownership.json": write_model(grant)}, author="bob@x.com")
+    publish()
+
+    body = _analyze(head).json()
+
+    assert body["drift"]["ownership"] == [
+        {"author": "bob@x.com", "change": "VIOLATION", "commit": head, "owners": ["ana@x.com"],
+         "path": "models/ownership.json"},
     ]
     assert write_model(body["drift"]).encode("utf-8") == _cli_check(work, head, capsysbinary)
