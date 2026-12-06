@@ -29,4 +29,14 @@ class Engine(unittest.TestCase):
             (method["node"].type, method["parent"], method["owner"], method["own"]),
             ("method_declaration", None, "Order", "Cancel"),
         )
-        self.assertEqual({k: v for k, v in detailed.items() if k != "definitions"}, {k: v for k, v in plain.items() if k != "definitions"})
+        self.assertEqual(set(detailed) - set(plain), {"import_records"})
+        for key in ("has_error", "imports"):
+            self.assertEqual(detailed[key], plain[key])
+
+    def test_detail_gives_one_record_per_name_an_import_binds(self):
+        source = b"import a.b as c\nfrom ..pkg import x, y as z\n\ndef f():\n    from . import *\n"
+        records = engine.extract(engine.load("python"), source, detail=True)["import_records"]
+        self.assertEqual(
+            [(r["module"], r["name"], r["alias"], r["in_function"]) for r in records],
+            [("a.b", None, "c", False), ("..pkg", "x", None, False), ("..pkg", "y", "z", False), (".", "*", None, True)],
+        )

@@ -12,10 +12,11 @@ from tree_sitter import Language, Parser, Query, QueryCursor
 HERE = Path(__file__).resolve().parent
 
 # names the captures a query file may use (04, "The vocabulary"), plus @decorator, which Python needs, and the
-# two the duplicate-id fix needs (open question O1): @param.type, which 04 names, and @trait, for a Rust impl
+# two the duplicate-id fix needs (open question O1): @param.type, which 04 names, and @trait, for a Rust impl;
+# and the two the edge comparison needs (O5): @import.name and @import.alias, a name an import binds
 VOCABULARY = {
     "def.class", "def.function", "name", "owner", "param", "async", "inherits", "import", "decorator",
-    "param.type", "trait",
+    "param.type", "trait", "import.name", "import.alias",
 }  # fmt: skip
 
 
@@ -59,14 +60,20 @@ def facts(row: Row, tree, source: bytes, detail: bool = False) -> dict:
     defs: dict[tuple[int, int], dict] = {}
     loose = []
     imports = set()
+    records = set()
     for _, captures in QueryCursor(row.query).matches(tree.root_node):
+        if "import" in captures:
+            # keeps one record per import and name it binds: where it stands, the module, the name, the alias
+            module, name, alias = (captures.get(key, [None])[0] for key in ("import", "import.name", "import.alias"))
+            text = [n.text.decode("utf-8", "replace") if n is not None else None for n in (module, name, alias)]
+            records.add(((module.start_byte, (name or alias or module).start_byte), *text))
         found = None
         for kind in ("class", "function"):
             for node in captures.get("def." + kind, ()):
                 # keeps one definition per syntax node, however many patterns match it
                 found = defs.setdefault((node.start_byte, node.end_byte), _definition(kind, node))
         for capture, nodes in captures.items():
-            if capture.startswith(("def.", "_")):
+            if capture.startswith(("def.", "_", "import.")):
                 continue
             # reads a capture that matched several nodes as one text, from the first node to the last
             start, end = nodes[0].start_byte, nodes[-1].end_byte
@@ -81,11 +88,21 @@ def facts(row: Row, tree, source: bytes, detail: bool = False) -> dict:
     ordered = _nest([d for d in defs.values() if d["name"]], loose)
     for index, definition in enumerate(ordered):
         definition["index"] = index
-    return {
+    found = {
         "definitions": [_fact(d, detail) for d in ordered],
         "has_error": tree.root_node.has_error,
         "imports": [text for _, text in sorted(imports)],
     }
+    if detail:
+        functions = [(d["start"], d["end"]) for d in ordered if d["kind"] == "function"]
+        found["import_records"] = [
+            {
+                "module": module, "name": name, "alias": alias,
+                "in_function": any(start <= at[0] < end for start, end in functions),
+            }
+            for at, module, name, alias in sorted(records, key=lambda record: record[0])
+        ]  # fmt: skip
+    return found
 
 
 def _definition(kind: str, node) -> dict:

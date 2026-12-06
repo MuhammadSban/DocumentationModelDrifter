@@ -58,7 +58,12 @@ def main() -> int:
 
 
 def baseline(files: dict[str, bytes]) -> dict[str, dict]:
-    # returns the pinned commit's own generate_structural nodes by id, importing that commit's
+    # returns the pinned commit's own generate_structural nodes by id
+    return {node["id"]: node for node in baseline_model(files)["nodes"]}
+
+
+def baseline_model(files: dict[str, bytes]) -> dict:
+    # returns the pinned commit's own generate_structural model, nodes and edges, importing that commit's
     # Source/models from a temporary folder and never the working tree's
     with tempfile.TemporaryDirectory() as folder:
         for path, data in files.items():
@@ -74,7 +79,7 @@ def baseline(files: dict[str, bytes]) -> dict[str, dict]:
             model = generate_structural({path: data.decode("utf-8") for path, data in files.items()})
         finally:
             sys.path.remove(folder)
-    return {node["id"]: node for node in model["nodes"]}
+    return model
 
 
 def template(files: dict[str, bytes], row: engine.Row) -> dict[str, list[tuple[dict, bool]]]:
