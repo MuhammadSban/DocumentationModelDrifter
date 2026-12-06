@@ -60,16 +60,18 @@ class DriftError(Exception):
 
 
 class Reader(Protocol):
-    # reads one commit of a repository; LocalReader reads a checkout, the connector's Comparison a
-    # fresh blobless clone, so every entry point gathers its Sources the same way
+    # reads a repository at its head and, for the rules at the base, at any other commit;
+    # LocalReader reads a checkout, the connector's Comparison a fresh blobless clone, so every
+    # entry point gathers its Sources the same way
     head: str
+    base: str | None  # the full sha of the base, None for a root commit
 
-    def tree(self) -> dict[str, str]:
-        # maps every regular file at the commit to its blob
+    def tree(self, commit: str | None = None) -> dict[str, str]:
+        # maps every regular file at the commit, the head by default, to its blob
         ...
 
-    def read(self, paths: list[str]) -> dict[str, bytes]:
-        # returns each path's bytes at the commit
+    def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
+        # returns each path's bytes at the commit, the head by default
         ...
 
     def log(self) -> str:
@@ -406,25 +408,36 @@ class LocalReader:
         if base is None:
             parents = _git(repo, "rev-parse", f"{self.head}^@").split()
             base = parents[0] if parents else None
+        else:
+            # resolves a given base to its full sha, as the hosted reader does, so a message can name it
+            base = _git(repo, "rev-parse", "--verify", f"{base}^{{commit}}").strip()
         self.base = base
         self._tree: dict[str, str] | None = None
 
-    def tree(self) -> dict[str, str]:
-        # lists the whole tree once, whichever folder of the checkout the command runs in
+    def tree(self, commit: str | None = None) -> dict[str, str]:
+        # lists the whole tree at the commit, whichever folder of the checkout the command runs in;
+        # only the head's listing is cached, being the one read twice
+        if commit is not None and commit != self.head:
+            return self._list(commit)
         if self._tree is None:
-            self._tree = {}
-            for entry in _git(self.repo, "ls-tree", "-r", "-z", "--full-tree", self.head).split("\0"):
-                meta, _, path = entry.partition("\t")
-                if meta:
-                    mode, _, sha = meta.split()
-                    if mode in REGULAR:
-                        self._tree[path] = sha
+            self._tree = self._list(self.head)
         return self._tree
 
-    def read(self, paths: list[str]) -> dict[str, bytes]:
-        # reads each path's blob at the head in one git call, so a large checkout starts one
-        # process, not one per file
-        tree = self.tree()
+    def _list(self, commit: str) -> dict[str, str]:
+        # maps every regular file at one commit to its blob
+        tree = {}
+        for entry in _git(self.repo, "ls-tree", "-r", "-z", "--full-tree", commit).split("\0"):
+            meta, _, path = entry.partition("\t")
+            if meta:
+                mode, _, sha = meta.split()
+                if mode in REGULAR:
+                    tree[path] = sha
+        return tree
+
+    def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
+        # reads each path's blob at the commit, the head by default, in one git call, so a large
+        # checkout starts one process, not one per file
+        tree = self.tree(commit)
         shas = sorted({tree[path] for path in paths})
         raw = _run(self.repo, "cat-file", "--batch", input="".join(f"{sha}\n" for sha in shas).encode())
         blobs, at = {}, 0

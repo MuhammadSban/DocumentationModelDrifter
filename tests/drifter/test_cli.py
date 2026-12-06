@@ -494,6 +494,22 @@ def test_a_root_commit_judges_only_itself(tmp_path, monkeypatch, capsysbinary):
     ]
 
 
+def test_local_reader_reads_a_file_at_a_given_commit(tmp_path):
+    # lists and reads ownership.json at the base, which the head has changed, and resolves --base
+    repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
+    base = _sha(repo)
+    before = (repo / "models/ownership.json").read_bytes()
+    (repo / "models/ownership.json").write_bytes(write_model(NO_RULES).encode())
+    _commit(repo, "drop the rules")
+
+    reader = check.LocalReader(repo, "HEAD", "HEAD~1")
+
+    assert reader.base == base
+    assert reader.tree(base)["models/ownership.json"] != reader.tree()["models/ownership.json"]
+    assert reader.read(["models/ownership.json"], base) == {"models/ownership.json": before}
+    assert reader.read(["models/ownership.json"]) == {"models/ownership.json": write_model(NO_RULES).encode()}
+
+
 # ---------------------------------------------------------------- drifter init and update (#17)
 
 

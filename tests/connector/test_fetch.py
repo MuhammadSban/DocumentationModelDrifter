@@ -76,6 +76,20 @@ def test_the_remote_reader_reads_what_the_local_reader_reads(served):
     assert [c.author_email for c in remote.commits] == ["bob@x.com"]
 
 
+def test_the_remote_reader_reads_a_file_at_a_given_commit(served):
+    # lists and reads src/util.py at the base, which the head has changed, through one clone
+    _, head, _ = served
+
+    with fetch("owner/repo", head) as cmp:
+        base = cmp.base
+        at_base, at_head = cmp.tree(base), cmp.tree()
+        blobs = cmp.read(["src/util.py"], base)
+
+    assert at_base["src/util.py"] != at_head["src/util.py"]
+    assert "tests/test_app.py" not in at_base
+    assert blobs == {"src/util.py": b"X = 1\n"}
+
+
 def test_a_skipped_batch_fails_at_once_instead_of_fetching_lazily(served, monkeypatch):
     _, head, _ = served
     run = fetch_module._Git.run
