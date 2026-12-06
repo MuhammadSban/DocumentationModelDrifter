@@ -26,7 +26,7 @@ The last line of the summary is `drifter ` followed by `importlib.metadata.versi
 
 Where the package is not installed (the tests and CI run from `Source/` on the import path and install only `requirements.txt`), `version` raises `PackageNotFoundError` and the line is `drifter (not installed)`, this design's wording.
 
-The tests hard-code no real number: a fixture sets `importlib.metadata.version` to return `9.9.9` for the name `drifter`, so every golden summary ends `drifter 9.9.9`, and one test lets the real lookup fail and expects `drifter (not installed)`. That the real lookup gives the `pyproject.toml` number from an installed package is a premise below, checked by hand; no test installs the package.
+The tests hard-code no real number: a fixture sets `importlib.metadata.version` to return `9.9.9` for the name `drifter`, so every golden summary ends `drifter 9.9.9`, and one test sets it to raise `PackageNotFoundError` and expects `drifter (not installed)`. No test depends on whether the machine has the package installed. That the real lookup gives the `pyproject.toml` number from an installed package is a premise below, checked by hand; no test installs the package.
 
 ### 2. The import contract and `dependency.md`
 
@@ -45,7 +45,7 @@ The tests hard-code no real number: a fixture sets `importlib.metadata.version` 
 - Public names, `drifter`: gains "`report`: `report`", after `check` and before `cli`.
 - The contracts table, `layers`, line 3: `drifter.check \| drifter.report`.
 - "Left out, on purpose", first bullet: "`drifter` holds only `check`, `cli` and `report`, all listed".
-- Its Premises gain one dated row for the new line (the three scratch runs below).
+- Its Premises gain one dated row that quotes the new line, `drifter.check \| drifter.report`, and the three scratch runs below.
 
 ### 3. The fixed strings
 
