@@ -51,6 +51,8 @@ def repo(tmp_path, monkeypatch):
     # returns the work checkout and a publish() that serves its current state as the bare repo owner/repo
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    # sets the email drifter init names as the first rules admin, whatever the machine's config holds
+    _git(work, "config", "user.email", "ana@x.com")
     bare = tmp_path / "remotes" / "owner" / "repo.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
     _git(bare, "config", "uploadpack.allowFilter", "true")

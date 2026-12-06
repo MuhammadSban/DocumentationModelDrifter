@@ -419,13 +419,15 @@ class HistoryReader(Reader, Protocol):
         ...
 
 
-def generate_models(reader: HistoryReader, verbosity: int | None = FULL) -> dict[str, str]:
+def generate_models(reader: HistoryReader, verbosity: int | None = FULL, admin: str | None = None) -> dict[str, str]:
     # returns the four /models files' text at the commit, as drifter init writes them: the
     # default scope, the regenerated models and ownership proposed from all history (spec 3.2).
     # The level is set here, before the first model exists, so the first baseline is already at it.
     # It is written into scope.json only when it is not FULL, which keeps init's bytes what they
     # were for a repository that asks for no level. The parameter is keyword with a default because
     # POST /system/generate calls this with the reader alone (GitHub_Connector/analysis.py).
+    # admin, given by drifter init alone, writes the admin rule first, naming that person the
+    # first rules admin (OWN-5); the route has nobody to name, so its bytes stay as they were.
     tree = reader.tree()
     scope = default_scope(tree)
     if "models/scope.json" in tree:
@@ -436,6 +438,8 @@ def generate_models(reader: HistoryReader, verbosity: int | None = FULL) -> dict
     files = _read_files(reader, in_scope(sorted(tree), scope))
     models = _regenerate(files, level)
     models["ownership.json"] = proposed_ownership(reader)
+    if admin is not None:
+        models["ownership.json"]["rules"].insert(0, {"owners": [admin], "pattern": ADMIN_PATTERN})
     if verbosity is not None and (verbosity != FULL or "verbosity" in scope):
         scope = {**scope, "verbosity": verbosity}
     models["scope.json"] = scope

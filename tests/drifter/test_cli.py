@@ -825,8 +825,10 @@ def test_local_reader_reads_a_file_at_a_given_commit(tmp_path):
 
 
 def _code_repo(path, files):
-    # commits only code, no /models, as a repository looks before init
+    # commits only code, no /models, as a repository looks before init; ana runs init, so her email
+    # is set in the repository's own config, whatever the machine's global config holds
     subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    subprocess.run(["git", "-C", str(path), "config", "user.email", "ana@x.com"], check=True)
     for name, text in files.items():
         (path / name).parent.mkdir(parents=True, exist_ok=True)
         (path / name).write_bytes(text.encode())
@@ -851,6 +853,7 @@ def test_init_writes_four_canonical_files(tmp_path, monkeypatch, capsysbinary):
     assert written == {
         "behavioral.json": b'{\n  "schema_version": 1,\n  "states": [],\n  "transitions": []\n}\n',
         "ownership.json": b'{\n  "rules": [\n    {\n      "owners": [\n        "ana@x.com"\n      ],\n'
+        b'      "pattern": "models/ownership.json"\n    },\n    {\n      "owners": [\n        "ana@x.com"\n      ],\n'
         b'      "pattern": "src/app.py"\n    }\n  ],\n  "schema_version": 1\n}\n',
         "scope.json": b'{\n  "exclude": [\n    "tests/**"\n  ],\n  "include": [\n    "**/*.py"\n  ]\n}\n',
         "structural.json": write_model(generate_structural(CODE)).encode(),
@@ -899,6 +902,99 @@ def test_init_from_a_subfolder_writes_the_top_level_models(tmp_path, monkeypatch
     assert code == 0
     assert sorted(p.name for p in (repo / "models").iterdir()) == list(check.MODEL_FILES)
     assert not (repo / "src" / "models").exists()
+
+
+NOTICE = (
+    'drifter: wrote "/models/ ana@x.com" to {file}; GitHub accepts an email there only if it belongs to a '
+    "GitHub account, and not for managed users\n"
+)
+
+
+def _init(repo, monkeypatch, capsysbinary, *args):
+    # runs drifter init in repo and returns its exit code and stderr text
+    monkeypatch.chdir(repo)
+    code = cli.main(["init", *args])
+    return code, capsysbinary.readouterr().err.decode()
+
+
+def test_init_writes_the_admin_rule_first_for_its_runner(tmp_path, monkeypatch, capsysbinary):
+    # names the person who runs init, lowercased, as the first rules admin, in the admin rule
+    # written before the proposed rules (OWN-5)
+    repo = _code_repo(tmp_path, CODE)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "Ana@X.com"], check=True)
+
+    code, _ = _init(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert json.loads((repo / "models/ownership.json").read_bytes())["rules"] == [
+        {"owners": ["ana@x.com"], "pattern": "models/ownership.json"},
+        {"owners": ["ana@x.com"], "pattern": "src/app.py"},
+    ]
+
+
+def test_init_writes_the_models_line_in_a_new_github_codeowners_and_says_what_github_accepts(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # protects /models on GitHub from the first commit, and says when GitHub accepts the email (OWN-5)
+    repo = _code_repo(tmp_path, CODE)
+
+    code, err = _init(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert (repo / ".github/CODEOWNERS").read_bytes() == b"/models/ ana@x.com\n"
+    assert err == NOTICE.format(file=".github/CODEOWNERS")
+
+
+def test_init_appends_to_an_existing_codeowners_keeping_every_line(tmp_path, monkeypatch, capsysbinary):
+    # adds the line to the CODEOWNERS file GitHub already reads, rather than a new one that would hide it
+    repo = _code_repo(tmp_path, CODE)
+    (repo / "CODEOWNERS").write_bytes(b"* @team\n/docs/ @writers")
+
+    code, err = _init(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert (repo / "CODEOWNERS").read_bytes() == b"* @team\n/docs/ @writers\n/models/ ana@x.com\n"
+    assert not (repo / ".github").exists()
+    assert err == NOTICE.format(file="CODEOWNERS")
+
+
+def test_init_force_adds_no_second_models_line(tmp_path, monkeypatch, capsysbinary):
+    repo = _code_repo(tmp_path, CODE)
+    _init(repo, monkeypatch, capsysbinary)
+
+    code, err = _init(repo, monkeypatch, capsysbinary, "--force")
+
+    assert code == 0
+    assert (repo / ".github/CODEOWNERS").read_bytes() == b"/models/ ana@x.com\n"
+    assert err == ""
+
+
+def test_init_leaves_a_codeowners_with_a_models_line_alone(tmp_path, monkeypatch, capsysbinary):
+    # keeps an owner of /models a team already named. A guard: green before and after.
+    repo = _code_repo(tmp_path, CODE)
+    (repo / ".github").mkdir()
+    (repo / ".github/CODEOWNERS").write_bytes(b"/models/  @leads\n")
+
+    code, _ = _init(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert (repo / ".github/CODEOWNERS").read_bytes() == b"/models/  @leads\n"
+
+
+def test_init_without_a_git_email_refuses_with_exit_1_and_writes_nothing(tmp_path, monkeypatch, capsysbinary):
+    # refuses with the code of init's other refusal: with no email there is no first rules admin (OWN-5)
+    repo = _code_repo(tmp_path, CODE)
+    subprocess.run(["git", "-C", str(repo), "config", "--unset", "user.email"], check=True)
+    (tmp_path / "empty.gitconfig").write_bytes(b"")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "empty.gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+    code, err = _init(repo, monkeypatch, capsysbinary)
+
+    assert code == 1
+    assert err == "drifter: set git user.email; init names you as the first rules admin\n"
+    assert not (repo / "models").exists()
+    assert not (repo / ".github").exists()
 
 
 def test_update_accepts_drift_and_keeps_hand_edits(tmp_path, monkeypatch, capsysbinary):

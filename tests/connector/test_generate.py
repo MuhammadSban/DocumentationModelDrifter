@@ -1,6 +1,7 @@
 # checks POST /system/generate against local bare repos: the four /models texts as drifter init
 # writes them, and the same 400 and 404 codes as /analyze (issue #20)
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -53,15 +54,22 @@ def _post(body):
     return TestClient(api.app).post("/system/generate", json=body)
 
 
-def test_the_four_texts_equal_drifter_init_byte_for_byte(served):
+def test_the_four_texts_equal_drifter_init_but_for_the_admin_rule(served):
+    # returns what init writes, less the admin rule, which init writes for the person who runs it
+    # and the route has nobody to write it for (OWN-5, CON-1); it returns the four files and no CODEOWNERS
     work, head = served
+    _git(work, "config", "user.email", "ana@x.com")
 
     resp = _post({"repository": "owner/repo", "commit_id": head})
     assert cli.main(["init", head, "--repo", str(work)]) == 0
 
     assert resp.status_code == 200
     written = {p.name: p.read_bytes() for p in (work / "models").iterdir()}
-    assert {name: text.encode("utf-8") for name, text in resp.json()["files"].items()} == written
+    returned = {name: text.encode("utf-8") for name, text in resp.json()["files"].items()}
+    init_rules = json.loads(written.pop("ownership.json"))
+    assert json.loads(returned.pop("ownership.json")) == {**init_rules, "rules": init_rules["rules"][1:]}
+    assert init_rules["rules"][0] == {"owners": ["ana@x.com"], "pattern": "models/ownership.json"}
+    assert returned == written
     # pins a real behavioral model, so a placeholder on both sides cannot pass
     assert '"paid"' in resp.json()["files"]["behavioral.json"]
 
