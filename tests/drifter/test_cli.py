@@ -247,7 +247,7 @@ STRUCTURAL = generate_structural(CODE)
 UNKNOWN_EDGE = {**STRUCTURAL, "edges": [{"file": "src/app.py", "id": "calls:app->app", "kind": "calls",
                                          "source": "app", "target": "app"}]}
 
-# passes the hand-written ownership rule; the cases below each break ownership.schema.json
+# a valid ownership.json; the cases below each break ownership.schema.json
 OWNED = {"rules": [{"owners": ["ana@x.com"], "pattern": "src/**"}], "schema_version": 1}
 
 # passes the element rule but breaks behavioral.schema.json: a transition without source

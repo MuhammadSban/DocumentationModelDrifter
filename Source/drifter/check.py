@@ -310,7 +310,6 @@ def read_sources(reader: Reader) -> Sources:
     for name in ("behavioral.json", "structural.json"):
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
-    _ownership_rule(models["ownership.json"])
     files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
     return Sources(files=files, models=models, commits=_parse_history(reader.log()))
 
@@ -494,20 +493,6 @@ def _scope_rule(scope: dict) -> None:
                 "INVALID_MODELS",
                 f"models/scope.json: {key} is {scope[key]!r}, not one of {list(allowed)}",
             )
-
-
-def _ownership_rule(model: object) -> None:
-    # rejects an ownership.json the checker cannot read: an object whose rules, when given, are
-    # objects with a string pattern and a list of string owners
-    if not isinstance(model, dict):
-        raise DriftError("INVALID_MODELS", "models/ownership.json is not a JSON object")
-    rules = model.get("rules", [])
-    if not isinstance(rules, list):
-        raise DriftError("INVALID_MODELS", "models/ownership.json: rules is not a list")
-    for rule in rules:
-        owners = rule.get("owners") if isinstance(rule, dict) else None
-        if not (isinstance(owners, list) and all(isinstance(o, str) for o in owners) and isinstance(rule.get("pattern"), str)):
-            raise DriftError("INVALID_MODELS", "models/ownership.json has a rule without a string pattern and a list of owners")
 
 
 def _model(path: str, raw: bytes | str) -> dict:
