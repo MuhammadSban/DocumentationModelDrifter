@@ -8,7 +8,8 @@
 # structural.json and behavioral.json from the scope committed at the commit, leaving
 # ownership.json alone; it writes scope.json only when its own --verbosity gives a new level, which
 # regenerates at that level and makes it the baseline in one commit. A no-verdict code prints its
-# drift_error and exits 2 for every command.
+# drift_error and exits 2 for every command. report reads a saved answer of check and writes GitHub
+# annotations and a job summary; it exits with the answer's own code, or 0 on drift with --advisory.
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from drifter.check import (
     local_sources,
     regenerate_models,
 )
+from drifter.report import report
 from models.common import write_model
 from models.structural_model import FULL, KEPT_KINDS
 
@@ -55,7 +57,12 @@ def main(argv: list[str] | None = None) -> int:
         help="change the level and regenerate at it in one step, writing it into scope.json; "
              "without this flag the committed level decides and scope.json is left alone",
     )
+    report_cmd = commands.add_parser("report", help="turn a saved answer of check into GitHub annotations and a job summary")
+    report_cmd.add_argument("answer", help="the file holding the JSON that drifter check printed")
+    report_cmd.add_argument("--advisory", action="store_true", help="report drift as warnings and exit 0 on it")
     args = parser.parse_args(argv)
+    if args.command == "report":
+        return report(Path(args.answer), args.advisory)
     try:
         if args.command == "init":
             return _init(Path(args.repo), args.commit, args.force, args.verbosity)

@@ -13,7 +13,7 @@ flowchart LR
     GH([GitHub<br/>push, pull request])
     Tester([Tester<br/>ours or Team 16's])
 
-    CLI[drifter CLI<br/>init, update, check<br/>exit 0, 1, 2]
+    CLI[drifter CLI<br/>init, update, check, report<br/>exit 0, 1, 2]
     Action[GitHub Action<br/>drifter check on push<br/>Phase 5, not built yet]
     Hosted[Hosted /system<br/>analyze, analysis/id,<br/>generate, health]
 
@@ -60,6 +60,7 @@ An import points down: a module imports from its own layer or a lower one, never
 | 2. Services | `GitHub_Connector.analysis`, `.course`, `.fetch`, `.rules`, `.runs`, `.schemas`, `.settings` | what the hosted app adds around one check: the clone, change detection, the result store, sessions, settings |
 | | `Frontend` | the pages: loading, comparing and drawing models |
 | 3. Core | `drifter.check` | one check, the readers, scope, the diff and the ownership checker |
+| | `drifter.report` | turns a saved answer into GitHub annotations, a job summary and an exit code; imports neither `drifter.check` nor `models` |
 | 4. Generators | `models.common` | `parse_files`, `write_model`, the glob |
 | | `models.structural_model` | the structural generator and its schema |
 | | `models.behavioral_model` | the behavioral generator and its schema |
@@ -90,7 +91,7 @@ What a module in another package may use. `import-linter` checks modules, not na
 | Package | Public names |
 |---|---|
 | `models` | `common`: `parse_files`, `write_model`, `glob`, `ParseFailed`. `structural_model`: `generate_structural`. `behavioral_model`: `generate_behavioral`. `ownership_model`: `propose_ownership`, `CommitRecord`, `PathTouch`, `WINDOW`. |
-| `drifter` | `check`: `answer`, `read_sources`, `local_sources`, `generate_models`, `regenerate_models`, `proposed_ownership`, `LocalReader`, `DriftError`, `MODEL_FILES`, `DEFAULT_SCOPE`, `GENERATORS`, `in_scope`, `LOG_ARGS`, `REGULAR`. `cli`: `main`. |
+| `drifter` | `check`: `answer`, `read_sources`, `local_sources`, `generate_models`, `regenerate_models`, `proposed_ownership`, `LocalReader`, `DriftError`, `MODEL_FILES`, `DEFAULT_SCOPE`, `GENERATORS`, `in_scope`, `LOG_ARGS`, `REGULAR`. `report`: `report`. `cli`: `main`. |
 | `GitHub_Connector` | `api`: `app`, the object `uvicorn` serves. Nothing else: no other package imports it. |
 | `Frontend` | `model_drift`: `committed`, `snapshot`, `drifted`, `SnapshotFailed`, `Verdict`. `model_loader`: `OWNERSHIP_FILE`, `SCOPE_FILE`, `models_from_dicts`. `model_viewer`: `render`. |
 | `Tester` | `api`: `router`, for the one exception of A2. |
@@ -101,7 +102,7 @@ One file, `.importlinter`, with `root_packages` naming the five packages and fiv
 
 | Contract id | Type | What it lists |
 |---|---|---|
-| `layers` | layers | line 1: `GitHub_Connector.api \| Tester \| drifter.cli`; line 2: the seven `GitHub_Connector` service modules and `Frontend`, joined by `:`; line 3: `drifter.check`; line 4: `models` |
+| `layers` | layers | line 1: `GitHub_Connector.api \| Tester \| drifter.cli`; line 2: the seven `GitHub_Connector` service modules and `Frontend`, joined by `:`; line 3: `drifter.check \| drifter.report`; line 4: `models` |
 | `tester` | forbidden | source `Tester`; forbidden `GitHub_Connector`, `Frontend`, `drifter` |
 | `frontend` | forbidden | source `Frontend`; forbidden `GitHub_Connector`, `Tester`, `drifter.check` |
 | `core` | forbidden | sources `drifter`, `models`; forbidden `GitHub_Connector`, `Frontend`, `Tester` |
@@ -120,7 +121,7 @@ Each is one ignore line in `.importlinter`, with a comment above it that names w
 
 ### Left out, on purpose
 
-- **A new `GitHub_Connector` module has to be listed twice, and only one of the two is checked.** The `connector` contract breaks until the module is on one of its lines, so CI catches a module nobody listed. Line 2 of the `layers` contract takes no wildcard and has no such check: someone adds the module there by hand, and the two lists can disagree. The four other packages need no such contract: `layers` names `Frontend`, `Tester` and `models` whole, and `drifter` holds only `check` and `cli`, both listed.
+- **A new `GitHub_Connector` module has to be listed twice, and only one of the two is checked.** The `connector` contract breaks until the module is on one of its lines, so CI catches a module nobody listed. Line 2 of the `layers` contract takes no wildcard and has no such check: someone adds the module there by hand, and the two lists can disagree. The four other packages need no such contract: `layers` names `Frontend`, `Tester` and `models` whole, and `drifter` holds only `check`, `cli` and `report`, all listed.
 - **Names are not checked.** A caller can import a name the Public names table does not list.
 - **An import the tool cannot see is not checked:** one built from a string at run time. None exists today.
 
@@ -138,6 +139,7 @@ Every fact the structure rests on, checked on 2026-11-21 with `import-linter` 2.
 | A planted forbidden import fails the run. | On a copy of `Source/` with `from GitHub_Connector import settings` added to `drifter/check.py`: `Contracts: 2 kept, 2 broken.`, exit 1 | yes |
 | An ignore line that matches no import fails the run, at the default setting. | With one ignore line pointed at `drifter.cli`: `No matches for ignored import Frontend.model_drift -> drifter.cli.` | yes |
 | No module under `Source/` builds an import from a string. | `git grep -n -E "importlib\|__import__\|import_module" -- Source` finds only `from importlib import resources` in `Source/drifter/check.py` | yes |
+| With line 3 of `layers` as `drifter.check \| drifter.report`, `drifter.cli` may import `drifter.report`, and `report` importing `check`, `check` importing `report` or `report` importing `cli` each fails the run (checked on 2026-12-06, Epic E13). | On a scratch copy of `Source/` with a stub `report.py` imported by `cli.py`: `Contracts: 5 kept, 0 broken.`; with each of the three imports planted: `Entry points, services, core, generators BROKEN`, `Contracts: 4 kept, 1 broken.` | yes |
 | `Tester` imports no other package of the five. | `git grep -n -E "^(from\|import) (drifter\|models\|GitHub_Connector\|Frontend)" -- Source/Tester` prints nothing | yes |
 
 ## Must stay true

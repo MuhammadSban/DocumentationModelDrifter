@@ -102,7 +102,21 @@ Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the s
 | No verdict | 2 | `drift` null and the `drift_error` |
 | git fails: an unknown commit, or a folder that is no checkout | 1 | a Python traceback, no JSON. The same exit code as drift; row CLI-1 of `docs/decisions/OPEN-DECISIONS.md` asks whether that is a defect |
 
-The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end the same way on a no-verdict code: they print the `drift_error`, write nothing and exit 2 (`Source/drifter/cli.py:57-67`).
+The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end the same way on a no-verdict code: they print the `drift_error`, write nothing and exit 2 (`Source/drifter/cli.py:66-76`).
+
+`drifter report ANSWER` reads a file holding the JSON that `drifter check` printed and runs no check of its own. It writes GitHub annotations to stdout, as workflow commands at file level, and a job summary: appended to the file `GITHUB_STEP_SUMMARY` names, or printed to stdout after the annotations where that variable is unset. Its exit code is the answer's own. Red or green comes from `aligned`, never from empty lists. Every string from the answer is escaped, for workflow commands and for the summary's markdown, and the output is capped: 10 annotations per level (9 and a line that counts the rest), 200 rows per table, 512 KiB for the summary.
+
+| Ending of `drifter report` | Exit code | Annotations | Summary heading |
+|---|---|---|---|
+| Aligned, nothing listed | 0 | none | ✅ Aligned |
+| Aligned, differences listed: tolerated by `scope.json`'s volatility | 0 | one `::notice` with no file, giving their count | ✅ Aligned |
+| Drift, no violation | 1 | each difference at `::error` | ❌ Drift |
+| Drift, a violation listed | 1 | each violation at `::error`; each difference at `::warning`, "may be within scope.json's volatility": the answer has one `aligned` value, not one per list | ❌ Drift |
+| Drift, with `--advisory` | 0 | as the two rows above, with `::warning` in place of `::error` | ⚠️ Drift (advisory: not blocking) |
+| No verdict: the file holds `drift` null and a `drift_error` | 2, also with `--advisory` | one `::error` with the code and the message | ⛔ No verdict |
+| No verdict: the file is missing, empty or not an answer, as after a check that ended in a traceback | 2, also with `--advisory` | one `::error` | ⛔ No verdict |
+
+A violation's annotation sits on its path, an ADDED or MODIFIED difference's on its file; a REMOVED difference has no file, since the answer cannot say the file still exists. The summary opens with the heading and a count line built before anything is cut, lists up to three tables (ownership violations, structural differences, behavioral differences) and ends with the drifter version. The exact strings are in `docs/closed/E13-reporter/DESIGN.md`, section 3.
 
 ## The lifecycle's own transitions
 
@@ -112,7 +126,7 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 
 ## Premises, verified
 
-Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. Paths are under `Source/`.
+Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
@@ -140,8 +154,10 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | The 200 body is the saved bytes, and GET serves the file unchanged. | `GitHub_Connector/api.py:106-109`, `:118-126`; `GitHub_Connector/runs.py:17-24` | yes |
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:121-125`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |
-| The CLI exits 0 when aligned, 1 on drift and 2 with no verdict. | `drifter/cli.py:64-69` | yes |
-| The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:57-67`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
-| `drifter init` refuses with exit 1 when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:78-92` | yes |
-| `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:60-63`; `drifter/check.py:361-379` | yes |
+| The CLI exits 0 when aligned, 1 on drift and 2 with no verdict. | `drifter/cli.py:73-78` | yes |
+| The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:66-76`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
+| `drifter init` refuses with exit 1 when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:85-99` | yes |
+| `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:69-72`; `drifter/check.py:361-379` | yes |
 | An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |
+| `drifter report` takes its exit code from `aligned`: 0, or on drift 1 and 0 with `--advisory`; no verdict, and a file that is missing, empty or not an answer, exit 2 in both modes (checked on 2026-12-06, Epic E13). | `drifter/report.py:report`, `_read`, `_is_verdict`, `_no_verdict`, `_verdict`; `tests/drifter/test_report.py`: `test_advisory_exits_0_on_drift_and_2_on_no_verdict`, `test_a_missing_empty_or_broken_answer_file_is_no_verdict` | yes |
+| Its annotations: one notice for tolerated differences, differences beside a violation at `::warning`, at most 10 per level; its summary goes to the file `GITHUB_STEP_SUMMARY` names or to stdout, at most 200 rows per table and 512 KiB (checked on 2026-12-06, Epic E13). | `drifter/report.py:_verdict`, `_capped`, `_table`, `ANNOTATIONS`, `ROWS`, `SUMMARY_BYTES`; `tests/drifter/test_report.py`: `test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0`, `test_differences_beside_a_violation_are_warnings_that_may_be_within_volatility`, `test_over_the_cap_a_level_shows_nine_findings_and_an_and_n_more_line`, `test_one_over_long_row_leaves_the_summary_under_the_byte_cap` | yes |

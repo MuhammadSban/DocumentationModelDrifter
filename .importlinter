@@ -15,7 +15,7 @@ type = layers
 layers =
     GitHub_Connector.api | Tester | drifter.cli
     GitHub_Connector.analysis : GitHub_Connector.course : GitHub_Connector.fetch : GitHub_Connector.rules : GitHub_Connector.runs : GitHub_Connector.schemas : GitHub_Connector.settings : Frontend
-    drifter.check
+    drifter.check | drifter.report
     models
 ignore_imports =
     # stays, one container serves the tester's routes; W3-6 removes it if the tester is split out

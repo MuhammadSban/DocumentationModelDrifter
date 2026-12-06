@@ -558,7 +558,10 @@ POST /system/generate takes the same request and returns the exact text of the f
 as drifter init would write them, except the admin rule init writes first in ownership.json for
 the person who runs it (OWN-5).
 
-Exit codes of drifter check, which the GitHub Action passes or fails on:
+Exit codes of drifter check. drifter report reads a saved answer of drifter check, writes it as
+GitHub annotations and a job summary, and exits with the same codes; a file that is missing, empty
+or not an answer is no verdict. With --advisory, drifter report exits 0 on drift and still 2 with
+no verdict. The GitHub Action passes or fails on drifter report:
 
 | Exit code | Meaning |
 | --- | --- |
@@ -644,7 +647,8 @@ generators, comparison, gate and review loop stay.
 One codebase, three ways to run it, all through the orchestrator:
 
 - The drifter CLI on a developer's machine: init and update write models locally for the
-  developer to review and commit; check prints the answer and sets the exit code.
+  developer to review and commit; check prints the answer and sets the exit code; drifter report
+  turns a saved answer into GitHub annotations and a job summary.
 - The GitHub Action: runs drifter check on its own checkout on every push and pull request,
   uploads the answer as an artifact and writes it to the job summary.
 - The hosted /system API: serves the pod contract's routes (analyze, analysis by id, generate,
