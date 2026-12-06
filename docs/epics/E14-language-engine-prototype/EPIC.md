@@ -1,6 +1,6 @@
 # E14: Rebuild the lost language-engine evidence
 
-Status: draft · Owner: Claude (Fable 5.2)
+Status: ratified · Owner: Claude (Fable 5.2)
 
 W-row: W5-1 in `docs/state/WORK-ITEMS.md` · Branch: `E14-language-engine-prototype`
 
@@ -142,7 +142,7 @@ Each line is a command and the output that means done. The auditor re-runs every
 Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
-2. Spec lines updated: `git diff --stat main...HEAD -- docs/base/specifications.md` → prints nothing: the Epic changes no behavior
+2. Spec lines updated: `git diff --stat origin/main...HEAD -- docs/base/specifications.md` → prints nothing: the Epic changes no behavior
 3. No open row for this Epic: `git grep -n "E14" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
@@ -156,13 +156,13 @@ This Epic's own, lines 5 to 15 being the card's "Done when" sentence, one item p
 10. `repos.txt` has a pinned commit per repository: `grep -cE "^[a-z]+ https://github\.com/[^ ]+ [0-9a-f]{40} [^ ]+$" repos.txt` → `7`
 11. The repositories are cloned by a script into a folder git ignores: `py clone_repos.py` → exit 0, then `git status --porcelain` → prints nothing, and `git check-ignore repos .venv` → both names
 12. The M1 and benchmark scripts run on them: `py m1.py` → exit 0, one row for each of the seven languages; `py bench.py` → the same
-13. The root's dependency files and `Source/` are unchanged: `git diff --stat main...HEAD -- requirements.txt requirements.in requirements-dev.txt requirements-dev.in pyproject.toml Source` → prints nothing
+13. The root's dependency files and `Source/` are unchanged: `git diff --stat origin/main...HEAD -- requirements.txt requirements.in requirements-dev.txt requirements-dev.in pyproject.toml Source` → prints nothing
 14. The comparison at the pinned commit finds every element identical: `py compare_python.py` → exit 0, and the output ends with `3d27a4f17aa867dae859441370b41714c67d7496` and `1016 of 1016 elements identical`
 15. The README names the pinned commit and the element count: `grep -c "3d27a4f17aa867dae859441370b41714c67d7496" README.md` → 1 or more, and `grep -c "1,016" README.md` → 1 or more
 16. The comparison can fail: `py -m unittest tests.test_compare` → ends `OK`, 2 tests run
 17. Lint: `ruff check` → `All checks passed!`
 18. The root's pytest collects nothing from the prototype: `python -m pytest --collect-only -q docs/research/language-engine-prototype` → `no tests collected`
-19. Nothing else changed: `git diff --name-only main...HEAD` → only paths under `docs/research/language-engine-prototype/` and `docs/epics/E14-language-engine-prototype/`, and `docs/state/WORK-ITEMS.md`, `docs/proposals/language-engine/05-decisions-log.md` and `docs/README.md`
+19. Nothing else changed: `git diff --name-only origin/main...HEAD` → only paths under `docs/research/language-engine-prototype/` and `docs/epics/E14-language-engine-prototype/`, and `docs/state/WORK-ITEMS.md`, `docs/proposals/language-engine/05-decisions-log.md` and `docs/README.md`
 20. No file of another project is committed: `git ls-files docs/research/language-engine-prototype/repos docs/research/language-engine-prototype/.venv` → prints nothing
 21. The W-row names this Epic: `git grep -n "E14-language-engine-prototype/EPIC.md" -- docs/state/WORK-ITEMS.md` → the W5-1 row
 
@@ -175,7 +175,17 @@ None is open. Both were put to the human after the review at 0edead8 and answere
 
 ## Review
 
-Not reviewed since the fixes and the human's answers of 2026-12-06.
+RATIFY · design-reviewer at 437a206 · 2026-12-06
+
+- The five findings of 0edead8 are fixed. The Done preamble now names `pytest` from the root's `requirements.txt` (`requirements.txt:363`) and `ruff` from `requirements-dev.txt` (`requirements-dev.txt:125`) (EPIC.md:140). EPIC.md:28 names Done lines 14 and 15. Done lines 13 and 19 diff `main...HEAD`. Step 5's check is one command line (EPIC.md:135). Both open questions carry the human's answer of 2026-12-06, so neither needs a row in `OPEN-DECISIONS.md`, and `git grep -n "E14" -- docs/decisions/OPEN-DECISIONS.md` prints nothing.
+- The folder move holds: every path in the Epic names `docs/research/language-engine-prototype/`, and so does the W5-1 row (`docs/state/WORK-ITEMS.md:242`). Step 5's "`research/` section of `docs/README.md`" exists (`docs/README.md:130`). `.dockerignore` drops `docs` except `docs/contract` and one `docs/base/` file, and the `Dockerfile` copies only `requirements.txt`, those two paths, `tests/` and `Source/` (`Dockerfile:22-29`). Nothing in `.github/`, `scripts/`, `tests/`, `Source/` or `.claude/hooks/` names `research`. I tested this in a scratch clone with `P/conftest.py` (`collect_ignore_glob = ["*"]`), a `P/tests/test_queries.py` that imports `tree_sitter_go`, a `.venv/` file that fails F401, a `repos/` folder and the `.gitignore` the Epic describes. `pytest --collect-only -q docs/research/language-engine-prototype` printed `no tests collected` (exit 5). The root `pytest --collect-only` raised no error from the folder: its 25 errors were the scratch environment's missing root packages. `ruff check` printed `All checks passed!` both at the root and as `ruff check ../../..` from `P/`. `git check-ignore` listed `repos` and `.venv`.
+- The other claims also hold. The filled-copy check prints nothing. `requirements.in:11` is `tree-sitter==0.25.2`. `3d27a4f` is on `origin/main`, and its tree has 70 `.py` files. Run with the standard library only (Python 3.13.13), its own `models` package gives `generate_structural` 1,016 nodes, 1,016 unique ids and 5 async ones. The module-id rule matches `Source/models/structural_model.py:131-141`. `check.py` reads blobs with `ls-tree -r -z` and `cat-file --batch` (`Source/drifter/check.py:509`, `:522`). `models/common.py` imports the JavaScript reader only for a `.js` path. The pins match 04's table and `tree-sitter-python` 0.25.0 (`04-one-template.md:24-35`, `:293`). The seven repositories and tags match `research-template-engine.md` section 2. `git ls-remote` confirms the Go, Lua and Rust commits, and the 0edead8 review confirmed all seven. The "Evidence and prototypes" rows that step 5 edits exist (`05-decisions-log.md:70-72`). LANG-1, LANG-2 and D6 are respected. LANG-2's "only research/" is read as `docs/research/` on the human's word of 2026-12-06. The same answer means no `DESIGN.md` is needed: no boundary, invariant or `docs/diagrams/` model changes.
+- For the auditor, not a blocker: this checkout's local `main` is `ff79932`, 137 commits behind `origin/main`. As written, Done lines 2, 13 and 19 diff from that stale base: `git diff --name-only origin/main...HEAD` lists 102 paths, and line 13 shows `requirements.txt` and `Source` changes that are `origin/main`'s, not this Epic's. Fast-forward `main` to `origin/main` (or read `main` as `origin/main`) before running those lines. Against `origin/main...HEAD` today, the branch changes only `EPIC.md` and `WORK-ITEMS.md`.
+- For the builder, not blockers:
+  - Step 5's `ruff check ../../..` needs the root's `ruff` on PATH. The prototype's `.venv` does not have it.
+  - Done lines 14 and 15 say the output "ends with" the commit and `1016 of 1016 elements identical`, while EPIC.md:27 also prints the files and extras counts last. Put the commit and the identical count in the last lines, or the literal check reads as failing.
+  - If the human files the LANG-2 wording change on this branch, Done line 19 must also allow that `docs/decisions/RULED/` file.
+  - The 05-decisions-log row for `engbench/` names "M1 to M4" and 15 repositories. The rebuilt folder has M1 and seven, so the edited row should say so.
 
 Superseded, REVISE · design-reviewer at 0edead8 · 2026-12-06
 
