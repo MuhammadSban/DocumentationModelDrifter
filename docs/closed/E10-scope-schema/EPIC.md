@@ -1,6 +1,6 @@
 # E10: Give scope.json a schema
 
-Status: ratified · Owner: Claude (Opus 5.5)
+Status: closed · Owner: Claude (Opus 5.5)
 
 W-row: W3-1 in `docs/state/WORK-ITEMS.md` · Branch: `E10-scope-schema`
 
