@@ -330,8 +330,19 @@ def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) 
     head_blobs = {name: tree[f"models/{name}"] for name in BASE_FILES}
     changed = [name for name in BASE_FILES if base_tree.get(f"models/{name}", head_blobs[name]) != head_blobs[name]]
     raw = reader.read([f"models/{name}" for name in changed], reader.base) if changed else {}
-    based = {name: _model(f"models/{name}", raw[f"models/{name}"]) for name in changed}
+    based = {name: _base_model(name, raw[f"models/{name}"], reader.base) for name in changed}
     return {name: based.get(name, models[name]) for name in BASE_FILES}
+
+
+def _base_model(name: str, raw: bytes, base: str | None) -> dict:
+    # parses and validates one rule file at the base as the head's copy is, naming the base commit
+    # when it is broken: no verdict, never a quiet fall back to the head's rules (OWN-1)
+    try:
+        model = _model(f"models/{name}", raw)
+        _schema_rule(name, model)
+    except DriftError as exc:
+        raise DriftError(exc.code, f"models/{name} at the base {base}: {exc.message}") from None
+    return model
 
 
 def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:

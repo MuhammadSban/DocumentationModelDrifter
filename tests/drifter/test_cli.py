@@ -610,6 +610,27 @@ def test_a_base_without_ownership_json_judges_with_the_heads_rules(tmp_path, mon
     assert [(v["commit"], v["path"]) for v in ownership] == [(edit, "docs/a.md")]
 
 
+def test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base(
+    tmp_path, monkeypatch, capsysbinary
+):
+    # gives no verdict for the push that repairs ownership.json, once, naming the broken base
+    # commit: neither text that is not JSON nor JSON that breaks the schema falls back to the
+    # head's rules (OWN-1)
+    for name, broken in (("text", "{not json"), ("schema", '{"rules": "src/**", "schema_version": 1}')):
+        repo = _owned(tmp_path / name, ("docs/**", ["bea@x.com"]))
+        (repo / "models/ownership.json").write_bytes(broken.encode())
+        _commit(repo, "break the rules")
+        base = _sha(repo)
+        _rules(repo, ("docs/**", ["bea@x.com"]))
+        _commit(repo, "repair the rules")
+
+        code, out = _check(repo, monkeypatch, capsysbinary)
+
+        error = json.loads(out)["drift_error"]
+        assert (code, error["code"]) == (2, "INVALID_MODELS")
+        assert error["message"].startswith(f"models/ownership.json at the base {base}: models/ownership.json ")
+
+
 def test_local_reader_reads_a_file_at_a_given_commit(tmp_path):
     # lists and reads ownership.json at the base, which the head has changed, and resolves --base
     repo = _owned(tmp_path, ("docs/**", ["bea@x.com"]))
