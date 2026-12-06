@@ -34,3 +34,6 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | OWN-6 | Anyone may add a rule after all the others; any other change to the rule list needs a rules admin | OWN-6-anyone-may-append-a-rule.md |
 | OWN-7 | A change hidden in a merge beside an allowed author's change passes the check and is left to S4; INV-2 names the limit | OWN-7-evil-merge-is-s4s.md |
 | CON-1 | Epic E12's two contract wording gaps are Team 15 deviations now; the contract is amended with Team 16 later | CON-1-e12-contract-wording-is-a-deviation.md |
+| D6 | Elixir, Haskell, Julia and Zig are out of the language plan | D6-four-languages-are-out.md |
+| LANG-1 | The language engine adds seven languages: Go, PHP, Ruby, Lua, TypeScript, Scala, Rust. Supersedes D4 of 05-decisions-log.md | LANG-1-seven-languages.md |
+| LANG-2 | W5-1 and step 6.2 run before the tag; W5-2 and W5-3 go to Barshan after it | LANG-2-research-before-the-tag.md |
