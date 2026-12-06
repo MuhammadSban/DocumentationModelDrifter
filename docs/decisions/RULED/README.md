@@ -31,3 +31,6 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | VAL-2 | drifter validate fails exactly when drifter check would refuse the files; everything else is a warning | VAL-2-validate-warns-on-an-odd-email.md |
 | SCOPE-1 | scope.json gets no schema_version; the spec line is narrowed | SCOPE-1-scope-json-has-no-schema-version.md |
 | REF-3 | Build order step 1.1 runs before 3.2; step 1.2 after the tag | REF-3-group-1-order.md |
+| OWN-6 | Anyone may add a rule after all the others; any other change to the rule list needs a rules admin | OWN-6-anyone-may-append-a-rule.md |
+| OWN-7 | A change hidden in a merge beside an allowed author's change passes the check and is left to S4; INV-2 names the limit | OWN-7-evil-merge-is-s4s.md |
+| CON-1 | Epic E12's two contract wording gaps are Team 15 deviations now; the contract is amended with Team 16 later | CON-1-e12-contract-wording-is-a-deviation.md |
