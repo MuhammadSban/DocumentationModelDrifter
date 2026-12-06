@@ -11,8 +11,12 @@ from tree_sitter import Language, Parser, Query, QueryCursor
 
 HERE = Path(__file__).resolve().parent
 
-# names the captures a query file may use (04, "The vocabulary"), plus @decorator, which Python needs
-VOCABULARY = {"def.class", "def.function", "name", "owner", "param", "async", "inherits", "import", "decorator"}
+# names the captures a query file may use (04, "The vocabulary"), plus @decorator, which Python needs, and the
+# two the duplicate-id fix needs (open question O1): @param.type, which 04 names, and @trait, for a Rust impl
+VOCABULARY = {
+    "def.class", "def.function", "name", "owner", "param", "async", "inherits", "import", "decorator",
+    "param.type", "trait",
+}  # fmt: skip
 
 
 class Row:
@@ -88,12 +92,13 @@ def _definition(kind: str, node) -> dict:
     return {
         "node": node, "kind": kind, "start": node.start_byte, "end": node.end_byte, "parent": None, "name": None,
         "owner": None, "async": False, "param": set(), "decorator": set(), "inherits": set(),
+        "param.type": set(), "trait": None,
     }  # fmt: skip
 
 
 def _attach(definition: dict, capture: str, item: tuple[int, str]) -> None:
     # adds one captured text to its definition
-    if capture in ("name", "owner"):
+    if capture in ("name", "owner", "trait"):
         definition[capture] = item[1]
     elif capture == "async":
         definition["async"] = True
@@ -149,6 +154,8 @@ def _fact(definition: dict, detail: bool) -> dict:
         fact["parent"] = parent["index"] if parent else None
         fact["owner"] = definition["owner"]
         fact["own"] = definition["name"]
+        fact["types"] = _texts(definition["param.type"])
+        fact["trait"] = definition["trait"]
     return fact
 
 

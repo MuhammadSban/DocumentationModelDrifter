@@ -20,7 +20,7 @@ class Engine(unittest.TestCase):
         source = b"package a\n\ntype Order struct{}\n\nfunc (o *Order) Cancel(code int) {}\n"
         plain = engine.extract(row, source)
         detailed = engine.extract(row, source, detail=True)
-        added = {"node", "parent", "owner", "own"}
+        added = {"node", "parent", "owner", "own", "types", "trait"}
         for before, after in zip(plain["definitions"], detailed["definitions"], strict=True):
             self.assertEqual(added, set(after) - set(before))
             self.assertEqual(before, {key: after[key] for key in before})

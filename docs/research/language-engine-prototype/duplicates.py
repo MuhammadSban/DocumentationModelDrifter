@@ -1,5 +1,7 @@
 # counts, for each cloned repository, the ids that two or more definitions of one file share (open question O1),
-# and gives each such id a cause, decided by the syntax around its definitions; counted on the files M1 keeps
+# and gives each such id a cause, decided by the syntax around its definitions; then counts what the proposed fix
+# of ids.py leaves, and what each option leaves for a Scala companion object and for several Go inits; all
+# counted on the files M1 keeps
 
 from __future__ import annotations
 
@@ -8,6 +10,7 @@ import sys
 
 import clone_repos
 import engine
+import ids
 import m1
 
 # names the causes in the order of the table's columns
@@ -125,18 +128,59 @@ def read(repository: clone_repos.Repository, query=None):
                 yield path, repository.language, engine.extract(row, source, detail=True)["definitions"]
 
 
+def left(language: str, definitions: list[dict], **options) -> tuple[collections.Counter, int]:
+    # applies the proposed fix to one file, with the options given, and returns the ids that still collide,
+    # counted per cause, and the number of elements
+    found: dict[str, list[dict]] = {}
+    elements = ids.resolve(language, definitions, **options)
+    for element_id, definition in elements:
+        found.setdefault(element_id, []).append(definition)
+    return collections.Counter(cause(language, group) for group in found.values() if len(group) > 1), len(elements)
+
+
 def main() -> int:
-    print("duplicate ids, per cause")
-    print("repository files files_with_duplicates duplicate_ids", *CAUSES)
+    before, after, choices = [], [], []
     for repository in clone_repos.repositories():
-        files = with_duplicates = 0
+        files = with_duplicates = elements = kept = 0
         counts: collections.Counter = collections.Counter()
+        still: collections.Counter = collections.Counter()
+        options = {"scala": [("companion", o) for o in ids.COMPANION], "go": [("init", o) for o in ids.INIT]}
+        measured = {option: [0, 0] for option in options.get(repository.language, [])}
         for _, language, definitions in read(repository):
             found = groups(definitions)
             files += 1
             with_duplicates += bool(found)
+            elements += sum(not definition["in_function"] for definition in definitions)
             counts.update(cause(language, group) for group in found.values())
-        print(repository.name, files, with_duplicates, sum(counts.values()), *(counts[name] for name in CAUSES))
+            causes, count = left(language, definitions)
+            still.update(causes)
+            kept += count
+            for (name, option), totals in measured.items():
+                causes, count = left(language, definitions, **{name: option})
+                totals[0] += sum(causes.values())
+                totals[1] += count
+        total = sum(counts.values())
+        before.append((repository.name, files, with_duplicates, total, *(counts[name] for name in CAUSES)))
+        after.append((repository.name, elements, total, sum(still.values()), *(still[n] for n in CAUSES), elements - kept))
+        for (name, option), (ids_left, count) in measured.items():
+            choices.append((repository.name, f"{name}={option}", ids_left, count, elements - count))
+        if measured:
+            choices.append((repository.name, "the-fix-alone", sum(still.values()), kept, elements - kept))
+
+    print("duplicate ids, per cause")
+    print("repository files files_with_duplicates duplicate_ids", *CAUSES)
+    for row in before:
+        print(*row)
+    print()
+    print("duplicate ids left after the proposed fix, per cause, and the elements keep-last drops")
+    print("repository elements duplicate_ids left_after_fix", *CAUSES, "dropped_by_keep_last")
+    for row in after:
+        print(*row)
+    print()
+    print("options for a Scala class beside its companion object and for several func init() of one Go file")
+    print("repository option duplicate_ids_left elements elements_dropped")
+    for row in sorted(choices):
+        print(*row)
     return 0
 
 

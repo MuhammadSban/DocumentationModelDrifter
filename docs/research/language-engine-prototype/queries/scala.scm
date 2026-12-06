@@ -7,3 +7,4 @@
 (function_definition name: (identifier) @name) @def.function
 (function_declaration name: (identifier) @name) @def.function
 (parameters (parameter name: (identifier) @param))
+(parameters (parameter type: (_) @param.type))

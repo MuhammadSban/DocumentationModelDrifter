@@ -8,3 +8,4 @@
 (impl_item type: [(type_identifier) @owner (generic_type type: (type_identifier) @owner)] body: (declaration_list (function_item) @def.function))
 (parameters (self_parameter (self) @param))
 (parameters (parameter pattern: (identifier) @param))
+(impl_item trait: (_) @trait body: (declaration_list (function_item) @def.function))
