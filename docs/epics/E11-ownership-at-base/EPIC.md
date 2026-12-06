@@ -1,6 +1,6 @@
 # E11: Judge ownership with the rules at the base
 
-Status: draft · Owner: Claude (Opus 5.5)
+Status: ratified · Owner: Claude (Opus 5.5)
 
 W-row: W0-7 in `docs/state/WORK-ITEMS.md` · Branch: `E11-ownership-at-base`
 
@@ -110,6 +110,45 @@ The human answered four in the grilling of 2026-12-05; each is now a fact of thi
 The human also chose, in the same session: `Sources.base_models` keyed by file name with `BASE_FILES` (not an ownership-only field); `LocalReader` resolves `--base` to a full SHA; OWN-1's message is `models/ownership.json at the base SHA40: ` followed by the head check's message; the W-row is W0-7.
 
 ## Review
+
+RATIFY · design-reviewer at 442e323 · 2026-12-05
+
+- The three findings of the run at 28c2292 are answered on disk (`git diff 28c2292 442e323`):
+  - Step 2's skip guard now counts the batch fetches by wrapping `_Git.run`, with the skip removed once to see it red. A scratch run at 442e323 on the `served` fixture (`tests/connector/test_fetch.py:39-64`) shows the count can be red: `read_sources(cmp)` runs 2 `fetch --stdin` calls; one more `cmp.read(["models/ownership.json"], cmp.base)` makes 3, and the base and head blob ids are equal. (EPIC.md, Step 2)
+  - The premise row now limits "adds a pack" to blobs the clone does not hold yet. (DESIGN.md:46)
+  - REQ-01's cite is now `:152-154`. That holds: `docs/base/specifications.md:152-154` is the sentence on what the base decides. (EPIC.md, Step 4)
+  - The earlier non-blocking points are answered too. Step 2 puts the base read before the in-scope read, which keeps `/models` faults first, as `check.py:308-314` does today. Step 4 re-cites `behavior.md:133`.
+- Each premise and cite holds at 442e323:
+  - `check.py:62-77` (the `Reader` protocol), `:99` (`answer` passes the head's `ownership.json`), `:298-314` (`read_sources` validates the models before `_read_files`) and `:403-409` (`LocalReader` keeps `base` as given).
+  - `fetch.py:53-58`, `:73-109`, `:91-95`, `:97-104` and `:266-269`.
+  - `model_drift.py:54` and `:88` call `tree_at`; `cli.py:37`; `test_javascript_analysis.py:20-37` has `base = None`.
+  - `test_cli.py:484` and the tests Step 2 names to copy, `test_fetch.py:79` and `:98`.
+  - The cites into the models and the spec: `data-flow.md:42`, `:95`, `:113` and `:125`; `behavior.md:111`, `:133` and `:147`; `specifications.md:152-154`, `:250-256` and `:501`.
+  - `LocalReader.base` is read only by `log()` (`check.py:441`), so resolving it changes no output.
+  - The contract's `INVALID_MODELS` text needs no edit (`pod-contract.openapi.yml:376`).
+- The filled-copy check prints nothing for `EPIC.md` or `DESIGN.md`. Every step names its files, one check with its output, and its trailer. Every Done line is a command with its output, except line 4, the human's.
+- The Done lines at 442e323:
+  - Done 3 and Done 6 print nothing.
+  - Done 5 selects only `test_a_root_commit_judges_only_itself` today, so 9 new tests in Step 2, 2 in Step 1 and 1 in Step 3, plus that one, give 13.
+  - Done 9 gives 32 passed with no skips, and the contract diff is empty.
+  - Done 10 gives `All checks passed!` and 5 kept, 0 broken.
+  - Done 7, 11 and 12 print nothing yet, as they should before the build.
+  - Done 8 gives 551 passed and 0 failed today, the baseline in `DESIGN.md:47`.
+- Nothing contradicts a higher level. The Epic follows these rulings:
+  - W0-7: S1, with the head's copy when the base has none (G1).
+  - OWN-1: no verdict, naming the base commit, and no fallback.
+  - OWN-2: a root commit is judged with its own copy.
+  - OWN-4: step 3.3 handles the two-push case.
+  - The human's decision of 2026-12-05 leaves out steps 8.6 and 8.4. The Epic records it, and Step 4 writes it into the W0-7 row.
+  - Every test and doc on the card (`step-3.2.md`, "Done when" and "Same PR") is in Step 2, Step 3 or Step 4.
+  - The Epic changes three models, and `DESIGN.md` exists.
+- Not required, for the builder:
+  - Step 4's check and Done 11 grep for the plain phrase "ownership.json at the base". Step 4 itself writes "`ownership.json` at the base" for `behavior.md`, and the backticks would break the match. Write the phrase without backticks at least once in each file, or let the grep allow them (`git grep -cE "ownership\.json\`? at the base"`).
+  - Done 2, as in the template, uses `--stat`, which names the file but not the lines. The auditor needs `git diff fccc4ce...HEAD -- docs/base/specifications.md` to see the three lines.
+  - Resolving `--base` in `LocalReader.__init__` moves a bad `--base` from a git failure in `log()`, after `/models` is validated, to one before any read. That order is untested, and the exit code on a git failure is still the open call CLI-1.
+- Open questions: every line is the human's answer from the grilling of 2026-12-05, or a choice made in the same session. None needs a row in `OPEN-DECISIONS.md`.
+
+Earlier run:
 
 REVISE · design-reviewer at 28c2292 · 2026-12-05
 
