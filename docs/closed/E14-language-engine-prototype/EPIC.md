@@ -1,6 +1,6 @@
 # E14: Rebuild the lost language-engine evidence
 
-Status: ratified · Owner: Claude (Fable 5.2)
+Status: closed · Owner: Claude (Fable 5.2)
 
 W-row: W5-1 in `docs/state/WORK-ITEMS.md` · Branch: `E14-language-engine-prototype`
 
