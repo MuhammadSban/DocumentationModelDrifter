@@ -156,7 +156,7 @@ This Epic's own, lines 5 to 15 being the card's "Done when" sentence, one item p
 10. `repos.txt` has a pinned commit per repository: `grep -cE "^[a-z]+ https://github\.com/[^ ]+ [0-9a-f]{40} [^ ]+$" repos.txt` → `7`
 11. The repositories are cloned by a script into a folder git ignores: `py clone_repos.py` → exit 0, then `git status --porcelain` → prints nothing, and `git check-ignore repos .venv` → both names
 12. The M1 and benchmark scripts run on them: `py m1.py` → exit 0, one row for each of the seven languages; `py bench.py` → the same
-13. The root's dependency files and `Source/` are unchanged: `git diff --stat origin/main...HEAD -- requirements.txt requirements.in requirements-dev.txt requirements-dev.in pyproject.toml Source` → prints nothing
+13. The root's dependency files and `Source/` are unchanged: `git diff --stat origin/main...HEAD -- :/requirements.txt :/requirements.in :/requirements-dev.txt :/requirements-dev.in :/pyproject.toml :/Source` → prints nothing (the `:/` prefix reads each path from the root, so the prototype's own `requirements.txt` does not match)
 14. The comparison at the pinned commit finds every element identical: `py compare_python.py` → exit 0, and the output ends with `3d27a4f17aa867dae859441370b41714c67d7496` and `1016 of 1016 elements identical`
 15. The README names the pinned commit and the element count: `grep -c "3d27a4f17aa867dae859441370b41714c67d7496" README.md` → 1 or more, and `grep -c "1,016" README.md` → 1 or more
 16. The comparison can fail: `py -m unittest tests.test_compare` → ends `OK`, 2 tests run
