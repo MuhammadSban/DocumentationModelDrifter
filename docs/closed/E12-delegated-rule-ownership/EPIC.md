@@ -1,6 +1,6 @@
 # E12: Delegated ownership of the rules
 
-Status: ratified · Owner: Claude (Opus 5.5)
+Status: closed · Owner: Claude (Opus 5.5)
 
 W-row: W0-8 in `docs/state/WORK-ITEMS.md` · Branch: `E12-delegated-rule-ownership`
 
