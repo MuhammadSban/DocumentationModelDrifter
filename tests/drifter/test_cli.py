@@ -767,9 +767,56 @@ def test_a_level_outside_the_ladder_gives_no_verdict(tmp_path, monkeypatch, caps
     assert code == 2
 
 
-def test_every_declared_parameter_is_read_validated_and_defaulted(tmp_path):
+def test_a_scope_level_of_3_0_is_invalid_models(tmp_path, monkeypatch, capsysbinary):
+    # JSON Schema would take 3.0 for the integer 3, so the level must still be refused, never defaulted
+    scope = write_model({**SCOPE, "verbosity": 3.0})
+
+    error = _no_verdict(tmp_path, monkeypatch, capsysbinary, {}, {"models/scope.json": scope})
+
+    assert error["code"] == "INVALID_MODELS"
+    assert "models/scope.json" in error["message"] and "verbosity" in error["message"]
+
+
+def test_an_unknown_scope_key_is_accepted(tmp_path, monkeypatch, capsysbinary):
+    # a key this build does not know is left alone, as it always was, so no scope.json that passes today fails
+    repo = _repo(tmp_path, CODE)
+    (repo / "models" / "scope.json").write_bytes(write_model({**SCOPE, "note": "kept"}).encode())
+    _commit(repo, "add a key")
+
+    check.local_sources(repo)
+    code, _ = _check(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+
+
+def test_init_on_a_scope_whose_include_is_not_a_list_is_invalid_models(tmp_path, monkeypatch, capsysbinary):
+    # init reads a committed scope.json and checks its shape against scope.schema.json, as a check does
+    repo = _code_repo(tmp_path, CODE)
+    (repo / "models").mkdir()
+    (repo / "models" / "scope.json").write_bytes(write_model({"include": "**/*.py"}).encode())
+    _commit(repo, "a scope by hand")
+
+    code, out = _run(repo, monkeypatch, capsysbinary, "init", "--force")
+
+    assert json.loads(out)["drift_error"]["code"] == "INVALID_MODELS"
+    assert code == 2
+
+
+def test_update_on_a_scope_whose_include_is_not_a_list_is_invalid_models(tmp_path, monkeypatch, capsysbinary):
+    # update reads only the committed scope.json and checks its shape against scope.schema.json too
+    repo = _repo(tmp_path, CODE)
+    (repo / "models" / "scope.json").write_bytes(write_model({"include": "**/*.py"}).encode())
+    _commit(repo, "break the scope")
+
+    code, out = _run(repo, monkeypatch, capsysbinary, "update")
+
+    assert json.loads(out)["drift_error"]["code"] == "INVALID_MODELS"
+    assert code == 2
+
+
+def test_every_declared_parameter_is_read_validated_and_defaulted(tmp_path, monkeypatch, capsysbinary):
     # the seam a second parameter plugs into: one declaration decides what scope.json may hold, and
-    # the reader and the validator both work from it, so a parameter cannot be half-added
+    # the reader and the check both work from it, so a parameter cannot be half-added
     for key, (default, allowed) in check.PARAMETERS.items():
         assert allowed, f"{key} allows no value"
         assert default in allowed, f"{key}'s default is not one of its allowed values"
@@ -777,11 +824,11 @@ def test_every_declared_parameter_is_read_validated_and_defaulted(tmp_path):
         assert check.parameters_of({})[key] == default
         for value in allowed:
             assert check.parameters_of({key: value})[key] == value
-        # a value outside the declaration is no verdict through the validator, and the default
+        # a value outside the declaration is no verdict through the check, and the default
         # through the reader, which the page relies on
-        with pytest.raises(check.DriftError) as raised:
-            check._scope_rule({**SCOPE, key: "not a value this build allows"})
-        assert raised.value.code == "INVALID_MODELS"
+        scope = write_model({**SCOPE, key: "not a value this build allows"})
+        error = _no_verdict(tmp_path / key, monkeypatch, capsysbinary, {}, {"models/scope.json": scope})
+        assert error["code"] == "INVALID_MODELS"
         assert check.parameters_of({key: "not a value this build allows"})[key] == default
 
 

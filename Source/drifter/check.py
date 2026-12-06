@@ -353,6 +353,7 @@ def generate_models(reader: HistoryReader, verbosity: int | None = FULL) -> dict
     scope = default_scope(tree)
     if "models/scope.json" in tree:
         scope = _model("models/scope.json", reader.read(["models/scope.json"])["models/scope.json"])
+        _schema_rule("scope.json", scope)
         _scope_rule(scope)
     level = verbosity_of(scope) if verbosity is None else verbosity
     files = _read_files(reader, in_scope(sorted(tree), scope))
@@ -377,6 +378,7 @@ def regenerate_models(reader: Reader, verbosity: int | None = None) -> dict[str,
     if "models/scope.json" not in reader.tree():
         raise DriftError("MODELS_NOT_FOUND", f"models/scope.json is missing at {reader.head}")
     scope = _model("models/scope.json", reader.read(["models/scope.json"])["models/scope.json"])
+    _schema_rule("scope.json", scope)
     _scope_rule(scope)
     files = _read_files(reader, in_scope(sorted(reader.tree()), scope))
     # a level given here overrides the committed one and is written back beside the models, so
@@ -482,17 +484,10 @@ def _schema_rule(name: str, model: object) -> None:
         raise DriftError("INVALID_MODELS", f"models/{name} breaks its schema at {where}: {error.message}")
 
 
-def _scope_rule(scope: object) -> None:
-    # rejects a scope.json that is not an object whose include and exclude, when given, are
-    # lists of patterns
-    if not isinstance(scope, dict):
-        raise DriftError("INVALID_MODELS", "models/scope.json is not a JSON object")
-    for key in ("include", "exclude"):
-        patterns = scope.get(key, [])
-        if not (isinstance(patterns, list) and all(isinstance(p, str) for p in patterns)):
-            raise DriftError("INVALID_MODELS", f"models/scope.json: {key} is not a list of patterns")
-    # every declared generation parameter, by one rule: a value the build does not allow is no
-    # more readable than a malformed pattern, so it is INVALID_MODELS and never a quiet default
+def _scope_rule(scope: dict) -> None:
+    # rejects a declared parameter the build does not allow, after scope.schema.json has checked the
+    # shape: a value outside PARAMETERS is no more readable than a malformed pattern, so it is
+    # INVALID_MODELS and never a quiet default
     for key, (_, allowed) in PARAMETERS.items():
         if key in scope and not _allowed(scope[key], allowed):
             raise DriftError(
