@@ -1,6 +1,6 @@
 # E12: Delegated ownership of the rules
 
-Status: draft · Owner: Claude (Opus 5.5)
+Status: ratified · Owner: Claude (Opus 5.5)
 
 W-row: W0-8 in `docs/state/WORK-ITEMS.md` · Branch: `E12-delegated-rule-ownership`
 
@@ -147,6 +147,27 @@ Rows from the design review of 99273f7, each now ruled by the human (2026-12-06)
 Left to the human during the build, not an open row: INV-2's wording and grade (Step 3).
 
 ## Review
+
+RATIFY · design-reviewer at 54e2fbf · 2026-12-06
+
+What holds: the filled-copy check prints nothing for `EPIC.md` and `DESIGN.md`. `git diff --stat 2bc0693 HEAD -- Source tests` prints nothing, so the earlier run's code checks (every `DESIGN.md` premise, each "Red today" and both guards, the 14-case prototype, the 563 baseline) still cover this draft; Done line 5 still selects nothing today (133 deselected). No open row remains: `git grep -n "E12" -- docs/decisions/OPEN-DECISIONS.md` prints nothing. Each earlier finding is answered on disk:
+
+- Done line 7 now reads `LOG_ARGS` alone and passes at HEAD: one line, holding none of `"-c"`, `"--cc"`, `"-m"`. (`Source/drifter/check.py:41`)
+- `/generate` versus init's bytes (E12-a) and `OwnershipViolation`'s description (E12-b): ruled as Team 15 deviations in spec §5.1 with no contract file change; Step 3 adds both deviations, Done line 2 looks for them, and Done line 9 keeps `docs/contract` unchanged, as CON-1 forecloses editing it. (RULED/CON-1; `docs/base/specifications.md:445-475`)
+- Appending a rule (E12-c): OWN-6 allows anyone to add a rule after all the others and keeps insert, remove, move and pattern rewrite with the rules admins, and only the first `models/ownership.json` rule names them, as the Goal, `DESIGN.md:16-17` and Step 1's tests say. (RULED/OWN-6)
+- The evil-merge limit (E12-d): OWN-7 gives it to S4; Step 3 has INV-2 name the limit and S4 and not claim the full promise from the check alone, and `DESIGN.md:50` says the same. (RULED/OWN-7, RULED/D7.4)
+- R2 and R6: Step 3 now covers REQ-02 (`docs/base/specifications.md:160`), the `/generate` line (`:523`) and `dependency.md:10` and `:40`, and `DESIGN.md:25` no longer says `dependency.md` does not change. A search of `docs/base` and `docs/diagrams` for "only write", "as drifter init", "init would" and "non-merge" found no other line at levels 5 to 6 that this Epic makes untrue; the "non-merge" labels at `data-flow.md:37` and `model-seam.md:69` fall under Step 3's "ownership check's row and arrow" and "ownership half of One check".
+
+Not blocking, for the build or the human:
+
+- Done line 13 checks that INV-2 cites OWN-4 and names a test, but not OWN-7's demand that it name the evil-merge limit and S4; a regex such as `"^| INV-2 .*OWN-7.*S4"` would make that a command too. Today it rests on Step 3's text and the human's approval. (RULED/OWN-7, Forecloses line 3)
+- Step 3's two new §5.1 deviations should sit where they keep "Two deviations from v1.1" and "Everything else in the contract this system follows as written" true, as the volatility exception does in its own paragraph. (`docs/base/specifications.md:458`, `:469-472`)
+- Spec §7.1 says the GitHub integration gives "each non-merge commit's author email and changed paths"; the reader is unchanged, but the rules judge now uses merge commits' authors, so the line could say so. (`docs/base/specifications.md:598`)
+- Carried from the earlier run: OWN-3 still forecloses "drifter init writing the rule that owns the two rule files", and OWN-5 supersedes only W0-7's line. The admin rule owns `models/ownership.json` alone, so it is not that rule. (RULED/OWN-3, RULED/OWN-5)
+
+Questions that need a row in `docs/decisions/OPEN-DECISIONS.md`: none.
+
+### Earlier run
 
 REVISE · design-reviewer at 99273f7 · 2026-12-06
 
