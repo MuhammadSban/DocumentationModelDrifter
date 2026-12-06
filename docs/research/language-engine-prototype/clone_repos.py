@@ -21,9 +21,14 @@ class Repository(NamedTuple):
     tag: str
 
     @property
+    def name(self) -> str:
+        # names the repository by its language and the last part of its URL, so a language can have several
+        return f"{self.language}-{self.url.rsplit('/', 1)[1]}"
+
+    @property
     def path(self) -> Path:
-        # names the bare clone, repos/<language>.git; step 6.2's further repositories need a name of their own
-        return REPOS / f"{self.language}.git"
+        # names the bare clone, repos/<name>.git
+        return REPOS / f"{self.name}.git"
 
     def rows(self) -> list[engine.Row]:
         # loads every row that shares this language's query file, so TypeScript reads .ts and .tsx
@@ -45,7 +50,7 @@ def main() -> int:
         git = ["git", "-C", str(repository.path)]
         if subprocess.run([*git, "cat-file", "-e", repository.commit + "^{commit}"], capture_output=True).returncode:
             subprocess.run([*git, "fetch", "--quiet", "--depth", "1", repository.url, repository.commit], check=True)
-        print(f"{repository.language} {repository.url} {repository.commit}")
+        print(f"{repository.name} {repository.url} {repository.commit}", flush=True)
     return 0
 
 

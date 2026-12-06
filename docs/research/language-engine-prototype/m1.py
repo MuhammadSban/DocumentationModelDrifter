@@ -20,7 +20,7 @@ def excluded(path: str) -> bool:
 
 
 def main() -> int:
-    print("language files failed files_after_M1 failed_after_M1")
+    print("repository files failed files_after_M1 failed_after_M1")
     for repository in clone_repos.repositories():
         files = failed = kept = failed_kept = 0
         for row in repository.rows():
@@ -31,7 +31,7 @@ def main() -> int:
                 if not excluded(path):
                     kept += 1
                     failed_kept += error
-        print(repository.language, files, failed, kept, failed_kept)
+        print(repository.name, files, failed, kept, failed_kept)
     return 0
 
 
