@@ -1,0 +1,64 @@
+# lists one row per language: its files, its pinned grammar and loader, and its query file
+
+[python]
+extensions = [".py"]
+grammar = "tree-sitter-python==0.25.0"
+module = "tree_sitter_python"
+function = "language"
+query = "python.scm"
+
+[go]
+extensions = [".go"]
+grammar = "tree-sitter-go==0.25.0"
+module = "tree_sitter_go"
+function = "language"
+query = "go.scm"
+
+[php]
+extensions = [".php"]
+grammar = "tree-sitter-php==0.25.1"
+module = "tree_sitter_php"
+function = "language_php"
+query = "php.scm"
+
+[ruby]
+extensions = [".rb"]
+grammar = "tree-sitter-ruby==0.23.1"
+module = "tree_sitter_ruby"
+function = "language"
+query = "ruby.scm"
+
+[lua]
+extensions = [".lua"]
+grammar = "tree-sitter-lua==0.5.0"
+module = "tree_sitter_lua"
+function = "language"
+query = "lua.scm"
+
+[typescript]
+extensions = [".ts"]
+grammar = "tree-sitter-typescript==0.23.2"
+module = "tree_sitter_typescript"
+function = "language_typescript"
+query = "typescript.scm"
+
+[tsx]
+extensions = [".tsx"]
+grammar = "tree-sitter-typescript==0.23.2"
+module = "tree_sitter_typescript"
+function = "language_tsx"
+query = "typescript.scm"
+
+[scala]
+extensions = [".scala"]
+grammar = "tree-sitter-scala==0.26.4"
+module = "tree_sitter_scala"
+function = "language"
+query = "scala.scm"
+
+[rust]
+extensions = [".rs"]
+grammar = "tree-sitter-rust==0.24.2"
+module = "tree_sitter_rust"
+function = "language"
+query = "rust.scm"

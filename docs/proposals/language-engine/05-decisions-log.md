@@ -67,8 +67,8 @@ Middle ground, untested: a **"C/C++ lite" row** capturing only `#include` edges 
 | --- | --- |
 | Tool comparison, determinism test | `research-multi-language.md` |
 | Engine benchmarks, parse-failure rates, recommended architecture | `research-template-engine.md` |
-| Prototype engine and query files for every language tried | Session scratchpad `tmpl/` (not in the repo) |
-| Python `ast` vs template comparison (614 of 614) and `python.scm` | Session scratchpad `pycmp/` (not in the repo) |
-| Benchmark and M1 to M4 scripts, 15 cloned repositories | Session scratchpad `engbench/` (not in the repo) |
+| Prototype engine and query files | Rebuilt 2026-12-06 (Epic E14) in `docs/research/language-engine-prototype/`: `engine.py` and `queries/`, for Python and the seven languages of D4 only. The first copy, with every language tried, was in the session scratchpad `tmpl/` and is lost |
+| Python `ast` vs template comparison and `python.scm` | Rebuilt in `docs/research/language-engine-prototype/`: `compare_python.py` finds 1,016 of 1,016 elements identical at commit `3d27a4f17aa867dae859441370b41714c67d7496`. The 614 of 614 of 2026-11-02 was counted on branch `phase5-kk` by scripts in the session scratchpad `pycmp/`, which is lost |
+| Benchmark and M1 scripts, 7 repositories | Rebuilt in `docs/research/language-engine-prototype/`: `bench.py`, `m1.py`, and `repos.txt`, which pins one repository per language by commit; none is committed. M2 to M4 and the other 8 of the 15 repositories were in the session scratchpad `engbench/` and are not rebuilt |
 
-The scratchpad is temporary. Copy the prototype into the repo if it must be kept.
+The scratchpad was temporary and is gone. What is rebuilt can be rerun: see the README of `docs/research/language-engine-prototype/`.

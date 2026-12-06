@@ -137,3 +137,4 @@ Background: outside evidence and reviews. Read it for the reasoning behind a wor
 - `research/mage-alignment.html` — a visual explainer of MAGE's alignment checks.
 - `research/industry-architecture-research.md` — how other drift tools are built, and what that means here.
 - `research/architecture-review.html` — a review of the model and drifter code, findings A to F (the Wave 3 refactors).
+- `research/language-engine-prototype/` — the rebuilt prototype of the language engine, with its own README: the engine, a query file for Python and each of the seven languages, and the comparison behind decision D1 of `proposals/language-engine/05-decisions-log.md`, which anyone can rerun. Research code with its own `requirements.txt`; nothing in drifter reads it.

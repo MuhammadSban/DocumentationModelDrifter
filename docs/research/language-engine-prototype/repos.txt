@@ -1,0 +1,9 @@
+# lists the measured repositories, one per line: language, URL, exact commit, the tag it was resolved from
+# (research-template-engine.md section 2; resolved with git ls-remote on 2026-12-06). clone_repos.py fetches them.
+go https://github.com/prometheus/prometheus bae3eced0a5369e050e83ea73bc381d7c4b1a719 v3.15.1
+php https://github.com/laravel/framework d52c3b3129e4c8e213c97cdc68f94b0b7d27f181 v13.39.0
+ruby https://github.com/sinatra/sinatra 599a007a779dc9940e49f34e9077220f4c209f4b v4.2.1
+lua https://github.com/Kong/kong ddc85be461165c9eb4506669343aa0d0c627e687 3.9.4
+typescript https://github.com/nestjs/nest a415cff0cf26da0b3e2f317255934d926d8f634f v12.3.2
+scala https://github.com/playframework/playframework 316f494b2d1292c250c19685f21189ab077d7229 3.0.12
+rust https://github.com/tokio-rs/tokio b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8 tokio-1.54.1
