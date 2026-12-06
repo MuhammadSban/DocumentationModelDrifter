@@ -1,0 +1,9 @@
+# lists one row per language: its files, its pinned grammar and loader, and its query file
+
+[python]
+extensions = [".py"]
+grammar = "tree-sitter-python==0.25.0"
+module = "tree_sitter_python"
+function = "language"
+query = "python.scm"
+
