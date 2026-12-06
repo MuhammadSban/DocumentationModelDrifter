@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -34,8 +35,11 @@ def report(path: Path, advisory: bool = False) -> int:
     if answer is None:
         lines, blocks, code = _no_verdict(NOT_AN_ANSWER, NOT_AN_ANSWER[0].upper() + NOT_AN_ANSWER[1:])
     elif "drift_error" in answer:
-        reason = f"{answer['drift_error']['code']}: {answer['drift_error']['message']}"
-        lines, blocks, code = _no_verdict(reason, reason)
+        # leaves the code as it is: _read let through only one of the contract's four names
+        error = answer["drift_error"]
+        lines, blocks, code = _no_verdict(
+            f"{error['code']}: {error['message']}", f"{error['code']}: {_md(error['message'])}"
+        )
     else:
         lines, blocks, code = _verdict(answer, advisory)
     try:
@@ -144,21 +148,35 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[str], list[str], int]:
     if violations:
         table = ["| change | commit | author | path | owners |", "|---|---|---|---|---|"]
         table += [
-            f"| ⛔ VIOLATION | {v['commit'][:7]} | {v['author']} | {v['path']} | {', '.join(v['owners'])} |"
+            f"| ⛔ VIOLATION | {_md(v['commit'][:7])} | {_md(v['author'])} | {_md(v['path'])} | {_md(', '.join(v['owners']))} |"
             for v in violations
         ]
         blocks += ["### Ownership violations", "\n".join(table)]
     for name, rows in lists.items():
         if rows:
             table = ["| change | kind | id | file |", "|---|---|---|---|"]
-            table += [f"| {SYMBOLS[d['change']]} {d['change']} | {d['kind']} | {d['id']} | {d['file']} |" for d in rows]
+            table += [f"| {SYMBOLS[d['change']]} {d['change']} | {_md(d['kind'])} | {_md(d['id'])} | {_md(d['file'])} |" for d in rows]
             blocks += [f"### {name.capitalize()} differences", "\n".join(table)]
     return lines, blocks, code
 
 
 def _command(level: str, message: str, file: str | None = None) -> str:
     # builds one workflow command, file-level when a file is given: GitHub puts it at line 1
-    return f"::{level} file={file}::{message}" if file is not None else f"::{level}::{message}"
+    # escapes as the Actions toolkit does, so no string from the answer can end the line and forge
+    # a command of its own; a property also loses the two characters that end a property
+    data = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    if file is None:
+        return f"::{level}::{data}"
+    name = file.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C")
+    return f"::{level} file={name}::{data}"
+
+
+def _md(value: str) -> str:
+    # escapes a value from the answer for the summary, so it shows as plain text in one table cell
+    value = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    value = re.sub(r"([\\`*_\[\]|])", r"\\\1", value)
+    # shows a line break as \n or \r, so a row stays one row and no value starts a line
+    return value.replace("\n", "\\\\n").replace("\r", "\\\\r")
 
 
 def _counts(violations: int, structural: int, behavioral: int) -> str:
@@ -174,6 +192,7 @@ def _plural(count: int, noun: str) -> str:
 
 
 def _write(stream, text: str) -> None:
-    # writes UTF-8 bytes, so Windows adds no carriage returns
-    stream.write(text.encode("utf-8"))
+    # writes UTF-8 bytes, so Windows adds no carriage returns; a name that is not UTF-8 is written
+    # with backslashes and never raises
+    stream.write(text.encode("utf-8", "backslashreplace"))
     stream.flush()

@@ -364,3 +364,79 @@ def test_the_same_answer_twice_gives_identical_bytes(tmp_path, monkeypatch, caps
 
     assert runs[0] == runs[1]
     assert runs[0][1] and runs[0][2]
+
+
+# ------------------------------------------------------------------------------ the two escapes
+
+
+def test_a_path_holding_a_forged_command_gives_exactly_the_escaped_annotations(tmp_path, monkeypatch, capsysbinary):
+    forged = "src/a.py\n::error::pwned"
+    answer = _answer(
+        False,
+        structural=[{"change": "ADDED", "file": forged, "id": f"a:f{forged}", "kind": "function"}],
+        ownership=[{**VIOLATION, "author": "100%\r@x.com", "path": "docs/a,b:c.md"}],
+    )
+
+    _, out, _ = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert out == (
+        "::error file=docs/a%2Cb%3Ac.md::commit abc1234 by 100%25%0D@x.com changed docs/a,b:c.md; "
+        "owners: bea@x.com, cal@x.com\n"
+        "::warning file=src/a.py%0A%3A%3Aerror%3A%3Apwned::function a:fsrc/a.py%0A::error::pwned is in the code "
+        "but not in the models (may be within scope.json's volatility)\n"
+    )
+    assert [line[:9] for line in out.splitlines()] == ["::error f", "::warning"]
+
+
+def test_a_file_name_with_a_pipe_and_a_link_is_plain_text_in_the_summary(tmp_path, monkeypatch, capsysbinary):
+    name = "a|b [click](https://example.com).py"
+    answer = _answer(False, structural=[{"change": "ADDED", "file": name, "id": "a:f", "kind": "function"}])
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert r"| ➕ ADDED | function | a:f | a\|b \[click\](https://example.com).py |" + "\n" in summary
+    # holds no link's closing bracket and no cell boundary without a backslash before it
+    row = summary.splitlines()[8]
+    assert row.startswith("| ➕ ADDED")
+    assert "](" not in row.replace("\\]", "")
+    assert row.replace("\\|", "").count("|") == 5
+
+
+def test_html_and_a_line_feed_in_a_value_stay_inside_one_row(tmp_path, monkeypatch, capsysbinary):
+    difference = {"change": "ADDED", "file": r"a\b.py", "id": "<img src=x> & *bold*\r\n| x |", "kind": "`k`_"}
+
+    _, _, summary = _report(tmp_path, monkeypatch, capsysbinary, _answer(False, structural=[difference]))
+
+    assert summary.splitlines()[7:9] == [
+        "|---|---|---|---|",
+        r"| ➕ ADDED | \`k\`\_ | &lt;img src=x&gt; &amp; \*bold\*\\r\\n\| x \| | a\\b.py |",
+    ]
+    assert summary.count("\n") == 11
+
+
+def test_a_no_verdict_message_is_escaped_and_its_code_is_not(tmp_path, monkeypatch, capsysbinary):
+    answer = {"drift": None, "drift_error": {"code": "MODELS_NOT_FOUND", "message": "models/a_b|c.json\n::error::pwned"}}
+
+    code, out, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
+
+    assert code == 2
+    assert out == "::error::No verdict: MODELS_NOT_FOUND: models/a_b|c.json%0A::error::pwned\n"
+    line = r"MODELS_NOT_FOUND: models/a\_b\|c.json\\n::error::pwned"
+    assert summary == f"{NO_VERDICT}{line}\n\ndrifter 9.9.9\n"
+
+
+def test_a_name_that_is_not_utf_8_is_written_with_backslashes(tmp_path, monkeypatch, capsysbinary):
+    # gives the name as JSON's escape for a lone surrogate, which is what git's surrogateescape leaves
+    answer = b'{"aligned": false, "behavioral": [], "ownership": [], "structural": ' \
+        b'[{"change": "ADDED", "file": "src/caf\\udce9.py", "id": "a:f", "kind": "function"}]}'
+    path = tmp_path / "answer.json"
+    path.write_bytes(answer)
+
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    code = cli.main(["report", str(path)])
+
+    assert code == 1
+    assert capsysbinary.readouterr().out == (
+        rb"::error file=src/caf\udce9.py::function a:f is in the code but not in the models" + b"\n"
+    )
+    assert rb"| a:f | src/caf\udce9.py |" in (tmp_path / "summary.md").read_bytes()
