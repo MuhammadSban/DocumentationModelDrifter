@@ -1,6 +1,6 @@
 # E11: Judge ownership with the rules at the base
 
-Status: ratified · Owner: Claude (Opus 5.5)
+Status: closed · Owner: Claude (Opus 5.5)
 
 W-row: W0-7 in `docs/state/WORK-ITEMS.md` · Branch: `E11-ownership-at-base`
 
