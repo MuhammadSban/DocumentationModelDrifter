@@ -44,13 +44,14 @@ def load(name: str, query: Path | None = None) -> Row:
     return Row(name, load_rows()[name], query)
 
 
-def extract(row: Row, source: bytes) -> dict:
+def extract(row: Row, source: bytes, detail: bool = False) -> dict:
     # parses one file and returns its facts
-    return facts(row, row.parser.parse(source), source)
+    return facts(row, row.parser.parse(source), source, detail)
 
 
-def facts(row: Row, tree, source: bytes) -> dict:
-    # turns a tree into facts: the definitions in source order, the import texts and whether the grammar hit an error
+def facts(row: Row, tree, source: bytes, detail: bool = False) -> dict:
+    # turns a tree into facts: the definitions in source order, the import texts and whether the grammar hit an error;
+    # detail adds what the measurements of step 6.2 read and changes none of the other facts
     defs: dict[tuple[int, int], dict] = {}
     loose = []
     imports = set()
@@ -74,8 +75,10 @@ def facts(row: Row, tree, source: bytes) -> dict:
                 loose.append((start, end, capture, item))
     # drops a definition no pattern named: an element needs a name
     ordered = _nest([d for d in defs.values() if d["name"]], loose)
+    for index, definition in enumerate(ordered):
+        definition["index"] = index
     return {
-        "definitions": [_fact(d) for d in ordered],
+        "definitions": [_fact(d, detail) for d in ordered],
         "has_error": tree.root_node.has_error,
         "imports": [text for _, text in sorted(imports)],
     }
@@ -83,7 +86,7 @@ def facts(row: Row, tree, source: bytes) -> dict:
 
 def _definition(kind: str, node) -> dict:
     return {
-        "kind": kind, "start": node.start_byte, "end": node.end_byte, "parent": None, "name": None,
+        "node": node, "kind": kind, "start": node.start_byte, "end": node.end_byte, "parent": None, "name": None,
         "owner": None, "async": False, "param": set(), "decorator": set(), "inherits": set(),
     }  # fmt: skip
 
@@ -116,7 +119,7 @@ def _nest(defs: list[dict], loose: list) -> list[dict]:
     return ordered
 
 
-def _fact(definition: dict) -> dict:
+def _fact(definition: dict, detail: bool) -> dict:
     # names a definition by its enclosing definitions and its owner, and says what kind of element it is
     names = []
     in_function = False
@@ -139,6 +142,13 @@ def _fact(definition: dict) -> dict:
         fact["async"] = definition["async"]
         fact["decorators"] = _texts(definition["decorator"])
         fact["params"] = _texts(definition["param"])
+    if detail:
+        # adds the syntax node, the enclosing definition's place in the list, and the two parts of the name
+        parent = definition["parent"]
+        fact["node"] = definition["node"]
+        fact["parent"] = parent["index"] if parent else None
+        fact["owner"] = definition["owner"]
+        fact["own"] = definition["name"]
     return fact
 
 

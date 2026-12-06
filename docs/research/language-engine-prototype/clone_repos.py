@@ -30,11 +30,12 @@ class Repository(NamedTuple):
         # names the bare clone, repos/<name>.git
         return REPOS / f"{self.name}.git"
 
-    def rows(self) -> list[engine.Row]:
-        # loads every row that shares this language's query file, so TypeScript reads .ts and .tsx
+    def rows(self, query: Path | None = None) -> list[engine.Row]:
+        # loads every row that shares this language's query file, so TypeScript reads .ts and .tsx,
+        # with another query file when one is given
         rows = engine.load_rows()
-        query = rows[self.language]["query"]
-        return [engine.load(name) for name, row in rows.items() if row["query"] == query]
+        shared = rows[self.language]["query"]
+        return [engine.load(name, query) for name, row in rows.items() if row["query"] == shared]
 
 
 def repositories() -> list[Repository]:
