@@ -1,6 +1,6 @@
 # E10: Give scope.json a schema
 
-Status: draft · Owner: Claude (Opus 5.5)
+Status: ratified · Owner: Claude (Opus 5.5)
 
 W-row: W3-1 in `docs/state/WORK-ITEMS.md` · Branch: `E10-scope-schema`
 
@@ -89,6 +89,33 @@ This Epic's own:
 none: the card's open points were ruled before this draft (SCOPE-1, REF-3), and the card itself settles the rest (shape only, unknown keys allowed, a plain exception for a missing schema).
 
 ## Review
+
+RATIFY · design-reviewer at 48f9775 · 2026-12-05
+
+- The f8f6d56 finding is answered on disk. Step 2's check and Done 5 now use `-w`, and run today they print only `check.py:313`, `check.py:504` and `test_cli.py:250`, the three lines the Epic removes. `test_javascript_analysis.py:108` no longer matches. Done 7's `git grep -nw "_scope_rule" -- tests` prints only `test_cli.py:783`, the direct test Step 1 replaces. (EPIC.md, Step 2 check, Done 5 and Done 7)
+- Each premise holds, re-checked at 48f9775:
+  - `_schema_rule` skips a missing schema (`check.py:476-477`).
+  - `read_sources` runs the four schemas before `_scope_rule` and `_ownership_rule` (`check.py:308-313`).
+  - `generate_models` (`:356`) and `regenerate_models` (`:380`) call `_scope_rule` with no schema.
+  - `_allowed` refuses a float (`:162-164`).
+  - `ownership.schema.json` requires an object, `rules` as an array, and each rule with a string `pattern` and string `owners`, so it refuses a superset of `_ownership_rule` (`:504-515`).
+  - The package-data glob ships `*.schema.json` (`pyproject.toml:21-22`).
+  - A `FileNotFoundError` reaches `_crash` (`api.py:77-82`). `analysis.py`'s only `except OSError` wraps `runs.save` (`:142`), and `_drift` and `generate` catch only `DriftError` (`:157`, `:169`).
+  - The CLI catches only `DriftError` (`cli.py:65`).
+- Every check and Done line that can run before the build ran:
+  - `test_cli.py` gives 98 passed. Step 2's `-k` gives 23 passed.
+  - Step 3's and Done 8's `-k` select 0 today, so no new test name collides with an existing one.
+  - Step 4's grep matches each line that the step names: `check.py:474`, `specifications.md:298` and `:772`, `models-folder.md:5` and `:20`, and `WORK-ITEMS.md:197`.
+  - Done 3 and Done 11 print nothing. Done 2 and Done 10's contract diff are empty.
+  - `test_model_golden.py` gives 32 passed and 0 skipped. E10-1's `-k` gives 57 passed. `tests/drifter tests/ownership` gives 123 passed. `lint-imports` keeps 5 contracts with 0 broken.
+  - Done 12 prints 3 today, and 4 is expected once the schema is added.
+  - Done 1 runs and prints nothing, because no CI run exists yet for this commit.
+- Nothing contradicts SCOPE-1, REF-3, OWN-1, W0-7 or `INVARIANTS.md:17`. The INV-2 row quotes the invariant as written. DESIGN.md exists, because the Epic changes four models.
+- The filled-copy check prints nothing for EPIC.md or DESIGN.md.
+- Open questions: none is open. SCOPE-1 and REF-3 rule the card's open points, and the step card settles the rest.
+- Not blocking: Done 11 also prints nothing before `scope.schema.json` exists. Done 12's count of 4 is what proves the file is there.
+
+Earlier run:
 
 REVISE · design-reviewer at f8f6d56 · 2026-12-05
 
