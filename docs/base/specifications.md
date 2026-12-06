@@ -158,7 +158,8 @@ that commit is judged, with its own ownership.json. A base given in the request 
 
 The system shall regenerate the structural and behavioral models from the code at the commit and
 compare them with the committed /models by element id. It shall check every non-merge commit
-between the base and the commit against the ownership rules. Each difference shall name the model,
+between the base and the commit against the ownership rules, and judge a change to the rules
+themselves by who may make it, which can judge a merge commit (3.2). Each difference shall name the model,
 the change (ADDED, REMOVED, MODIFIED or VIOLATION), the element id or path, and the file. The
 answer is true only when all three lists of differences are empty. Supports the documentation
 maintenance obligation in Article 53(1)(a) and the design content in Annex XI.
@@ -247,7 +248,13 @@ subset the existing generators consume. That representation is never compiled or
     `third_party/` or `node_modules/` folder at any depth. These settings are fixed in the tool,
     not stored in /models. People then correct the file by hand, like a GitHub CODEOWNERS file,
     and may add broader rules after the proposed ones: for files created later, or for /models
-    itself, which no proposed rule covers because init writes it.
+    itself, which no proposed rule covers because init writes it. Before the proposed rules init
+    writes the admin rule, `models/ownership.json` owned by the git user.email of the person who
+    runs it, lowercased, which makes them the first rules admin; with no email set it writes
+    nothing and exits 1 (OWN-5). It also appends the line `/models/` and that email to the first of
+    .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that exists, or creates .github/CODEOWNERS,
+    and leaves a file that already has a `/models/` line alone. POST /system/generate writes
+    neither: it has nobody to name.
   - Comparison: not regenerated per push. Every non-merge commit between the base and the
     checked commit is judged: each file it changes must have, as its git author, one of the
     owners of that file's path, compared in lowercase. A rename is judged under its old
@@ -264,6 +271,25 @@ subset the existing generators consume. That representation is never compiled or
     no verdict, once (OWN-1). The fix holds for the range the caller passes: without --base,
     drifter check takes the commit's first parent as the base and judges that commit alone, so a
     grant in one commit and an edit in the next are caught only when the push's base is passed.
+    models/ownership.json itself is not judged as an ordinary path: the rules judge decides it,
+    comparing the rules at the base with those at the head when the two differ (OWN-4, OWN-6).
+    Rules are matched by exact pattern, by position. A change to the owners of rule i is allowed
+    to rule i's owners at the base and to the rules admins; a rule added after all the others is
+    allowed to anyone, because the first match wins and it can claim only paths no rule owns;
+    any other change (a rule removed, inserted, moved or its pattern rewritten) needs a rules
+    admin. A rules admin is an owner, at the base, of the admin rule: the first rule whose pattern
+    is exactly `models/ownership.json`. The judge works per range: every author of a non-merge
+    commit in the range that touches ownership.json must be allowed every change in the range;
+    when only merge commits touch it, their authors are judged, so the violation can name a merge
+    commit. A violation names the path models/ownership.json, the commit, its author and, as
+    owners, the people allowed every change: the rules admins, the owners the changed rules
+    share, or nobody. Stated limits: (1) a base older than the target branch's tip can show
+    another team's accepted rule change as new, and two leads who each change their own rule in
+    one range are both flagged; (2) a change hidden in a merge commit passes when it shares a
+    range with a change by an author allowed to make it, a limit as wide as that author's rights,
+    left to required review of /models/ (S4, OWN-7); (3) on a base with no admin rule anyone may
+    add the first one; (4) a broader rule such as `models/**` no longer protects ownership.json
+    as an ordinary path, and anyone may append a rule after all the others.
 
 Why ownership is checked differently: it is mined from history, and history grows with every push,
 including the push being checked. Regenerating and comparing it would fail whenever someone new
@@ -466,6 +492,15 @@ Two deviations from v1.1 let this design meet the contract (contract section 9):
 GET /system/health lists "features": ["model_drift"], so testers skip the prose tests and run
 the drift tests (contract section 1).
 
+Two more are Team 15 deviations from contract 2.5.0 (ruling CON-1), to be amended with Team 16:
+
+3. POST /system/generate returns each file as drifter init writes it, except the admin rule in
+   ownership.json, which init writes for the person who runs it (3.2). T-33 compares only the
+   other three files, so no tester result changes.
+4. A violation on models/ownership.json, found by the rules judge (3.2), can name a merge commit,
+   and its owners are the people allowed the change: the rules admins, the changed rule's owners,
+   or nobody. The schema is unchanged.
+
 Everything else in the contract this system follows as written, including change detection,
 classification, unmapped, saved results and error codes.
 
@@ -520,7 +555,8 @@ HTTP errors are the contract's: 400 INVALID_REQUEST; 404 REPOSITORY_NOT_FOUND, C
 ANALYSIS_NOT_FOUND; 500 ANALYSIS_FAILED (including a check past its deadline) and STORAGE_FAILED.
 
 POST /system/generate takes the same request and returns the exact text of the four /models files,
-as drifter init would write them.
+as drifter init would write them, except the admin rule init writes first in ownership.json for
+the person who runs it (OWN-5).
 
 Exit codes of drifter check, which the GitHub Action passes or fails on:
 

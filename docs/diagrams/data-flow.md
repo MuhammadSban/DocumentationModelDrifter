@@ -34,7 +34,7 @@ flowchart TB
         Gen["Generators<br/>fresh structural and behavioral, in memory"]
         Cmp["Comparison<br/>diff by id: ADDED, REMOVED, MODIFIED"]
         Hist["Commits base..head"]
-        Own["Ownership check<br/>each non-merge commit against the rules"]
+        Own["Ownership check<br/>each non-merge commit against the rules<br/>a change to the rules: the rules judge"]
         Ans["answer<br/>aligned, structural, behavioral, ownership"]
         Read --> Scope --> Files --> Gen --> Cmp
         Read -- committed structural, behavioral --> Cmp
@@ -73,7 +73,7 @@ A solid arrow is data flowing during one check. A dotted arrow is a write into `
 | Writer | structural.json, behavioral.json | ownership.json, scope.json |
 |---|---|---|
 | `drifter check`, `POST /system/analyze` | regenerated in memory, never written | read only |
-| `drifter init` | written from the code at the commit, with the default scope | written: ownership proposed from all history, scope as the defaults, plus `verbosity` when `--verbosity` gives a level other than 4. With any of the four files present it writes nothing and exits 1, unless `--force`; `--force` replaces all four, hand edits included |
+| `drifter init` | written from the code at the commit, with the default scope | written: ownership proposed from all history, after the admin rule for the runner, scope as the defaults, plus `verbosity` when `--verbosity` gives a level other than 4. With any of the four files present it writes nothing and exits 1, unless `--force`; `--force` replaces all four, hand edits included. It writes the admin rule first in `ownership.json`, naming the runner's git `user.email` the first rules admin, and appends `/models/` and that email to the repository's CODEOWNERS file, creating `.github/CODEOWNERS` when none exists (OWN-5); with no email set it writes nothing and exits 1 |
 | `drifter update` | rewritten from the code, with the committed `scope.json`, or at the level its `--verbosity` gives | `scope.json` read, and rewritten with the new level only when `--verbosity` is given; `ownership.json` untouched |
 | `POST /system/generate` | returned in the response as `drifter init` would write them; nothing is written or saved | the same |
 | a person | not by hand: a hand edit that does not match the code is listed on every check, and is drift at the default volatility, 1 (Exact); at a higher volatility it is drift only once the model carries more changes than that level tolerates | edited by hand |
@@ -92,7 +92,7 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 | Read and parse | `drifter.check._read_files`, `models.common.parse_files` | the in-scope files | text by path | a check, `init`, `update`, `/system/generate`: the no-verdict codes `FILE_TOO_LARGE` and `PARSE_FAILED`. Each generator parses the text again with the same `parse_files` |
 | Generators | `models.structural_model`, `models.behavioral_model` | text by path | a fresh model | everything: a check, `init`, `update`, `/system/generate`, `/models/view`. A change in their output shows as drift in every repository until its `/models` is regenerated, and changes the published answers in `docs/contract/model-golden-outputs.json` |
 | Comparison | `drifter.check.differences` | fresh and committed model | the `structural` and `behavioral` lists | the answer, both ways in. Its rules are drawn in `model-seam.md` |
-| Ownership check | `drifter.check.check_ownership` | the ownership.json at the base, or the head's when the base has none or for a root commit; the commits | the `ownership` list | the answer, both ways in. Its rules are drawn in `model-seam.md` |
+| Ownership check | `drifter.check.check_ownership`, and `drifter.check.check_rules`, the rules judge, for `models/ownership.json` itself | the ownership.json at the base, or the head's when the base has none or for a root commit; the commits; for the rules judge, the base's and the head's rules when they differ | the `ownership` list | the answer, both ways in. Its rules, and who is a rules admin, are drawn in `model-seam.md` |
 | Ownership proposal | `models.ownership_model.propose_ownership` | all history | a proposed `ownership.json` | `init`, `/system/generate`, and `/models/view` for a repository without one. Never a check |
 | `answer` | `drifter.check` | the three lists, and `scope.json`'s volatility | the four fields | CLI output and exit code; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
 | Serialise and save | `GitHub_Connector.runs` | the result | one file per run | the bytes of the POST response and of every later GET. Runs already saved are served as they were written |
@@ -129,7 +129,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |
 | The result store is `runs_dir`: the Railway volume when one is mounted, otherwise a local `runs` folder. On Railway the app does not start without a volume. | `GitHub_Connector/settings.py:30`, `:50-54`, `:68-71` | yes |
 | The POST response and a later GET are the same bytes: one serialiser, and GET returns the file unchanged. | `GitHub_Connector/runs.py:17-24`, `:47-52`; `GitHub_Connector/api.py:118-126` | yes |
-| `drifter init` writes four files, refuses with exit 1 when one exists and `--force` is absent, and builds all four before writing any. | `drifter/cli.py:72-80`; `drifter/check.py:339-352` | yes |
+| `drifter init` writes four files, refuses with exit 1 when one exists and `--force` is absent or when no git `user.email` is set, builds all four before writing any, and then writes the `/models/` CODEOWNERS line. | `drifter/cli.py:78-92`, `:95-117`; `drifter/check.py:422-446` | yes |
 | `drifter update` writes structural and behavioral from the committed `scope.json`; with `--verbosity` it also writes `scope.json` with the new level and regenerates at it. | `drifter/cli.py:60-63`; `drifter/check.py:361-379` | yes |
 | `POST /system/generate` runs `generate_models` on a clone and saves nothing. | `GitHub_Connector/api.py:112-115`; `GitHub_Connector/analysis.py:147-159` | yes |
 | `/models/view` reads through `Frontend.model_drift`, with its own decoding and no size limit. | `GitHub_Connector/api.py:170-243`; `Frontend/model_drift.py:48-64` | yes |

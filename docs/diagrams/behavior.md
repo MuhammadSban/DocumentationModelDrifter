@@ -76,7 +76,7 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 | Ending | HTTP | What tells it apart | When | Saved |
 |---|---|---|---|---|
 | Aligned | 200 | `drift.aligned` is `true`; `drift_error` is null. At volatility 1, the default, the three lists are empty; above it `structural` and `behavioral` may each list up to the level's tolerance (3, 9 or 29), and `ownership` is empty: an ownership violation is never tolerated | no model carries more differences than `scope.json`'s volatility tolerates, none at the default, and no commit breaks an ownership rule | yes |
-| Drift | 200 | `drift.aligned` is `false`; `structural`, `behavioral` and `ownership` list each difference | a model carries more differences than `scope.json`'s volatility tolerates (any at the default, 1), or a commit breaks an ownership rule | yes |
+| Drift | 200 | `drift.aligned` is `false`; `structural`, `behavioral` and `ownership` list each difference | a model carries more differences than `scope.json`'s volatility tolerates (any at the default, 1), or a commit breaks an ownership rule, or someone who may not make it changes the rules in `ownership.json` (not an owner of the changed rule, nor a rules admin) | yes |
 | No verdict | 200 | `drift` is null; `drift_error.code` is `MODELS_NOT_FOUND`, `INVALID_MODELS`, `FILE_TOO_LARGE` or `PARSE_FAILED`, with a message that names the file | a file in `/models` is missing or invalid; the ownership.json at the base is invalid, and the message also names the base commit (OWN-1), so the push that repairs it ends here once; an in-scope file is over 1 MB, not UTF-8 or does not parse | yes |
 | Over the change limit | 200 | `status` is `ERROR`; `error.code` is `CHANGE_LIMIT_EXCEEDED`; `changes`, `skipped` and `unmapped` are empty | more than 2000 files changed between base and head. It is not a fourth verdict: `drift` or `drift_error` is filled as in one of the three rows above | yes |
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
@@ -106,9 +106,9 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 
 ## The lifecycle's own transitions
 
-- **No models to Proposed.** `drifter init` writes the four files. If one of them exists it writes nothing and exits 1, unless `--force`.
-- **Proposed to Baselined.** A person reviews the draft, corrects `ownership.json`, and commits `/models`. This is the only write into the repository, and a person makes it.
-- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them. An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it. Nor is it cleared by editing `ownership.json` in the same push: each commit is judged against the ownership.json at the base, before the push, so a new rule takes effect from the next push.
+- **No models to Proposed.** `drifter init` writes the four files, with the admin rule first in `ownership.json` naming its runner the first rules admin, and the `/models/` line in CODEOWNERS. If one of them exists, or no git `user.email` is set, it writes nothing and exits 1, unless `--force` (which does not lift the email refusal).
+- **Proposed to Baselined.** A person reviews the draft, corrects `ownership.json`, and commits `/models` with the CODEOWNERS line init wrote. These are the only writes into the repository, and a person makes them.
+- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them. An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it. Nor is it cleared by editing `ownership.json` in the same push: each commit is judged against the ownership.json at the base, before the push, so a new rule takes effect from the next push. A change to the rules themselves is judged by the rules judge: a person who may not make it (not an owner of the changed rule at the base, nor a rules admin) is a violation in that push.
 
 ## Premises, verified
 
@@ -142,6 +142,6 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |
 | The CLI exits 0 when aligned, 1 on drift and 2 with no verdict. | `drifter/cli.py:64-69` | yes |
 | The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:57-67`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
-| `drifter init` refuses with exit 1 when a file exists and `--force` is absent. | `drifter/cli.py:72-80` | yes |
+| `drifter init` refuses with exit 1 when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:78-92` | yes |
 | `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:60-63`; `drifter/check.py:361-379` | yes |
 | An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |

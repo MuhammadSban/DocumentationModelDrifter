@@ -47,3 +47,7 @@ _Avoid_: tolerance (the number a level allows, not the parameter), strictness
 **Level**:
 One rung of the verbosity ladder, or one of the four volatility levels; say "volatility level" for the second. Say which of the two a sentence means: the **committed level**, in `scope.json`, which every check and `drifter update` use, or the **previewed level**, which the models page's parameters panel or the console's sliders are drawing for one reader and which changes nothing in the repository.
 _Avoid_: verbosity (the parameter, not one of its values), mode
+
+**Rules admin**:
+An owner, in the ownership rules at the base, of the admin rule: the first rule whose pattern is exactly `models/ownership.json`. Only a rules admin may remove, insert, move or rewrite a rule; a rule's own owners may change that rule's owners, and anyone may add a rule after all the others.
+_Avoid_: admin list, gatekeeper, owner of ownership.json (a broader rule such as `models/**` does not make one)

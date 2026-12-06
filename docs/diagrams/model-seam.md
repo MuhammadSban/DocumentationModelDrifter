@@ -52,7 +52,7 @@ Steps a model's own code does are marked **(generator)**; every other step is th
 ```mermaid
 flowchart TB
     accTitle: The model seam in one check
-    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against the ownership.json at the base, before the push, or the head's when the base has none.
+    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against the ownership.json at the base, before the push, or the head's when the base has none. ownership.json itself is left to the rules judge, which compares the rules at the base with those at the head: an owners change is for that rule's owners at the base and the rules admins, a rule added after all the others is for anyone, and anything else is for the rules admins, the owners of the first rule whose pattern is exactly models/ownership.json.
 
     subgraph SB[Structural and behavioral]
         Files[in-scope files, path to text<br/>chosen by scope.json] --> Parse[shared language dispatch and validation<br/>no verdict: PARSE_FAILED, FILE_TOO_LARGE]
@@ -68,7 +68,10 @@ flowchart TB
         Log -- init and /generate --> Prop["propose_ownership<br/>(generator)"] --> Write[write_model: ownership.json]
         Log -- non-merge commits base..head --> Check[checker: first matching rule wins,<br/>no rule means anyone,<br/>a rename is judged on its old path]
         Rules["ownership.json at the base, validated<br/>against the model's schema<br/>the head's when the base has none or for a root commit<br/>no verdict: INVALID_MODELS, naming the base"] --> Check
+        Rules -- base and head rules, when they differ --> Judge[rules judge: who may make the change<br/>owners change: that rule's owners or a rules admin<br/>rule added last: anyone<br/>anything else: a rules admin]
+        Log -- commits touching ownership.json,<br/>or the merges when none does --> Judge
         Check --> Viol[VIOLATION<br/>author, commit, owners, path]
+        Judge --> Viol
     end
 
     SB ~~~ OW

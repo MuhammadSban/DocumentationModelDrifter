@@ -7,7 +7,7 @@ The developer, GitHub and a tester reach one drifter core through three entry po
 ```mermaid
 flowchart LR
     accTitle: Who talks to what
-    accDescr: The developer runs the CLI, GitHub runs the Action on every push (Phase 5, not built yet), and a tester calls the hosted /system routes. All three call one drifter core, whose git readers read the analysed repository at one commit: a blobless GitHub clone for the hosted service, the local checkout for the CLI. The only write into the repository is the developer committing /models.
+    accDescr: The developer runs the CLI, GitHub runs the Action on every push (Phase 5, not built yet), and a tester calls the hosted /system routes. All three call one drifter core, whose git readers read the analysed repository at one commit: a blobless GitHub clone for the hosted service, the local checkout for the CLI. The only writes into the repository are the developer committing /models and the CODEOWNERS line drifter init wrote.
 
     Dev([Developer<br/>decides on drift])
     GH([GitHub<br/>push, pull request])
@@ -37,7 +37,7 @@ flowchart LR
     Hosted --> Orch
     Orch --- Git & Gen & Own & Cmp & Chg & Store
     Git -- reads --> Repo
-    Dev == reviews, then commits /models:<br/>the only write into the repo ==> Repo
+    Dev == reviews, then commits /models<br/>and init's CODEOWNERS line:<br/>the only writes into the repo ==> Repo
 
     style Action stroke-dasharray: 6 4
 ```
