@@ -43,7 +43,7 @@ Known properties, recorded and not built (the human, 2026-12-05): a squash merge
 | `Comparison.read` raises `ANALYSIS_FAILED` for a path not at the commit, so the base read must look at the base's tree first | `Source/GitHub_Connector/fetch.py:91-95` | yes |
 | The default base is the head's first parent on both ways in | `Source/drifter/cli.py:37`; `Source/drifter/check.py:406-408`; `Source/GitHub_Connector/fetch.py:269` | yes |
 | A root commit is judged alone, with its own rules, and a test pins it | `tests/drifter/test_cli.py::test_a_root_commit_judges_only_itself` | yes |
-| One batched read on a fresh clone leaves two promisor packs, the clone's and the read's, so each read adds one | `tests/connector/test_fetch.py::test_one_read_leaves_exactly_two_promisor_packs` | yes |
+| A batched read runs one `fetch --stdin`; it adds a promisor pack only for blobs the clone does not hold yet, so the skip is guarded by counting batch fetches, not packs | `Source/GitHub_Connector/fetch.py:97-104`; `tests/connector/test_fetch.py::test_one_read_leaves_exactly_two_promisor_packs`; the design reviewer's scratch run at 28c2292 (a second read of a held blob left the pack count at 3) | yes |
 | Baseline at fccc4ce: `python -m pytest -q` | 551 passed | yes |
 
 ## Must stay true
