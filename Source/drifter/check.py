@@ -79,12 +79,17 @@ class Reader(Protocol):
         ...
 
 
+# names the rule files a push is judged by as they were at the base, before the push (W0-7, S1)
+BASE_FILES = ("ownership.json",)
+
+
 @dataclass(frozen=True)
 class Sources:
     # everything one check reads at one commit, gathered before any model is built
     files: dict[str, str]  # in-scope path -> text at the commit
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
+    base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -98,7 +103,7 @@ def answer(sources: Sources) -> dict:
     # level, so a tolerated change is reported and simply does not turn the verdict.
     structural = model_differences("structural", sources)
     behavioral = model_differences("behavioral", sources)
-    ownership = check_ownership(sources.models["ownership.json"], sources.commits)
+    ownership = check_ownership(sources.base_models["ownership.json"], sources.commits)
     tolerance = tolerance_of(sources.models["scope.json"])
     drifted = len(structural) > tolerance or len(behavioral) > tolerance
     return {
@@ -312,8 +317,21 @@ def read_sources(reader: Reader) -> Sources:
     for name in ("behavioral.json", "structural.json"):
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
+    base_models = _base_models(reader, tree, models)
     files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
-    return Sources(files=files, models=models, commits=_parse_history(reader.log()))
+    return Sources(files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models)
+
+
+def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) -> dict[str, dict]:
+    # reads each of BASE_FILES as it was at the base, so a push cannot change the rules it is judged
+    # by. The head's copy stands in for a root commit (OWN-2), a base without the file (G1) and a
+    # file the push left as it was, which costs one tree listing and no download.
+    base_tree = reader.tree(reader.base) if reader.base else {}
+    head_blobs = {name: tree[f"models/{name}"] for name in BASE_FILES}
+    changed = [name for name in BASE_FILES if base_tree.get(f"models/{name}", head_blobs[name]) != head_blobs[name]]
+    raw = reader.read([f"models/{name}" for name in changed], reader.base) if changed else {}
+    based = {name: _model(f"models/{name}", raw[f"models/{name}"]) for name in changed}
+    return {name: based.get(name, models[name]) for name in BASE_FILES}
 
 
 def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:

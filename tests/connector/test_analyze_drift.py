@@ -259,3 +259,21 @@ def test_the_route_at_a_lowered_level_agrees_with_drifter_check(repo, capsysbina
 
     assert body["drift"] == json.loads(_cli_check(work, head, capsysbinary))
     assert body["drift"]["aligned"] is False
+
+
+def test_a_self_grant_in_one_push_is_the_same_violation_through_the_route(repo, capsysbinary):
+    # judges bob's commit by ana's rule at the base, not by the grant it makes, and says so in the
+    # same bytes as drifter check (W0-7, S1)
+    work, publish = repo
+    _commit(work, {**CODE, **_models(CODE)})
+    grant = {"rules": [{"owners": ["ana@x.com", "bob@x.com"], "pattern": "src/app.py"}], "schema_version": 1}
+    head = _commit(work, {"models/ownership.json": write_model(grant),
+                          "src/app.py": CODE["src/app.py"] + "# bob's note\n"}, author="bob@x.com")
+    publish()
+
+    body = _analyze(head).json()
+
+    assert body["drift"]["ownership"] == [
+        {"author": "bob@x.com", "change": "VIOLATION", "commit": head, "owners": ["ana@x.com"], "path": "src/app.py"},
+    ]
+    assert write_model(body["drift"]).encode("utf-8") == _cli_check(work, head, capsysbinary)

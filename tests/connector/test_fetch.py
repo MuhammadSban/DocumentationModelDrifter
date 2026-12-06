@@ -90,6 +90,28 @@ def test_the_remote_reader_reads_a_file_at_a_given_commit(served):
     assert blobs == {"src/util.py": b"X = 1\n"}
 
 
+def test_an_unchanged_ownership_json_is_not_downloaded_again(served, monkeypatch):
+    # runs the two batches it ran before the base read, /models and the in-scope files, because
+    # ownership.json has the same blob at base and head. Counts batches, not packs: a read of a
+    # blob the clone already holds adds no pack. A guard of the skip.
+    _, head, _ = served
+    run, batches = fetch_module._Git.run, []
+
+    def counted(self, *args, **kwargs):
+        # records each batch fetch before running it
+        if "fetch" in args and "--stdin" in args:
+            batches.append(kwargs.get("input"))
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_module._Git, "run", counted)
+
+    with fetch("owner/repo", head) as cmp:
+        assert cmp.tree(cmp.base)["models/ownership.json"] == cmp.tree()["models/ownership.json"]
+        read_sources(cmp)
+
+    assert len(batches) == 2
+
+
 def test_a_skipped_batch_fails_at_once_instead_of_fetching_lazily(served, monkeypatch):
     _, head, _ = served
     run = fetch_module._Git.run
