@@ -13,7 +13,7 @@ Each model's generator and schema decide everything inside that model: kinds, id
 | Structural | `generate_structural(files) -> dict` and `structural.schema.json`; element lists `nodes`, `edges` |
 | Behavioral | `generate_behavioral(files) -> dict` and `behavioral.schema.json`; element lists of the generator's choice |
 | Ownership | `propose_ownership(head_sha, records) -> dict` and `ownership.schema.json`; rules, never diffed |
-| Core | `parse_files`, `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope, the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
+| Core | `parse_files`, `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope and `scope.schema.json` (shape only; the levels are checked against `PARAMETERS`), the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
 
 ## The element rule (structural and behavioral)
 

@@ -51,7 +51,7 @@ stateDiagram-v2
         Cloning --> E500: deadline or git failure
         Resolving --> E500: deadline or git failure
         Detecting --> E500: deadline or git failure
-        Drift --> E500: deadline, git failure or failed download
+        Drift --> E500: deadline, git failure, failed download or a missing schema
         Ok --> [*]
         E400 --> [*]
         E404 --> [*]
@@ -82,7 +82,7 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
 | Not found | 404 | `code` is `REPOSITORY_NOT_FOUND` | the clone exits with an error, whatever the cause: no such repository, a repository that is not public, or a network failure. The message always says the repository was not found or is not public. A clone cut off by a time limit is a 500 instead | no |
 | Not found | 404 | `code` is `COMMIT_NOT_FOUND` | the head or the base is not a commit of the repository, or a short SHA is ambiguous or on no branch or tag | no |
-| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot; a git call starts after the deadline or is cut off by it; one git call takes over 60 s; a batched download does not bring every file; any other unexpected failure | no |
+| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot; a git call starts after the deadline or is cut off by it; one git call takes over 60 s; a batched download does not bring every file; a model schema is missing from the installed package; any other unexpected failure | no |
 | Failed | 500 | `code` is `STORAGE_FAILED` | the run file cannot be written | no |
 
 In every 200, `status` is `SUCCESS` unless the change limit is exceeded, and `issues` is `[]`. An HTTP error's body is only `code` and `message`.
