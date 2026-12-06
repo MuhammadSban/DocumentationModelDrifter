@@ -94,7 +94,7 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 | Comparison | `drifter.check.differences` | fresh and committed model | the `structural` and `behavioral` lists | the answer, both ways in. Its rules are drawn in `model-seam.md` |
 | Ownership check | `drifter.check.check_ownership`, and `drifter.check.check_rules`, the rules judge, for `models/ownership.json` itself | the ownership.json at the base, or the head's when the base has none or for a root commit; the commits; for the rules judge, the base's and the head's rules when they differ | the `ownership` list | the answer, both ways in. Its rules, and who is a rules admin, are drawn in `model-seam.md` |
 | Ownership proposal | `models.ownership_model.propose_ownership` | all history | a proposed `ownership.json` | `init`, `/system/generate`, and `/models/view` for a repository without one. Never a check |
-| `answer` | `drifter.check` | the three lists, and `scope.json`'s volatility | the four fields | CLI output and exit code; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
+| `answer` | `drifter.check` | the three lists, and `scope.json`'s volatility | the four fields | CLI output and exit code, and, saved to a file, the input of `drifter report`; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
 | Serialise and save | `GitHub_Connector.runs` | the result | one file per run | the bytes of the POST response and of every later GET. Runs already saved are served as they were written |
 | Canonical JSON | `models.common.write_model` | a model or the answer | text | the files `init` and `update` write, the CLI's output, `/system/generate` |
 
@@ -102,7 +102,7 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 
 ## Premises, verified
 
-Every arrow, store and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. Paths are under `Source/`.
+Every arrow, store and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
@@ -113,8 +113,8 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | With no base given, the base is the head's first parent, on both ways in; a root commit has none. A base given to the CLI is resolved to its full SHA, as the hosted way resolves it. | `GitHub_Connector/fetch.py:269`, `:322-325`; `drifter/check.py:LocalReader.__init__` | yes |
 | Change detection is the clone's diff, classified by the mapping file; it does not call `drifter.check`. | `GitHub_Connector/fetch.py:272-274`, `:338-340`, `:371-373`; `GitHub_Connector/analysis.py:96-113`; `GitHub_Connector/rules.py:62-86`; `GitHub_Connector/settings.py:36` | yes |
 | The hosted way calls `read_sources`, then `answer`, with the clone as reader. | `GitHub_Connector/analysis.py:167` | yes |
-| The CLI calls `local_sources`, which is `read_sources` on a `LocalReader`, then `answer`. | `drifter/cli.py:64`; `drifter/check.py:287-289` | yes |
-| `drifter` imports nothing from `GitHub_Connector`, so the CLI has no change detection and no result store. | `drifter/cli.py:18-28`; `drifter/check.py:24-27`; the `core` contract of `.importlinter` | yes |
+| The CLI calls `local_sources`, which is `read_sources` on a `LocalReader`, then `answer`. | `drifter/cli.py:73`; `drifter/check.py:287-289` | yes |
+| `drifter` imports nothing from `GitHub_Connector`, so the CLI has no change detection and no result store. | `drifter/cli.py:21-32`; `drifter/check.py:24-27`; the `core` contract of `.importlinter` | yes |
 | `read_sources` reads the 4 files in `/models` first, validates them, then reads the in-scope files that `scope.json` picks: two reads. | `drifter/check.py:292-309` | yes |
 | On the hosted way each read is one batched download. | `GitHub_Connector/fetch.py:87-109` | yes |
 | An in-scope file is judged by size (1 MB), then UTF-8, then syntax. | `drifter/check.py:MAX_FILE_BYTES`, `_read_files`, `_decode` | yes |
@@ -129,8 +129,8 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |
 | The result store is `runs_dir`: the Railway volume when one is mounted, otherwise a local `runs` folder. On Railway the app does not start without a volume. | `GitHub_Connector/settings.py:30`, `:50-54`, `:68-71` | yes |
 | The POST response and a later GET are the same bytes: one serialiser, and GET returns the file unchanged. | `GitHub_Connector/runs.py:17-24`, `:47-52`; `GitHub_Connector/api.py:118-126` | yes |
-| `drifter init` writes four files, refuses with exit 1 when one exists and `--force` is absent or when no git `user.email` is set, builds all four before writing any, and then writes the `/models/` CODEOWNERS line. | `drifter/cli.py:78-92`, `:95-117`; `drifter/check.py:422-446` | yes |
-| `drifter update` writes structural and behavioral from the committed `scope.json`; with `--verbosity` it also writes `scope.json` with the new level and regenerates at it. | `drifter/cli.py:60-63`; `drifter/check.py:361-379` | yes |
+| `drifter init` writes four files, refuses with exit 1 when one exists and `--force` is absent or when no git `user.email` is set, builds all four before writing any, and then writes the `/models/` CODEOWNERS line. | `drifter/cli.py:85-99`, `:102-124`; `drifter/check.py:422-446` | yes |
+| `drifter update` writes structural and behavioral from the committed `scope.json`; with `--verbosity` it also writes `scope.json` with the new level and regenerates at it. | `drifter/cli.py:69-72`; `drifter/check.py:361-379` | yes |
 | `POST /system/generate` runs `generate_models` on a clone and saves nothing. | `GitHub_Connector/api.py:112-115`; `GitHub_Connector/analysis.py:147-159` | yes |
 | `/models/view` reads through `Frontend.model_drift`, with its own decoding and no size limit. | `GitHub_Connector/api.py:170-243`; `Frontend/model_drift.py:48-64` | yes |
 | `/models/view` waits for a check slot under its own deadline, through the same code as `analyze` and `generate`, before it clones. | `GitHub_Connector/api.py:192`; `GitHub_Connector/analysis.py:65-82` | yes |
