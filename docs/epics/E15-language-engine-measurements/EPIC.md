@@ -1,6 +1,6 @@
 # E15: Measure the open language-engine questions O1 to O5
 
-Status: draft · Owner: Claude (Fable 5.2)
+Status: ratified · Owner: Claude (Fable 5.2)
 
 W-row: none, the card says "no W-row" (Phase 6 build order step 6.2; `docs/state/WORK-ITEMS.md` names the step in its Next action list) · Branch: `E15-language-engine-measurements`
 
@@ -214,4 +214,15 @@ None. The brief names the folder, the limits, the evidence and the lifecycle, an
 
 ## Review
 
-Not reviewed yet.
+RATIFY · design-reviewer at 71c10ea · 2026-12-06
+
+- The filled-copy check of `docs/templates/README.md` prints nothing for this file. No `DESIGN.md` is right: nothing under `Source/`, `docs/invariants/` or `docs/diagrams/` changes, and no diagram mentions `docs/research/` (`grep -rn research docs/diagrams/*.md` prints nothing) (`docs/epics/README.md:12`).
+- All 29 tag-to-commit pairs hold: `git ls-remote --tags` on each URL, tag and peeled tag gives the listed commit (peeled where annotated) for every row. Spot-check of "newest non-pre-release tag" holds for rxjs, typeorm, excalidraw and ripgrep. Clone names (language, a hyphen, the last part of the URL) do not collide across the 29.
+- O5 baseline holds: the pinned commit's `generate_structural`, run as `compare_python.baseline` does, gives 1016 nodes and 154 edges (152 `imports`, 2 `inherits`), each edge keyed `file`, `id`, `kind`, `source`, `target`; `baseline()` today returns nodes only (`docs/research/language-engine-prototype/compare_python.py:72`).
+- Prototype premises hold: `_test.go` is 273 of prometheus's 717 kept files (`m1.excluded` over `repos/go.git`); the pinned TypeScript grammar marks `export type * from "./a";` as an error and `export * from` not; `compare_python.py` ends `commit: 3d27a4f…` and `1016 of 1016 elements identical`; `unittest discover` ends `OK`; root `ruff check` prints `All checks passed!`; root pytest prints `no tests collected in 0.01s` (`conftest.py:3`); `.gitignore` ignores `.venv/` and `repos/`; `VOCABULARY` has neither `param.type`, `trait` nor `import.name` today (`engine.py:16`), so steps 4 and 7 rightly list `engine.py`.
+- 04 claims hold: Go, PHP and Lua "not affected" (`docs/proposals/language-engine/04-one-template.md:84`); the three rules and the one new capture `@param.type`, none for the trait (`04-one-template.md:88-90`); 0 failures after M1 for all seven (`04-one-template.md:241`); the `dotted` rule "exactly one matching file, or no edge" (`04-one-template.md:327`) and the one-class `inherits` rule (`04-one-template.md:330`). `generate_behavioral` is at `Source/models/behavioral_model.py:20`.
+- Rulings: LANG-1, LANG-2 and D6 exist in `docs/decisions/RULED/` and the Epic follows them; the card's "Done when O1 to O5 and D6 each have a filed ruling" is left to the human, as R1 requires. W-row: none, and `docs/state/WORK-ITEMS.md:11` names step 6.2 as next.
+- Not re-run here (throwaway figures, not load-bearing for any Done line): 9 files failing after M1 in 6 repositories, the duplicate counts for Go (4), PHP (11) and Lua (21), and 154 MB of clones. The steps re-measure them and the Epic requires a commit message to name any difference.
+- Note for the build, not a condition: a draft ruling in the form of `docs/templates/RULED.md` carries the line "Filed by the human. Agents cite this ruling…"; mark each draft in `DECISIONS-BRIEF.md` as a draft not filed, so no agent cites it as a ruling (R1).
+- Note: `docs/README.md:140` describes the prototype folder as a whole and stays true; the brief keeps it out of scope, so the new `RESULTS.md` and `DECISIONS-BRIEF.md` are reached through the folder's own README (step 8, step 9).
+- Open questions: none; none needs a row in `docs/decisions/OPEN-DECISIONS.md`.
