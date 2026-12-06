@@ -2,10 +2,32 @@
 
 The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from `docs/templates/RULED.md`.
 
-- Only the human writes in this folder. `.claude/settings.json` denies agents any write here.
+- Each ruling is the human's, word for word. The human writes it, or an agent drafts it and the human approves the exact text at the permission prompt (.claude/settings.json asks before any write here). Agents never write here without that approval
 - Agents open a ruling with the Read tool, cite it by its ID, and act on it as written. They do not ask the question again or decide it differently.
 - A ruling is never edited to change its meaning. A new ruling supersedes it and names it in `Supersedes:`.
 - An answered row leaves `docs/decisions/OPEN-DECISIONS.md` in the same commit that files its ruling here.
 
 | ID | Ruling | File |
 |---|---|---|
+| W0-7 | S1 + S4; scope.json per key (D8.2 = a, D8.3 = b) | W0-7-self-grant-hole.md 
+| OWN-1 | A broken ownership.json at the base gives no verdict, INVALID_MODELS | OWN-1-broken-base-ownership.md |
+| OWN-2 | A root commit is judged with its own ownership.json | OWN-2-root-commit-own-rules.md |
+| OWN-3 | INV-2 keeps its full promise; a hand-added rule owning the two rule files closes the two-push case, before the tag | OWN-3-inv-2-full-promise.md |
+| OWN-4 | Delegated ownership of the rules, before the tag: a rule's owners may change its owners, an admin list handles the rest. Supersedes OWN-3 in part and one line of W0-7 | OWN-4-delegated-rule-ownership.md |
+| OWN-5 | drifter init writes the admin rule and the CODEOWNERS line for /models/, for the person who runs it; no notice from drifter check. Supersedes one line of W0-7 | OWN-5-init-writes-admin-rule.md |
+| ACT-1 | On a pull request drifter.yml checks the pull request's last commit, not GitHub's merge commit | ACT-1-pull-request-head.md |
+| ACT-2 | A new branch is judged from its split point; a base that cannot be fetched gives no verdict | ACT-2-no-usable-base.md |
+| ACT-3 | The advisory input of drifter.yml is on by default | ACT-3-advisory-by-default.md |
+| REL-1 | The first tagged release is 1.2.0 | REL-1-first-release-version.md |
+| REL-2 | A short "how to adopt" section ships with the first tag; the full adopter docs follow it | REL-2-adopt-section-with-the-tag.md |
+| INIT-1 | drifter init writes the adopter's caller workflow by default, in the release after the first tag | INIT-1-init-writes-the-workflow.md |
+| INIT-2 | drifter doctor is a separate, later step | INIT-2-doctor-is-a-later-step.md |
+| D7.4 | A forgeable author email is accepted and documented; S4 is the authority | D7.4-author-email-is-accepted.md |
+| PAGE-1 | The models page is still drawn when a file is broken, with a visible error naming it | PAGE-1-models-page-shows-the-error.md |
+| PAGE-2 | The models page's chip says "changed since previous commit"; never "drift" for two commits | PAGE-2-chip-wording.md |
+| REF-1 | W3-4 is cut to its minimal version; the list of model kinds waits for a third generated kind | REF-1-w3-4-minimal-version.md |
+| REF-2 | Build order steps 2.1 and 2.2 run after the tag; 2.3 at any time | REF-2-refactors-after-the-tag.md |
+| VAL-1 | drifter validate reads the files in /models as they are on disk | VAL-1-validate-reads-the-disk.md |
+| VAL-2 | drifter validate fails exactly when drifter check would refuse the files; everything else is a warning | VAL-2-validate-warns-on-an-odd-email.md |
+| SCOPE-1 | scope.json gets no schema_version; the spec line is narrowed | SCOPE-1-scope-json-has-no-schema-version.md |
+| REF-3 | Build order step 1.1 runs before 3.2; step 1.2 after the tag | REF-3-group-1-order.md |

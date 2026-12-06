@@ -13,7 +13,7 @@ Each model's generator and schema decide everything inside that model: kinds, id
 | Structural | `generate_structural(files) -> dict` and `structural.schema.json`; element lists `nodes`, `edges` |
 | Behavioral | `generate_behavioral(files) -> dict` and `behavioral.schema.json`; element lists of the generator's choice |
 | Ownership | `propose_ownership(head_sha, records) -> dict` and `ownership.schema.json`; rules, never diffed |
-| Core | `parse_files`, `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope, the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
+| Core | `parse_files`, `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope and `scope.schema.json` (shape only; the levels are checked against `PARAMETERS`), the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
 
 ## The element rule (structural and behavioral)
 
@@ -80,4 +80,4 @@ flowchart TB
 
 - Its own snippet goldens pass: small code, exact expected JSON.
 - Output is byte-identical on Linux and Windows (REQ-07).
-- The shared seam test passes (`tests/common/test_seam.py`): element rule, unique ids, sorted lists, valid against the schema, `write_model` round trip.
+- The shared seam test passes (`tests/common/test_seam.py`): element rule, unique ids, sorted lists, valid against the schema, `write_model` round trip. The test imports `GENERATORS` from `drifter.check`, so a generator is registered and seam-tested in one PR.

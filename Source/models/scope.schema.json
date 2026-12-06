@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "scope.json, shape only: the levels are checked against PARAMETERS in drifter/check.py (docs/base/specifications.md 3.2)",
+  "type": "object",
+  "properties": {
+    "exclude": {"type": "array", "items": {"type": "string"}},
+    "include": {"type": "array", "items": {"type": "string"}}
+  }
+}

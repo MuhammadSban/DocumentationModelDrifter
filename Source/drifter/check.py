@@ -182,10 +182,7 @@ def generate_one(name: str, files: dict[str, str], verbosity: int = FULL) -> dic
 
 
 def model_differences(name: str, sources: Sources) -> list[dict]:
-    # regenerates one model and sets it against the committed one by element id; a model with no
-    # registered generator reports no differences
-    if name not in GENERATORS:
-        return []
+    # regenerates one model and sets it against the committed one by element id
     try:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing
@@ -313,7 +310,6 @@ def read_sources(reader: Reader) -> Sources:
     for name in ("behavioral.json", "structural.json"):
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
-    _ownership_rule(models["ownership.json"])
     files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
     return Sources(files=files, models=models, commits=_parse_history(reader.log()))
 
@@ -356,6 +352,7 @@ def generate_models(reader: HistoryReader, verbosity: int | None = FULL) -> dict
     scope = default_scope(tree)
     if "models/scope.json" in tree:
         scope = _model("models/scope.json", reader.read(["models/scope.json"])["models/scope.json"])
+        _schema_rule("scope.json", scope)
         _scope_rule(scope)
     level = verbosity_of(scope) if verbosity is None else verbosity
     files = _read_files(reader, in_scope(sorted(tree), scope))
@@ -380,6 +377,7 @@ def regenerate_models(reader: Reader, verbosity: int | None = None) -> dict[str,
     if "models/scope.json" not in reader.tree():
         raise DriftError("MODELS_NOT_FOUND", f"models/scope.json is missing at {reader.head}")
     scope = _model("models/scope.json", reader.read(["models/scope.json"])["models/scope.json"])
+    _schema_rule("scope.json", scope)
     _scope_rule(scope)
     files = _read_files(reader, in_scope(sorted(reader.tree()), scope))
     # a level given here overrides the committed one and is written back beside the models, so
@@ -473,11 +471,9 @@ def _element_rule(path: str, model: object) -> None:
 
 
 def _schema_rule(name: str, model: object) -> None:
-    # rejects a model that breaks the owner's <name>.schema.json beside its generator; a model
-    # whose owner has written no schema yet is left to the hand-written rules (model-seam.md)
+    # rejects a model that breaks its <name>.schema.json in the models package. All four files have
+    # one, so a missing schema raises as a packaging fault, never INVALID_MODELS (model-seam.md)
     schema = resources.files("models") / name.replace(".json", ".schema.json")
-    if not schema.is_file():
-        return
     validator = jsonschema.Draft202012Validator(json.loads(schema.read_text("utf-8")))
     error = jsonschema.exceptions.best_match(validator.iter_errors(model))
     if error is not None:
@@ -485,37 +481,16 @@ def _schema_rule(name: str, model: object) -> None:
         raise DriftError("INVALID_MODELS", f"models/{name} breaks its schema at {where}: {error.message}")
 
 
-def _scope_rule(scope: object) -> None:
-    # rejects a scope.json that is not an object whose include and exclude, when given, are
-    # lists of patterns
-    if not isinstance(scope, dict):
-        raise DriftError("INVALID_MODELS", "models/scope.json is not a JSON object")
-    for key in ("include", "exclude"):
-        patterns = scope.get(key, [])
-        if not (isinstance(patterns, list) and all(isinstance(p, str) for p in patterns)):
-            raise DriftError("INVALID_MODELS", f"models/scope.json: {key} is not a list of patterns")
-    # every declared generation parameter, by one rule: a value the build does not allow is no
-    # more readable than a malformed pattern, so it is INVALID_MODELS and never a quiet default
+def _scope_rule(scope: dict) -> None:
+    # rejects a declared parameter the build does not allow, after scope.schema.json has checked the
+    # shape: a value outside PARAMETERS is no more readable than a malformed pattern, so it is
+    # INVALID_MODELS and never a quiet default
     for key, (_, allowed) in PARAMETERS.items():
         if key in scope and not _allowed(scope[key], allowed):
             raise DriftError(
                 "INVALID_MODELS",
                 f"models/scope.json: {key} is {scope[key]!r}, not one of {list(allowed)}",
             )
-
-
-def _ownership_rule(model: object) -> None:
-    # rejects an ownership.json the checker cannot read: an object whose rules, when given, are
-    # objects with a string pattern and a list of string owners
-    if not isinstance(model, dict):
-        raise DriftError("INVALID_MODELS", "models/ownership.json is not a JSON object")
-    rules = model.get("rules", [])
-    if not isinstance(rules, list):
-        raise DriftError("INVALID_MODELS", "models/ownership.json: rules is not a list")
-    for rule in rules:
-        owners = rule.get("owners") if isinstance(rule, dict) else None
-        if not (isinstance(owners, list) and all(isinstance(o, str) for o in owners) and isinstance(rule.get("pattern"), str)):
-            raise DriftError("INVALID_MODELS", "models/ownership.json has a rule without a string pattern and a list of owners")
 
 
 def _model(path: str, raw: bytes | str) -> dict:

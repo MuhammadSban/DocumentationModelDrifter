@@ -295,7 +295,8 @@ Layout of every model file, so that every run produces the same bytes:
 - Lists sorted by element id, except ownership.json's rules, which keep their order because the
   first match wins. A rule's owners are sorted as strings.
 - No timestamps, absolute paths or line numbers, so moving code without changing it is not drift.
-- A schema_version field; a schema change bumps the version.
+- In structural.json, behavioral.json and ownership.json, a schema_version field; a schema change
+  bumps the version. scope.json has none (SCOPE-1).
 
 Differences are reported from the code's side:
 
@@ -769,9 +770,10 @@ Proposed 2026-11-22, agreed by Team 16 (recorded 2026-11-22).
 
 #### Settled in Team 15
 
-- The JSON Schemas of structural, behavioral and ownership: all three exist as
+- The JSON Schemas of all four model files, scope included: each exists as
   Source/models/<name>.schema.json, and every check validates the committed models against them
-  before comparing, so a model of the wrong shape gives INVALID_MODELS. The formats are in
+  before comparing, so a model of the wrong shape gives INVALID_MODELS. scope.schema.json checks
+  shape only; scope.json's levels are checked against PARAMETERS in drifter/check.py. The formats are in
   docs/base/behavioral.md and docs/base/structure.md.
 
 #### To settle in Team 15

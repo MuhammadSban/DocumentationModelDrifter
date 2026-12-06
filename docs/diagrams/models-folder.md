@@ -2,7 +2,7 @@
 
 Question: which four files does `/models` hold, and what does each contain?
 
-Every model file shares one layout: a `schema_version`, sorted keys, 2-space indent, LF, one trailing newline, lists sorted by id, no line numbers (spec §3.2). Structural follows `docs/base/structure.md`. Behavioral follows `docs/base/behavioral.md`. Ownership is checked, never regenerated.
+Every model file shares one layout: sorted keys, 2-space indent, LF, one trailing newline, lists sorted by id, no line numbers (spec §3.2). Structural, behavioral and ownership also carry a `schema_version`; scope.json has none (SCOPE-1). Each file's shape is checked against its `Source/models/` schema. Structural follows `docs/base/structure.md`. Behavioral follows `docs/base/behavioral.md`. Ownership is checked, never regenerated.
 
 ```mermaid
 classDiagram
@@ -17,7 +17,8 @@ classDiagram
         volatility: 1 to 4, absent means 1, a check parameter
         defaults written by init
         patterns: mapping-v1.1.yaml glob
-        no JSON Schema yet, W3-1 adds it
+        schema: scope.schema.json, shape only
+        levels checked against PARAMETERS in check.py
     }
     class structural["structural.json"] {
         what exists, how parts relate
