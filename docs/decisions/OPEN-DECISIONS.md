@@ -53,12 +53,11 @@ Detail for each: `proposals/language-engine/05-decisions-log.md`. All of them bl
 
 | ID | Question | Options + recommendation | Epic | Blocks | Since |
 |---|---|---|---|---|---|
-| O1 | How are duplicate ids from overloading, Rust trait methods and Ruby redefinition resolved? | Proposed: parameter types in the id only for overloaded names, keep-last for redefinition, the trait in the id for Rust. | none yet | W5-3 (language waves 2 and 3) | 2026-11-02 |
+| O1 | How are duplicate ids from overloading, Rust trait methods and Ruby redefinition resolved? | Proposed: parameter types in the id only for overloaded names, keep-last for redefinition, the trait in the id for Rust. | none yet | W5-3 (language wave 2) | 2026-11-02 |
 | O2 | Does the answer gain the "partly read" list that `skip` adds? | Add it or not. A pod contract change, so Team 16 must agree. | none yet | W5-3 | 2026-11-02 |
-| O3 | Do C#, Swift and Go get import edges? | Leave them without edges, or add a `package` node kind (a schema change). No recommendation yet. | none yet | W5-3 | 2026-11-02 |
+| O3 | Does Go get import edges (C# and Swift are dropped, LANG-1)? | Leave them without edges, or add a `package` node kind (a schema change). No recommendation yet. | none yet | W5-3 | 2026-11-02 |
 | O4 | Is there a behavioral model for the new languages? | Not prototyped. Suggested first language: TypeScript or Java. | none yet | W5-3 | 2026-11-02 |
 | O5 | Do Python edges on the template match today's? | Not compared yet. The gate of step b, before step c moves Python structural. | none yet | W5-3 (step b) | 2026-11-02 |
-| D6 | Are Elixir, Haskell, Julia and Zig in or out? | In or out, per language. No recommendation yet. | none yet | W5-3 | 2026-11-02 |
 
 ## Open contradictions
 

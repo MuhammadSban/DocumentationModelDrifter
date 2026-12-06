@@ -4,7 +4,7 @@ Question: what was decided about taking drifter beyond Python, what is still ope
 
 Written 2026-11-02 on branch `phase5-kk`, from the working session that produced this folder. Nothing here is built: every item is a proposal until the team accepts it.
 
-Revised 2026-12-06 (the user's decision): the language plan is cut to seven languages, Go, PHP, Ruby, Lua, TypeScript, Scala and Rust, and D6 is answered out. JavaScript stays outside the engine, as PR #66 delivered it. Dropped items are marked below, not deleted. D4 and D6 still need filing as rulings in `docs/decisions/RULED/` (the human's).
+Revised 2026-12-06 (the user's decision): the language plan is cut to seven languages, Go, PHP, Ruby, Lua, TypeScript, Scala and Rust, and D6 is answered out. JavaScript stays outside the engine, as PR #66 delivered it. Dropped items are marked below, not deleted. Filed as rulings LANG-1 (supersedes D4), D6 and LANG-2 (the order) in `docs/decisions/RULED/`.
 
 ## Decided (by the user)
 
