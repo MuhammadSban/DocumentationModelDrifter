@@ -43,4 +43,4 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | O4 | The seven languages inherit the behavioral model once Barshan fixes it for Python and JavaScript | O4-behavioral-models-are-inherited.md |
 | O5 | Python's edges are resolved through bindings, as today; step c waits on three comparisons | O5-python-edges-through-bindings.md |
 | VOL-1 | aligned is strict, as contract 2.5.0 says; volatility decides within_tolerance, shown only by drifter check and drifter report; no contract change | VOL-1-aligned-is-strict.md |
-| VOL-2 | E15 rewords one sentence of INV-2: raising volatility lets changes through with within_tolerance true, aligned stays false | VOL-2-inv-2-names-within-tolerance.md |
+| VOL-2 | E16 rewords one sentence of INV-2: raising volatility lets changes through with within_tolerance true, aligned stays false | VOL-2-inv-2-names-within-tolerance.md |

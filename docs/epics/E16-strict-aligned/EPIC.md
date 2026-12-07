@@ -1,8 +1,8 @@
-# E15: Strict aligned, and the tolerance as within_tolerance
+# E16: Strict aligned, and the tolerance as within_tolerance
 
 Status: ratified · Owner: Enrique Serrano Cuadrado, with Claude (Opus 5.5)
 
-W-row: W0-9 in `docs/state/WORK-ITEMS.md` · Branch: `E15-strict-aligned`
+W-row: W0-9 in `docs/state/WORK-ITEMS.md` · Branch: `E16-strict-aligned`
 
 ## Goal
 
@@ -49,7 +49,7 @@ Tests, written first:
 
 ### Step 2/2: Bring the spec, the models, the glossary and INV-2 in line
 
-Spec (R2): §2.1's out-line (`:91-92`) and §2.2's four-field bullet (`:105-107`) say the CLI adds `within_tolerance`; §3.2's volatility paragraph (`:308-313`) says volatility decides `within_tolerance`, never `aligned`, and the "Editing the scope" sentence (`:319-321`) follows; §5.1's Team 15 exception paragraph (`:507-512`) is deleted; §5.1's line `:552` says `drift` is the CLI's answer without `within_tolerance`; §5.2's exit-code table (`:568`) gives 0 as aligned or within tolerance. Models (R6): every line listed under Relies on. `GLOSSARY.md`: the Volatility entry (`:44`), and a new entry, Within tolerance. `docs/invariants/INVARIANTS.md`: the one sentence of INV-2 that VOL-2 rewords, word for word, and nothing else. `docs/state/WORK-ITEMS.md`: the G4 row of "W0-7 in detail" and the N7 row each say "with `aligned` true" or "still count as aligned" as a record of when they were written; each gains one closing sentence, "Since E15 (VOL-1), `aligned` stays false and `within_tolerance` is true instead.", and keeps its text, so the queue's history is not rewritten.
+Spec (R2): §2.1's out-line (`:91-92`) and §2.2's four-field bullet (`:105-107`) say the CLI adds `within_tolerance`; §3.2's volatility paragraph (`:308-313`) says volatility decides `within_tolerance`, never `aligned`, and the "Editing the scope" sentence (`:319-321`) follows; §5.1's Team 15 exception paragraph (`:507-512`) is deleted; §5.1's line `:552` says `drift` is the CLI's answer without `within_tolerance`; §5.2's exit-code table (`:568`) gives 0 as aligned or within tolerance. Models (R6): every line listed under Relies on. `GLOSSARY.md`: the Volatility entry (`:44`), and a new entry, Within tolerance. `docs/invariants/INVARIANTS.md`: the one sentence of INV-2 that VOL-2 rewords, word for word, and nothing else. `docs/state/WORK-ITEMS.md`: the G4 row of "W0-7 in detail" and the N7 row each say "with `aligned` true" or "still count as aligned" as a record of when they were written; each gains one closing sentence, "Since E16 (VOL-1), `aligned` stays false and `within_tolerance` is true instead.", and keeps its text, so the queue's history is not rewritten.
 
 - Files: `docs/base/specifications.md`, `docs/diagrams/behavior.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/models-folder.md`, `docs/diagrams/model-seam.md`, `GLOSSARY.md`, `docs/invariants/INVARIANTS.md`, `docs/state/WORK-ITEMS.md`
 - Check: `G` → prints nothing
@@ -63,7 +63,7 @@ Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
 2. Spec lines updated: `git diff --stat 1d6402c...HEAD -- docs/base/specifications.md` → one line naming the file, and a summary line
-3. No open row for this Epic: `git grep -n "E15" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
+3. No open row for this Epic: `git grep -n "E16" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
 This Epic's own:
@@ -79,13 +79,13 @@ This Epic's own:
 13. INV-2 says what VOL-2 rules: `git grep -c "with .within_tolerance. true, so .drifter check. exits 0; .aligned. stays false (VOL-1)" -- docs/invariants/INVARIANTS.md` → `docs/invariants/INVARIANTS.md:1`
 14. Every doc this Epic gives the new value names it: `git grep -l -i "within.tolerance" -- docs/base/specifications.md docs/diagrams/behavior.md docs/diagrams/data-flow.md docs/diagrams/models-folder.md docs/diagrams/model-seam.md GLOSSARY.md` → those six paths, one per line (at `1d6402c` it prints nothing)
 15. INV-2 changed only by VOL-2's sentence: `` git show 1d6402c:docs/invariants/INVARIANTS.md | sed 's/with `aligned` true\. W0-7/with `within_tolerance` true, so `drifter check` exits 0; `aligned` stays false (VOL-1). W0-7/' | diff - docs/invariants/INVARIANTS.md `` → prints nothing
-16. The queue's two old rows carry the note: `git grep -c "Since E15 (VOL-1), .aligned. stays false and .within_tolerance. is true instead." -- docs/state/WORK-ITEMS.md` → `docs/state/WORK-ITEMS.md:2`
+16. The queue's two old rows carry the note: `git grep -c "Since E16 (VOL-1), .aligned. stays false and .within_tolerance. is true instead." -- docs/state/WORK-ITEMS.md` → `docs/state/WORK-ITEMS.md:2`
 
 ## Open questions
 
 - Should `within_tolerance` also go into `/analyze` (contract option 1)? Settled: no (RULED/VOL-1, Forecloses: "Not: `within_tolerance`, or any other new key, in `/analyze`").
 - Should the console's chips say "within tolerance" instead of "drift"/"aligned"? Settled: no (`Source/Frontend/model_drift.py:68-82`, `drifted`, counts against the tolerance itself; `git grep -n aligned -- 'Source/Frontend/*.py'` prints nothing; RULED/PAGE-2 fixes the chip wording).
-- May E15 reword INV-2's Check column now that `aligned` is false above volatility 1? Settled: yes, that one sentence, word for word (RULED/VOL-2).
+- May E16 reword INV-2's Check column now that `aligned` is false above volatility 1? Settled: yes, that one sentence, word for word (RULED/VOL-2).
 
 ## Review
 
@@ -109,7 +109,7 @@ Each finding says what must change for RATIFY.
 - `DESIGN.md`'s second premise names `DriftAnswer`, but the contract's schema is `Drift` (`docs/contract/pod-contract.openapi.yml:319`, with `additionalProperties: false` at `:326`; `AnalysisResult` at `:201`). Fix the name.
 - Not required for RATIFY: because `cli.py` calls `within_tolerance(drift, scope)`, the entry point chooses which scope the tolerance comes from. When W0-7 (D8.2) makes volatility the stricter of the base's and the head's, `cli.py` will have to change too, and `Sources.base_models` holds only `ownership.json` (`check.py:83`, `BASE_FILES`). Consider passing `sources`, so that the choice stays in `drifter.check`, or say this in the Out of scope paragraph (RULED/W0-7).
 
-Needs a row in `docs/decisions/OPEN-DECISIONS.md` (R1): may E15 reword INV-2's Check column to say that raising `volatility` lets up to 29 changed elements per model through with `within_tolerance` true (exit 0 from `drifter check`), now that `aligned` is false? (`docs/invariants/INVARIANTS.md:5`, `:17`).
+Needs a row in `docs/decisions/OPEN-DECISIONS.md` (R1): may E16 reword INV-2's Check column to say that raising `volatility` lets up to 29 changed elements per model through with `within_tolerance` true (exit 0 from `drifter check`), now that `aligned` is false? (`docs/invariants/INVARIANTS.md:5`, `:17`).
 
 REVISE · design-reviewer at bfb3ff7 · 2026-12-06
 

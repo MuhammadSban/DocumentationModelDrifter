@@ -17,4 +17,4 @@ Not: dropping volatility.
 
 ## Context
 
-Above volatility 1, `aligned` could be true while `structural` or `behavioral` listed differences, against the contract's "aligned is true only when all three lists are empty". The options were 1 a contract change, 2 keep the recorded deviation, 3 a code change so that volatility no longer turns the verdict. Detail: `docs/decisions/OPEN-DECISIONS.md`, row VOL-1, and Epic E15.
+Above volatility 1, `aligned` could be true while `structural` or `behavioral` listed differences, against the contract's "aligned is true only when all three lists are empty". The options were 1 a contract change, 2 keep the recorded deviation, 3 a code change so that volatility no longer turns the verdict. Detail: `docs/decisions/OPEN-DECISIONS.md`, row VOL-1, and Epic E16.
