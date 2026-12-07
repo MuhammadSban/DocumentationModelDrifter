@@ -53,9 +53,16 @@ REMOVED = {"change": "REMOVED", "file": "src/old.py", "id": "old:Legacy", "kind"
 MODIFIED = {"change": "MODIFIED", "file": "src/order.py", "id": "Order.open", "kind": "state"}
 
 
-def _answer(aligned, structural=(), behavioral=(), ownership=()):
-    # builds the four-field answer drifter check prints
-    return {"aligned": aligned, "behavioral": list(behavioral), "ownership": list(ownership), "structural": list(structural)}
+def _answer(aligned, structural=(), behavioral=(), ownership=(), within_tolerance=None):
+    # builds the answer drifter check prints: the contract's four fields and within_tolerance, which
+    # is the value given for aligned unless one is given for it
+    return {
+        "aligned": aligned,
+        "behavioral": list(behavioral),
+        "ownership": list(ownership),
+        "structural": list(structural),
+        "within_tolerance": aligned if within_tolerance is None else within_tolerance,
+    }
 
 
 @pytest.mark.parametrize(("flags", "level", "code"), [((), "error", 1), (("--advisory",), "warning", 0)])
@@ -95,14 +102,14 @@ TOLERATED = (
 
 
 def test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0(tmp_path, monkeypatch, capsysbinary):
-    answer = _answer(True, structural=[ADDED, REMOVED], behavioral=[MODIFIED])
+    answer = _answer(False, structural=[ADDED, REMOVED], behavioral=[MODIFIED], within_tolerance=True)
 
     code, out, summary = _report(tmp_path, monkeypatch, capsysbinary, answer)
 
     assert code == 0
     assert out == TOLERATED
     assert summary.startswith(
-        "## ✅ Aligned\n\n0 violations, 3 differences (2 structural, 1 behavioral), tolerated by scope.json's volatility\n"
+        "## ✅ Within tolerance\n\n0 violations, 3 differences (2 structural, 1 behavioral), tolerated by scope.json's volatility\n"
     )
     for row in (
         "| ➕ ADDED | function | app:refund | src/app.py |\n",
@@ -113,7 +120,9 @@ def test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0(t
 
 
 def test_one_tolerated_difference_is_worded_in_the_singular(tmp_path, monkeypatch, capsysbinary):
-    code, out, _ = _report(tmp_path, monkeypatch, capsysbinary, _answer(True, structural=[ADDED]))
+    code, out, _ = _report(
+        tmp_path, monkeypatch, capsysbinary, _answer(False, structural=[ADDED], within_tolerance=True)
+    )
 
     assert code == 0
     assert out == (
@@ -170,11 +179,18 @@ TRACEBACK = b"Traceback (most recent call last):\n  File \"cli.py\", line 1\nCal
         _answer(False, ownership=[{**VIOLATION, "owners": "bea@x.com"}]),
         _answer(True, ownership=[VIOLATION]),
         _answer(False),
+        {key: value for key, value in _answer(True).items() if key != "within_tolerance"},
+        _answer(True, structural=[ADDED]),
+        _answer(False, ownership=[VIOLATION], within_tolerance=True),
+        _answer(True, within_tolerance=False),
+        _answer(False, within_tolerance=True),
     ],
     ids=[
         "no file", "empty", "traceback", "not UTF-8", "a list", "no keys", "unknown code", "no message",
         "an extra key", "aligned not a boolean", "file not a string", "owners not a list",
         "aligned beside a violation", "not aligned and nothing listed",
+        "the four contract fields alone", "aligned beside a difference", "within tolerance beside a violation",
+        "aligned and not within tolerance", "within tolerance, not aligned, nothing listed",
     ],
 )
 def test_a_missing_empty_or_broken_answer_file_is_no_verdict(tmp_path, monkeypatch, capsysbinary, answer):
@@ -326,7 +342,7 @@ VIOLATIONS_TABLE = (
     "| ⛔ VIOLATION | abc1234 | zed@x.com | docs/a.md | bea@x.com, cal@x.com |\n\n"
 )
 D = _answer(False, structural=[REMOVED, ADDED], behavioral=[MODIFIED], ownership=[VIOLATION])
-T = _answer(True, structural=[REMOVED, ADDED], behavioral=[MODIFIED])
+T = _answer(False, structural=[REMOVED, ADDED], behavioral=[MODIFIED], within_tolerance=True)
 GOLDEN = {
     "blocking drift": (D, (), "## ❌ Drift\n\n1 violation, 3 differences (2 structural, 1 behavioral)\n\n" + VIOLATIONS_TABLE + TABLES),
     "advisory drift": (
@@ -336,10 +352,10 @@ GOLDEN = {
         + VIOLATIONS_TABLE
         + TABLES,
     ),
-    "aligned with tolerated differences": (
+    "within tolerance": (
         T,
         (),
-        "## ✅ Aligned\n\n0 violations, 3 differences (2 structural, 1 behavioral), tolerated by scope.json's volatility\n\n"
+        "## ✅ Within tolerance\n\n0 violations, 3 differences (2 structural, 1 behavioral), tolerated by scope.json's volatility\n\n"
         + TABLES,
     ),
     "no verdict": (MODELS_NOT_FOUND, (), "## ⛔ No verdict\n\nMODELS_NOT_FOUND: models/scope.json is missing\n\ndrifter 9.9.9\n"),
@@ -428,7 +444,7 @@ def test_a_no_verdict_message_is_escaped_and_its_code_is_not(tmp_path, monkeypat
 def test_a_name_that_is_not_utf_8_is_written_with_backslashes(tmp_path, monkeypatch, capsysbinary):
     # gives the name as JSON's escape for a lone surrogate, which is what git's surrogateescape leaves
     answer = b'{"aligned": false, "behavioral": [], "ownership": [], "structural": ' \
-        b'[{"change": "ADDED", "file": "src/caf\\udce9.py", "id": "a:f", "kind": "function"}]}'
+        b'[{"change": "ADDED", "file": "src/caf\\udce9.py", "id": "a:f", "kind": "function"}], "within_tolerance": false}'
     path = tmp_path / "answer.json"
     path.write_bytes(answer)
 

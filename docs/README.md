@@ -121,7 +121,7 @@ Phase 5 proposals. Not agreed and not built, except where a file says an Epic ap
 - `proposals/language-engine/02-language-adapters.md` — per-language adapters. Superseded in part by 04.
 - `proposals/language-engine/03-language-mapping.md` — what each language becomes in `structural.json`.
 - `proposals/language-engine/04-one-template.md` — the design: one engine, and one table row plus one query file per language.
-- `proposals/language-engine/05-decisions-log.md` — the decisions D1 to D11 (D6 is still open), the open questions O1 to O5 and what was only suggested.
+- `proposals/language-engine/05-decisions-log.md` — the decisions D1 to D11, the questions O1 to O5 (ruled 2026-12-06, in `decisions/RULED/`) and what was only suggested.
 - `proposals/language-engine/06-init.md` — how `drifter init` changes beyond Python.
 - `proposals/language-engine/final_templates.md` — the end state after steps a to d, and its seams.
 - `proposals/language-engine/research-multi-language.md` — the options for reading more languages, measured.

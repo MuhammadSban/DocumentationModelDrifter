@@ -41,8 +41,12 @@ The generation parameter that says how much of the code the structural model des
 _Avoid_: detail, grain (grain is row N3's open question of what an element is at all), size
 
 **Volatility**:
-The check parameter that says how many changed elements one model may carry and still count as aligned, as a level from 1 to 4: Exact, Light, Moderate, Loose, tolerating 0, 3, 9 and 29. Absent means 1. Every difference is listed at every level, and an ownership violation is never tolerated. The levels are in `docs/diagrams/models-folder.md`.
+The check parameter that says how many changed elements one model may carry and stay within tolerance, as a level from 1 to 4: Exact, Light, Moderate, Loose, tolerating 0, 3, 9 and 29. Absent means 1. It never decides `aligned` (VOL-1). Every difference is listed at every level, and an ownership violation is never tolerated. The levels are in `docs/diagrams/models-folder.md`.
 _Avoid_: tolerance (the number a level allows, not the parameter), strictness
+
+**Within tolerance**:
+The value `drifter check` prints beside the contract's four fields, `within_tolerance`: true when no model carries more changed elements than `scope.json`'s volatility tolerates and no ownership rule is broken. It gives the CLI and `drifter report` their exit code. `aligned` true implies it; at volatility 1 the two are equal. It is never in `/analyze` (VOL-1).
+_Avoid_: aligned (the contract's fact, false whenever anything is listed), tolerated verdict
 
 **Level**:
 One rung of the verbosity ladder, or one of the four volatility levels; say "volatility level" for the second. Say which of the two a sentence means: the **committed level**, in `scope.json`, which every check and `drifter update` use, or the **previewed level**, which the models page's parameters panel or the console's sliders are drawing for one reader and which changes nothing in the repository.
