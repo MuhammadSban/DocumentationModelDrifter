@@ -19,6 +19,14 @@ Keeping it true: a change that adds an entry point or moves a trust boundary upd
 | Participants | Kaan Kanadasi; Claude (the writing session) |
 | Reviewer | A fresh reviewer agent for the code citations and the cross-check; Kaan Kanadasi for every ruling |
 
+### The tester and the course routes
+
+The tester (EP2.1 to EP2.7) and the `/system/test` routes (EP1.7, EP1.8) exist for the course's cross-testing and are not part of the released tool: `pip install -e .` installs only the packages `drifter` and `models` (`pyproject.toml`, `packages`), so it does not install them.
+
+Their threats (T08 to T15, T34, T36, T39) therefore apply to the hosted course service only. None is a release gate, and their fixes are planned after the tag.
+
+They stay in the model because the routes are public, need no login, and share a process with the check routes (T10).
+
 ### Layer 0: the context
 
 ```mermaid
