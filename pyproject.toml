@@ -21,6 +21,6 @@ packages = ["drifter", "models"]
 [tool.setuptools.package-data]
 models = ["*.schema.json"]
 
-# pins the lint rules, ruff's default set changes between versions
+# pins the lint rules, ruff's default set changes between versions; S602, S604 and S605 flag a command run through a shell
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "S602", "S604", "S605"]
