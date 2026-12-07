@@ -267,6 +267,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T36 | No request body-size cap: a route reads the whole body before it judges it | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.7 | `Tester/api.py:42-48`, `_object`; `GitHub_Connector/api.py:106-113`, the two body routes; no limit is set in `Dockerfile:33` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api` |
 | T38 | Case or Unicode look-alike paths dodge an owner rule on a checkout whose file system folds them: the rule is matched on the exact bytes of the path | S, T | EP5.1 | `drifter/check.py:250-252`, `_matches`; `models/common.py:67-93`, `glob` | `data-flow.md`: "Ownership check" |
 | T39 | Anyone who knows the active session id reads the session's report, which also releases the session for the next setup | I, D | EP1.8 | `GitHub_Connector/course.py:182-190`, `Sessions.report` | `dependency.md` layer 2: `GitHub_Connector.course`, "sessions" |
+| T40 | A pull request edits the adopter's caller workflow so drifter never runs, and keeps a job of the same name, so the required check still passes | T, E | EP6 | the adopter's repository, its caller workflow; nothing in our code can stop it, and `drifter.yml` is not built yet | `dependency.md`: "GitHub Action, Phase 5, not built yet" |
 | T41 | A change to `ownership.json` hidden in a merge commit passes when an author allowed to make it changed the same file in the range: the rules judge reads no merge commit's own changes | T | EP5.1, through EP3.1, EP1.1 | `drifter/check.py:296-311`, `check_rules`, where `judged = touching or [merges]`; `:277-279`, in `check_ownership`, "a merge is never judged" | `data-flow.md`: the box "Ownership check", with "a change to the rules: the rules judge" |
 
 ## 3. Countermeasures
@@ -305,6 +306,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T36 | Low | mitigate | — | 7.12 | not mitigated; OA3, the edge's cap, is open | — |
 | T38 | Low | mitigate | — | 4.4, a warning in the adopter docs, and 7.10, the test | not mitigated | — |
 | T39 | Low | accept, for T08's reason: the fix would need a credential for the tester, a contract change the human decided against | Kaan Kanadasi, 2026-12-06 | none | not mitigated | — |
+| T40 | High | transfer, to the adopter's GitHub settings | — | 4.4, the adopter docs. One line on protecting the caller workflow belongs in REL-2's adopt section, which gates the tag | not mitigated | — |
 | T41 | Low | accept (OWN-7): left to required review of `/models/` on GitHub (CODEOWNERS); step 4.4 documents it and says to keep the admin rule short | Kaan Kanadasi, 2026-12-06 (OWN-7) | none | not mitigated | — |
 
 ### Notes for the fixing steps
@@ -317,6 +319,7 @@ What a later step must respect when it carries out a fix. Each is the human's, 2
 | 7.12 | T34 | The card answers a non-JSON request with 415. The course PDF lists 400 for invalid requests and does not mention 415 (page 7, "Errors"). Check the pod contract before 7.12 is built. Checked at the modeled commit: `docs/contract/pod-contract.md` §7 lists only 400, 404 and 500 for the project routes, "400 `INVALID_REQUEST` (never 422)", and neither OpenAPI file in `docs/contract/` names 415; `pod-tester.openapi.yml` gives 400 for an invalid `POST /test/setup`. So 415 is outside the contract as written, and the contract outranks the card. |
 | REL-2's adopt section | T01 | For the build order page: step 4.4 lands after the tag, so one line saying an author email is a claim and GitHub review is the authority belongs in REL-2's adopt section, which gates the tag. |
 | 4.4 | T33 | For the build order page: the adopter docs must say to always give the base, because the default without `--base`, and the hosted route without `base_commit`, compare with the first parent only, also after steps 8.6, 4.2 and 7.6. |
+| REL-2's adopt section | T40 | For the build order page: step 4.4 lands after the tag while `drifter.yml` ships at the tag, so one line on protecting the caller workflow belongs in REL-2's adopt section. |
 | 7.10 | T30 | For the build order page: step 7.10 should add the option-shaped test case for `repository` and `commit_id`. |
 | 7.11 | T04 | For the build order page: step 7.11 must cover both readers, the check's and `/models/view`'s. D7.3 is decided between options a and b when 7.11 is planned, after its measurement. Option b needs a wording note in `docs/contract/pod-contract.md` §9, because `docs/contract/pod-contract.openapi.yml:378` describes `FILE_TOO_LARGE` as "an in-scope file is over 1 MB". |
 | no step yet | T13 | For the build order page: no step carries T13. Its fix, a token on `/tester/*` (D7.1 option c) or a list of allowed targets, is decided after the tag with T07. |
