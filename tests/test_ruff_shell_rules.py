@@ -12,7 +12,7 @@ CONFIG = REPO / "pyproject.toml"
 
 
 def ruff_findings(target: Path) -> list[dict]:
-    # runs ruff with the repository's own config, returns its findings as JSON
+    # runs ruff with the repository's own config, returns its parsed findings
     result = subprocess.run(
         [sys.executable, "-m", "ruff", "check", "--config", str(CONFIG), "--no-cache",
          "--exit-zero", "--output-format", "json", str(target)],
@@ -29,5 +29,4 @@ def test_shell_true_is_flagged(tmp_path: Path) -> None:
 
 
 def test_repository_has_no_shell_finding() -> None:
-    shell = [f for f in ruff_findings(REPO) if (f["code"] or "").startswith("S")]
-    assert shell == []
+    assert ruff_findings(REPO) == []
