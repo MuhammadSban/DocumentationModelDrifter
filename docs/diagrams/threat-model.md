@@ -23,7 +23,7 @@ Keeping it true: a change that adds an entry point or moves a trust boundary upd
 
 The tester (EP2.1 to EP2.7) and the `/system/test` routes (EP1.7, EP1.8) exist for the course's cross-testing and are not part of the released tool: `pip install -e .` installs only the packages `drifter` and `models` (`pyproject.toml`, `packages`), so it does not install them.
 
-Their threats (T08 to T15, T34, T36, T39) therefore apply to the hosted course service only. None is a release gate, and their fixes are planned after the tag.
+Their threats (T08 to T15, T34, T36, T39) therefore apply to the hosted course service only. None is a release gate, and their fixes are planned after the tag. T10's second path, T34's `/models/view` half and T36's check routes enter outside this group and follow their own rows; T08, T09 and T39 are accepted and have no fix.
 
 They stay in the model because the routes are public, need no login, and share a process with the check routes (T10).
 
@@ -272,7 +272,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T07 | High | accept, for now | Kaan Kanadasi, 2026-12-06 | none yet. Addressed after the tag, in build order group 7: the check of OA2 and the per-client cap are decided then, under D7.1 with step 7.12 | not mitigated: nothing caps one caller's share. One hold does end at 80 s, and health stays up | `tests/connector/test_slots.py::test_slot_wait_past_the_deadline_is_analysis_failed` shows the 80 s end, not a fix |
 | T08 | Medium | accept. The fix would need a contract change with Team 16, and the human decided against changing the contract; the course PDF allows one active session at a time with a 409 (page 7, "Session state and concurrency") | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
 | T09 | Low | accept. A cap would let a very old session id be set up again and would drop old reports, and the human does not want to move away from the course PDF's session rules; a restart, which the PDF allows to clear sessions, is the recovery | Kaan Kanadasi, 2026-12-06 | none | not mitigated | — |
-| T10 | High | mitigate | — | 5.4, which covers both paths | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
+| T10 | High | mitigate | — | 5.4, which covers both paths and is not on the release path, so T10 is open at the tag, on the hosted service | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
 | T14 | Medium | mitigate: keep each group's result in memory after its first run, since the tests run against the deployed code and cannot change until the next deploy. This does not depend on D7.1 | — | 7.12 | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
 | T15 | Low | mitigate | — | 7.12 | not mitigated | — |
 | T17 | Low | mitigate | — | 9.2 | partly mitigated: `save` refuses an existing id and no route writes to one; no test holds the guard, and whoever has Railway access can still edit a file | — |
