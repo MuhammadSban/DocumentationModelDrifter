@@ -38,3 +38,4 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | LANG-1 | The language engine adds seven languages: Go, PHP, Ruby, Lua, TypeScript, Scala, Rust. Supersedes D4 of 05-decisions-log.md | LANG-1-seven-languages.md |
 | LANG-2 | W5-1 and step 6.2 run before the tag; W5-2 and W5-3 go to Barshan after it | LANG-2-research-before-the-tag.md |
 | VOL-1 | aligned is strict, as contract 2.5.0 says; volatility decides within_tolerance, shown only by drifter check and drifter report; no contract change | VOL-1-aligned-is-strict.md |
+| VOL-2 | E15 rewords one sentence of INV-2: raising volatility lets changes through with within_tolerance true, aligned stays false | VOL-2-inv-2-names-within-tolerance.md |
