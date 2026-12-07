@@ -77,7 +77,7 @@ Level 3 is why `structural.schema.json` holds three node variants and not two: a
 
 ## Volatility
 
-`scope.json`'s `volatility` is a check parameter: it changes how the check judges the differences it finds, never which differences it finds or what a generator emits. It says how many changed elements one model may carry and still count as aligned, each model counted on its own.
+`scope.json`'s `volatility` is a check parameter: it changes how the check judges the differences it finds, never which differences it finds or what a generator emits. It says how many changed elements one model may carry and stay within tolerance, each model counted on its own.
 
 | Level | Name | Changed elements tolerated per model |
 |---|---|---|
@@ -86,7 +86,7 @@ Level 3 is why `structural.schema.json` holds three node variants and not two: a
 | 3 | Moderate | 9 |
 | 4 | Loose | 29 |
 
-Every difference is still listed at every level; only `aligned` changes. An ownership violation is never tolerated. An absent key means 1, and a value outside 1 to 4 is `INVALID_MODELS`. No command sets a new volatility value: a person edits it by hand. `drifter init` leaves it out of a new scope and preserves it when reusing a committed scope. Above 1 the answer departs from the pod contract, which says `aligned` needs three empty lists (spec §5.1, row VOL-1). The levels are `TOLERATED` in `Source/drifter/check.py`.
+Every difference is still listed at every level, and `aligned` is false whenever one is listed (VOL-1); the level decides only `within_tolerance`, which `drifter check` prints beside the four fields and takes its exit code from. An ownership violation is never tolerated. An absent key means 1, and a value outside 1 to 4 is `INVALID_MODELS`. No command sets a new volatility value: a person edits it by hand. `drifter init` leaves it out of a new scope and preserves it when reusing a committed scope. The levels are `TOLERATED` in `Source/drifter/check.py`.
 
 ## Who writes /models
 
@@ -96,4 +96,4 @@ Every difference is still listed at every level; only `aligned` changes. An owne
 | `drifter init` | written from the code at the commit, using its committed scope when present or the new-repository defaults | written: ownership proposed from all history, scope reused or defaulted, with the CLI verbosity level. Existing include/exclude patterns and volatility are preserved. The admin rule comes first in `ownership.json`, naming the runner's git `user.email` the first rules admin, and init appends `/models/` and that email to CODEOWNERS (OWN-5); with no email set it writes nothing and exits 1. With any of the four files present it writes nothing and exits 1, unless `--force`; `--force` replaces all four, hand edits included |
 | `drifter update` | rewritten from the code, with the committed `scope.json`, or at the level its `--verbosity` gives | `scope.json` read, and rewritten with the new level only when `--verbosity` is given; `ownership.json` untouched |
 | `POST /system/generate` | returned in the response as `drifter init` would write them; nothing is written or saved | the same |
-| a person | not by hand: a hand edit that does not match the code is listed on every check, and is drift at the default volatility, 1 (Exact); at a higher volatility it is drift only once the model carries more changes than that level tolerates | edited by hand |
+| a person | not by hand: a hand edit that does not match the code is listed on every check and makes `aligned` false at every level; `drifter check` exits 1 on it at the default volatility, 1 (Exact), and at a higher level once the model carries more changes than that level tolerates | edited by hand |

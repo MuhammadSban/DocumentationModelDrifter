@@ -206,8 +206,8 @@ def models_view(
         parsed.setdefault(SCOPE_FILE, check.default_scope(cmp.tree()))
         # the level this repository commits, which the page names beside the one it is drawing
         committed_level = check.verbosity_of(parsed[SCOPE_FILE])
-        # how many changed elements still count as aligned: the repository's own, unless the
-        # console is previewing another
+        # how many changed elements a model may carry and stay within tolerance: the repository's
+        # own, unless the console is previewing another
         committed_volatility = check.parameters_of(parsed[SCOPE_FILE])["volatility"]
         tolerance = check.TOLERATED.get(volatility or committed_volatility, 0)
         changed: dict[str, bool] = {}

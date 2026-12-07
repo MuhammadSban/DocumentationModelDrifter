@@ -76,7 +76,7 @@ A solid arrow is data flowing during one check. A dotted arrow is a write into `
 | `drifter init` | written from the code at the commit, with the default scope | written: ownership proposed from all history, after the admin rule for the runner, scope as the defaults, plus `verbosity` when `--verbosity` gives a level other than 4. With any of the four files present it writes nothing and exits 1, unless `--force`; `--force` replaces all four, hand edits included. It writes the admin rule first in `ownership.json`, naming the runner's git `user.email` the first rules admin, and appends `/models/` and that email to the repository's CODEOWNERS file, creating `.github/CODEOWNERS` when none exists (OWN-5); with no email set it writes nothing and exits 1 |
 | `drifter update` | rewritten from the code, with the committed `scope.json`, or at the level its `--verbosity` gives | `scope.json` read, and rewritten with the new level only when `--verbosity` is given; `ownership.json` untouched |
 | `POST /system/generate` | returned in the response as `drifter init` would write them; nothing is written or saved | the same |
-| a person | not by hand: a hand edit that does not match the code is listed on every check, and is drift at the default volatility, 1 (Exact); at a higher volatility it is drift only once the model carries more changes than that level tolerates | edited by hand |
+| a person | not by hand: a hand edit that does not match the code is listed on every check and makes `aligned` false at every level; `drifter check` exits 1 on it at the default volatility, 1 (Exact), and at a higher level once the model carries more changes than that level tolerates | edited by hand |
 
 ## What sees a change
 
@@ -94,7 +94,7 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 | Comparison | `drifter.check.differences` | fresh and committed model | the `structural` and `behavioral` lists | the answer, both ways in. Its rules are drawn in `model-seam.md` |
 | Ownership check | `drifter.check.check_ownership`, and `drifter.check.check_rules`, the rules judge, for `models/ownership.json` itself | the ownership.json at the base, or the head's when the base has none or for a root commit; the commits; for the rules judge, the base's and the head's rules when they differ | the `ownership` list | the answer, both ways in. Its rules, and who is a rules admin, are drawn in `model-seam.md` |
 | Ownership proposal | `models.ownership_model.propose_ownership` | all history | a proposed `ownership.json` | `init`, `/system/generate`, and `/models/view` for a repository without one. Never a check |
-| `answer` | `drifter.check` | the three lists, and `scope.json`'s volatility | the four fields | CLI output and exit code, and, saved to a file, the input of `drifter report`; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
+| `answer` | `drifter.check` | the three lists | the four fields | the CLI's output, beside `within_tolerance`, which `drifter.check.within_tolerance` decides from the answer and `scope.json`'s volatility and which gives the CLI its exit code; saved to a file, the input of `drifter report`; the `drift` key of the hosted result; every tester that compares it (`docs/contract/pod-contract.md`) |
 | Serialise and save | `GitHub_Connector.runs` | the result | one file per run | the bytes of the POST response and of every later GET. Runs already saved are served as they were written |
 | Canonical JSON | `models.common.write_model` | a model or the answer | text | the files `init` and `update` write, the CLI's output, `/system/generate` |
 
@@ -123,7 +123,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | Each generator parses the text again with `parse_files`. | `models/structural_model.py:generate_structural`; `models/behavioral_model.py:generate_behavioral` | yes |
 | Structural and behavioral are regenerated and diffed by id; ownership is judged, never regenerated. | `drifter/check.py:answer`, `model_differences`, `check_ownership` | yes |
 | The commits judged are base..head, or the head alone for a root commit, on both ways in. They are judged against the ownership.json at the base, read through the same reader at the base commit, or the head's when the base has none or for a root commit. | `GitHub_Connector/fetch.py:Comparison.log`, `Comparison.tree`, `Comparison.read`; `drifter/check.py:LocalReader.log`, `read_sources`, `_base_models`, `answer` | yes |
-| The answer has four fields: `aligned`, `behavioral`, `ownership`, `structural`. | `drifter/check.py:answer` | yes |
+| The answer has four fields: `aligned`, `behavioral`, `ownership`, `structural`. The CLI prints a fifth, `within_tolerance`, which never reaches `/analyze`. | `drifter/check.py:answer`; `drifter/cli.py:main` | yes |
 | The CLI prints the answer and exits 0, 1 or 2; it saves nothing. | `drifter/cli.py:main`, `_print` | yes |
 | The hosted result joins the drift answer, or a drift error, with change detection. | `GitHub_Connector/analysis.py:123-139`, `:162-169` | yes |
 | A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |

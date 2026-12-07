@@ -1,5 +1,6 @@
 # runs the drifter command line on a local checkout, the current folder by default. check prints the
-# four-field answer as canonical JSON and exits 0 when aligned, 1 on drift, 2 with no verdict.
+# contract's four fields and within_tolerance, canonical JSON, and exits 0 within tolerance, 1 on
+# drift, 2 with no verdict.
 # init writes the four /models files from a commit and refuses (exit 1) to overwrite one unless
 # --force; it names the person who runs it, by their git email, as the first rules admin in
 # ownership.json and as the owner of /models/ in CODEOWNERS (OWN-5). --verbosity sets how much of
@@ -26,6 +27,7 @@ from drifter.check import (
     generate_models,
     local_sources,
     regenerate_models,
+    within_tolerance,
 )
 from drifter.report import report
 from models.common import write_model
@@ -70,12 +72,15 @@ def main(argv: list[str] | None = None) -> int:
             reader = LocalReader(Path(args.repo), args.commit)
             _write(_models_folder(Path(args.repo)), regenerate_models(reader, args.verbosity))
             return 0
-        verdict = answer(local_sources(Path(args.repo), args.commit, args.base))
+        sources = local_sources(Path(args.repo), args.commit, args.base)
+        verdict = answer(sources)
     except DriftError as exc:
         _print({"drift": None, "drift_error": exc.body()})
         return 2
-    _print(verdict)
-    return 0 if verdict["aligned"] else 1
+    # adds the tolerance beside the contract's four fields: it decides the exit code, never aligned (VOL-1)
+    tolerated = within_tolerance(verdict, sources)
+    _print({**verdict, "within_tolerance": tolerated})
+    return 0 if tolerated else 1
 
 
 # names the CODEOWNERS files GitHub reads, in the order it looks for them; it uses the first it finds
