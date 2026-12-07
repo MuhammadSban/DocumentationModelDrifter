@@ -52,5 +52,5 @@ A rounded box is a party or an output, a cylinder is a store, a dashed box or ar
 | stdout, exit 0, 1 or 2 | `data-flow.md`: "CLI: the answer as JSON, exit 0, 1 or 2, nothing saved" | matches |
 | drifter init and update writing `/models`, init's CODEOWNERS line | `data-flow.md`: "Who writes /models"; `dependency.md`: "init's CODEOWNERS line" | matches |
 | drifter report reading a saved answer | `dependency.md` layer 3: `drifter.report`; `data-flow.md`, the `answer` row: "saved to a file, the input of `drifter report`" | matches |
-| drifter.yml, dashed | `dependency.md`: "GitHub Action, Phase 5, not built yet", dashed | matches |
+| drifter.yml, dashed | `dependency.md`: the box "GitHub Action", "drifter check on push", "Phase 5, not built yet", dashed | matches |
 | PyPI, GITHUB_TOKEN, the workflow artifact store | not drawn | gap in the models, to close when the Action is built |
