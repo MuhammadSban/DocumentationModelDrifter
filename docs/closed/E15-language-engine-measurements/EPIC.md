@@ -1,6 +1,6 @@
 # E15: Measure the open language-engine questions O1 to O5
 
-Status: ratified · Owner: Claude (Fable 5.2)
+Status: closed · Owner: Claude (Fable 5.2)
 
 W-row: none, the card says "no W-row" (Phase 6 build order step 6.2; `docs/state/WORK-ITEMS.md` names the step in its Next action list) · Branch: `E15-language-engine-measurements`
 
