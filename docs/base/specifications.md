@@ -88,8 +88,9 @@ Outside: cross-team tester and other API callers (call the hosted service)
 Inside:  drifter, one codebase run by the CLI, the Action and the hosted service:
          GitHub integration -> three generators -> comparison -> verdict
       |
-      |  out: the four-field answer (aligned + one list of differences per model): an exit
-      |       code in the CLI and the Action, the drift key of /analyze in the hosted service
+      |  out: the four-field answer (aligned + one list of differences per model): the drift
+      |       key of /analyze in the hosted service; the CLI and the Action add within_tolerance
+      |       and take their exit code from it
       v
 Outside: the analysed repository, read-only. The tool never writes to it, /models included.
 ```
@@ -104,7 +105,8 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
   (drifter check) and return true or false with the differences per model.
 - Return the answer as JSON of four fields, "aligned", "structural", "behavioral" and
   "ownership", so it can be validated automatically. In the hosted service it is the drift key
-  of the pod's /analyze result (5.2).
+  of the pod's /analyze result (5.2). drifter check prints a fifth key beside them,
+  "within_tolerance", which says whether the differences fit scope.json's volatility.
 - Tie each answer to the commit it checked (REQ-04).
 - In the hosted service, also do what the pod contract asks of every system: list every changed
   path between base and head, classified by the pod's mapping-v1.1.yaml, and save each result
@@ -305,20 +307,23 @@ Below 4 a level also keeps only the most connected nodes of each kind, up to a f
 kind. drifter init --verbosity sets it before the first model is generated and writes it where it
 is not 4; drifter update --verbosity changes it afterwards, regenerating at the new level, which
 becomes the baseline. The ladder and its caps are in docs/diagrams/models-folder.md.
-The volatility key, a check parameter, says how many differences one model may carry and still
-count as aligned: a level from 1 to 4, absent meaning 1, tolerating 0, 3, 9 and 29 changed elements
-per model, each model counted on its own. Every difference is listed at every level; only aligned
-changes. An ownership violation is never tolerated. No drifter command sets a new volatility value:
-a person edits it in scope.json. A value of either key outside 1 to 4 is INVALID_MODELS. Above 1
-the answer departs from the pod contract (5.1).
+The volatility key, a check parameter, says how many differences one model may carry and stay
+within tolerance: a level from 1 to 4, absent meaning 1, tolerating 0, 3, 9 and 29 changed elements
+per model, each model counted on its own. It never decides aligned, which is true only when all
+three lists are empty, at every level (VOL-1). It decides within_tolerance, which drifter check
+prints beside the four fields and takes its exit code from: true when no model carries more
+differences than the level tolerates and no ownership rule is broken. Every difference is listed at
+every level. An ownership violation is never tolerated. No drifter command sets a new volatility
+value: a person edits it in scope.json. A value of either key outside 1 to 4 is INVALID_MODELS.
 Without a committed scope, drifter init preserves the Python defaults, include `**/*.py` and exclude
 `tests/**`, for Python-only repositories. When standalone JavaScript exists outside tests and vendored
 folders, it adds JavaScript extensions and excludes node_modules, vendor and third_party at any depth.
 An existing committed scope is reused, including an empty object's legacy Python defaults; it is never
 widened silently. Hosted generation also preserves its committed verbosity; the CLI init level
 overrides that level. Ownership rules apply to every path, whatever the scope says. Editing the scope without
-regenerating the models shows up as differences by itself: drift at volatility 1, and above 1 only
-once a model carries more differences than the level tolerates. scope.json and hand-written ownership rules
+regenerating the models shows up as differences by itself: aligned is false at every level, and
+drifter check exits 1 at volatility 1 and above 1 once a model carries more differences than the
+level tolerates. scope.json and hand-written ownership rules
 use the glob syntax of mapping-v1.1.yaml, with one matcher for all three: `**/` matches zero or
 more folders, `**` anything, `*` within one path segment, `?` one character of a segment, and
 `\` makes the next character literal. init proposes only exact paths, escaping `\`, `*` and
@@ -504,13 +509,6 @@ Two more are Team 15 deviations from contract 2.5.0 (ruling CON-1), to be amende
 Everything else in the contract this system follows as written, including change detection,
 classification, unmapped, saved results and error codes.
 
-One exception is Team 15's own and applies only when a repository's scope.json sets volatility
-above 1. The contract's drift field allows aligned only with three empty lists; here aligned can
-be true while structural or behavioral lists differences up to the level's tolerance (3.2). An
-ownership violation still makes it false. No fixture of the contract sets volatility, so no
-tester's expected answer differs. Row VOL-1 of docs/decisions/OPEN-DECISIONS.md asks whether the
-contract should describe it.
-
 ### 5.2 How this system's answer appears
 
 The four-field answer of 3.2 is the drift key of every /analyze result. Keys are sorted, and each
@@ -549,7 +547,7 @@ drift is null and drift_error says why:
 | FILE_TOO_LARGE | an in-scope file is over 1 MB; the message names it |
 
 The model check does not depend on status: it also runs when change detection gives status ERROR
-(CHANGE_LIMIT_EXCEEDED), so drift is the same as the CLI's answer for that commit.
+(CHANGE_LIMIT_EXCEEDED), so drift is the CLI's answer for that commit without within_tolerance.
 
 HTTP errors are the contract's: 400 INVALID_REQUEST; 404 REPOSITORY_NOT_FOUND, COMMIT_NOT_FOUND,
 ANALYSIS_NOT_FOUND; 500 ANALYSIS_FAILED (including a check past its deadline) and STORAGE_FAILED.
@@ -565,8 +563,8 @@ no verdict. The GitHub Action passes or fails on drifter report:
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | true: all three models aligned |
-| 1 | false: drift found |
+| 0 | within_tolerance true: aligned, or every difference within scope.json's volatility |
+| 1 | within_tolerance false: drift found, or an ownership violation |
 | 2 | error: no verdict (any drift_error code, or a request that fails) |
 
 ### 5.3 Tests that exercise this design

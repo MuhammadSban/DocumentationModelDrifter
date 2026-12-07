@@ -75,8 +75,8 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 
 | Ending | HTTP | What tells it apart | When | Saved |
 |---|---|---|---|---|
-| Aligned | 200 | `drift.aligned` is `true`; `drift_error` is null. At volatility 1, the default, the three lists are empty; above it `structural` and `behavioral` may each list up to the level's tolerance (3, 9 or 29), and `ownership` is empty: an ownership violation is never tolerated | no model carries more differences than `scope.json`'s volatility tolerates, none at the default, and no commit breaks an ownership rule | yes |
-| Drift | 200 | `drift.aligned` is `false`; `structural`, `behavioral` and `ownership` list each difference | a model carries more differences than `scope.json`'s volatility tolerates (any at the default, 1), or a commit breaks an ownership rule, or someone who may not make it changes the rules in `ownership.json` (not an owner of the changed rule, nor a rules admin) | yes |
+| Aligned | 200 | `drift.aligned` is `true`; `drift_error` is null; the three lists are empty, at every volatility level (VOL-1) | the regenerated models match the committed ones and no commit breaks an ownership rule | yes |
+| Drift | 200 | `drift.aligned` is `false`; `structural`, `behavioral` and `ownership` list each difference | a model differs from the code in any element, whatever `scope.json`'s volatility (it decides only the CLI's `within_tolerance`), or a commit breaks an ownership rule, or someone who may not make it changes the rules in `ownership.json` (not an owner of the changed rule, nor a rules admin) | yes |
 | No verdict | 200 | `drift` is null; `drift_error.code` is `MODELS_NOT_FOUND`, `INVALID_MODELS`, `FILE_TOO_LARGE` or `PARSE_FAILED`, with a message that names the file | a file in `/models` is missing or invalid; the ownership.json at the base is invalid, and the message also names the base commit (OWN-1), so the push that repairs it ends here once; an in-scope file is over 1 MB, not UTF-8 or does not parse | yes |
 | Over the change limit | 200 | `status` is `ERROR`; `error.code` is `CHANGE_LIMIT_EXCEEDED`; `changes`, `skipped` and `unmapped` are empty | more than 2000 files changed between base and head. It is not a fourth verdict: `drift` or `drift_error` is filled as in one of the three rows above | yes |
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
@@ -97,21 +97,22 @@ Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the s
 
 | Ending | Exit code | Printed |
 |---|---|---|
-| Aligned | 0 | the four-field answer, `aligned` `true` |
-| Drift | 1 | the four-field answer, `aligned` `false` |
+| Aligned | 0 | the four fields and `within_tolerance`, both `aligned` and `within_tolerance` `true` |
+| Within tolerance | 0 | the four fields and `within_tolerance`: `aligned` `false`, `within_tolerance` `true`; no model carries more differences than `scope.json`'s volatility tolerates, and no violation |
+| Drift | 1 | the four fields and `within_tolerance`, both `false` |
 | No verdict | 2 | `drift` null and the `drift_error` |
 | git fails: an unknown commit, or a folder that is no checkout | 1 | a Python traceback, no JSON. The same exit code as drift; row CLI-1 of `docs/decisions/OPEN-DECISIONS.md` asks whether that is a defect |
 
 The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end the same way on a no-verdict code: they print the `drift_error`, write nothing and exit 2 (`Source/drifter/cli.py:66-76`).
 
-`drifter report ANSWER` reads a file holding the JSON that `drifter check` printed and runs no check of its own. It writes GitHub annotations to stdout, as workflow commands at file level, and a job summary: appended to the file `GITHUB_STEP_SUMMARY` names, or printed to stdout after the annotations where that variable is unset. Its exit code is the answer's own. Red or green comes from `aligned`, never from empty lists. Every string from the answer is escaped, for workflow commands and for the summary's markdown, and the output is capped: 10 annotations per level (9 and a line that counts the rest), 200 rows per table, 512 KiB for the summary.
+`drifter report ANSWER` reads a file holding the JSON that `drifter check` printed and runs no check of its own. It writes GitHub annotations to stdout, as workflow commands at file level, and a job summary: appended to the file `GITHUB_STEP_SUMMARY` names, or printed to stdout after the annotations where that variable is unset. Its exit code is the answer's own. Red or green comes from `within_tolerance`, never from empty lists, and an answer whose `aligned` does not equal "nothing listed", or that is within tolerance beside a violation, is no verdict. Every string from the answer is escaped, for workflow commands and for the summary's markdown, and the output is capped: 10 annotations per level (9 and a line that counts the rest), 200 rows per table, 512 KiB for the summary.
 
 | Ending of `drifter report` | Exit code | Annotations | Summary heading |
 |---|---|---|---|
 | Aligned, nothing listed | 0 | none | ✅ Aligned |
-| Aligned, differences listed: tolerated by `scope.json`'s volatility | 0 | one `::notice` with no file, giving their count | ✅ Aligned |
+| Within tolerance: `aligned` false, `within_tolerance` true, differences listed | 0 | one `::notice` with no file, giving their count | ✅ Within tolerance |
 | Drift, no violation | 1 | each difference at `::error` | ❌ Drift |
-| Drift, a violation listed | 1 | each violation at `::error`; each difference at `::warning`, "may be within scope.json's volatility": the answer has one `aligned` value, not one per list | ❌ Drift |
+| Drift, a violation listed | 1 | each violation at `::error`; each difference at `::warning`, "may be within scope.json's volatility": the violation makes the answer's one `within_tolerance` value false, so the reporter cannot tell whether the differences alone are tolerated | ❌ Drift |
 | Drift, with `--advisory` | 0 | as the two rows above, with `::warning` in place of `::error` | ⚠️ Drift (advisory: not blocking) |
 | No verdict: the file holds `drift` null and a `drift_error` | 2, also with `--advisory` | one `::error` with the code and the message | ⛔ No verdict |
 | No verdict: the file is missing, empty or not an answer, as after a check that ended in a traceback | 2, also with `--advisory` | one `::error` | ⛔ No verdict |
@@ -147,17 +148,17 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | The four no-verdict codes and where each is raised: `MODELS_NOT_FOUND`; `INVALID_MODELS`; `FILE_TOO_LARGE`; `PARSE_FAILED`. | `drifter/check.py:297-299`, `:365-366`; `:444-512`, and for the ownership.json at the base `drifter/check.py:_base_model`; `:319-320`; `:321-325`, `:436-441` and `models/common.py:12-39` | yes |
 | A failed or incomplete download inside the drift check is an `AnalysisError`, which the drift check does not catch: 500, not no verdict. | `GitHub_Connector/fetch.py:93-95`, `:106-107`, `:125-129`; `GitHub_Connector/analysis.py:168` | yes |
 | Any other failure, a git call that exits non-zero included, is 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:183-184`; `GitHub_Connector/api.py:77-82` | yes |
-| `aligned` is true only when no model carries more differences than `scope.json`'s volatility tolerates and the ownership list is empty; at the default, 1, that is all three lists empty. | `drifter/check.py:91-107`, `:127-144` | yes |
+| `aligned` is true only when all three lists are empty, at every volatility level (VOL-1). `within_tolerance` is true when no model carries more differences than `scope.json`'s volatility tolerates and the ownership list is empty; only the CLI prints it. | `drifter/check.py:answer`, `within_tolerance`; `drifter/cli.py:main` | yes |
 | `issues` is always `[]`. | `GitHub_Connector/analysis.py:132` | yes |
 | The run file is written once, after the clone is gone; a failed write is 500 `STORAGE_FAILED` and leaves no file. | `GitHub_Connector/analysis.py:140-143`; `GitHub_Connector/runs.py:32-44` | yes |
 | Every HTTP error is raised before the save, or by it, so none leaves a run file. | `GitHub_Connector/analysis.py:88`, `:89`, `:95`, `:106`, `:141` | yes |
 | The 200 body is the saved bytes, and GET serves the file unchanged. | `GitHub_Connector/api.py:106-109`, `:118-126`; `GitHub_Connector/runs.py:17-24` | yes |
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:121-125`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |
-| The CLI exits 0 when aligned, 1 on drift and 2 with no verdict. | `drifter/cli.py:73-78` | yes |
+| The CLI exits 0 within tolerance (aligned included), 1 on drift and 2 with no verdict. | `drifter/cli.py:main` | yes |
 | The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:66-76`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
 | `drifter init` refuses with exit 1 when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:85-99` | yes |
 | `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:69-72`; `drifter/check.py:361-379` | yes |
 | An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |
-| `drifter report` takes its exit code from `aligned`: 0, or on drift 1 and 0 with `--advisory`; no verdict, and a file that is missing, empty or not an answer, exit 2 in both modes (checked on 2026-12-06, Epic E13). | `drifter/report.py:report`, `_read`, `_is_verdict`, `_no_verdict`, `_verdict`; `tests/drifter/test_report.py`: `test_advisory_exits_0_on_drift_and_2_on_no_verdict`, `test_a_missing_empty_or_broken_answer_file_is_no_verdict` | yes |
+| `drifter report` takes its exit code from `within_tolerance`: 0, or on drift 1 and 0 with `--advisory`; no verdict, and a file that is missing, empty or not an answer, exit 2 in both modes (checked on 2026-12-06, Epics E13 and E15). | `drifter/report.py:report`, `_read`, `_is_verdict`, `_no_verdict`, `_verdict`; `tests/drifter/test_report.py`: `test_advisory_exits_0_on_drift_and_2_on_no_verdict`, `test_a_missing_empty_or_broken_answer_file_is_no_verdict` | yes |
 | Its annotations: one notice for tolerated differences, differences beside a violation at `::warning`, at most 10 per level; its summary goes to the file `GITHUB_STEP_SUMMARY` names or to stdout, at most 200 rows per table and 512 KiB (checked on 2026-12-06, Epic E13). | `drifter/report.py:_verdict`, `_capped`, `_table`, `ANNOTATIONS`, `ROWS`, `SUMMARY_BYTES`; `tests/drifter/test_report.py`: `test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0`, `test_differences_beside_a_violation_are_warnings_that_may_be_within_volatility`, `test_over_the_cap_a_level_shows_nine_findings_and_an_and_n_more_line`, `test_one_over_long_row_leaves_the_summary_under_the_byte_cap` | yes |
