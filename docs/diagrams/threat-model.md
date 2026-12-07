@@ -242,7 +242,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T07 | High | accept, for now | Kaan Kanadasi, 2026-12-06 | none yet. Addressed after the tag, in build order group 7: the check of OA2 and the per-client cap are decided then, under D7.1 with step 7.12 | not mitigated: nothing caps one caller's share. One hold does end at 80 s, and health stays up | `tests/connector/test_slots.py::test_slot_wait_past_the_deadline_is_analysis_failed` shows the 80 s end, not a fix |
 | T08 | Medium | accept. The fix would need a contract change with Team 16, and the human decided against changing the contract; the course PDF allows one active session at a time with a 409 (page 7, "Session state and concurrency") | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
 | T10 | High | mitigate | — | 5.4, which covers both paths | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
-| T14 | Medium | mitigate | — | 7.12, whose card names no change for T14 today: the fix depends on D7.1 option c, a token on `/tester/*`, decided after the tag together with T07. The course PDF permits authentication if graders and podmates are told how to get access (page 7, "Access") | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
+| T14 | Medium | mitigate: keep each group's result in memory after its first run, since the tests run against the deployed code and cannot change until the next deploy. This does not depend on D7.1 | — | 7.12 | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
 
 ### Notes for the fixing steps
 
@@ -250,7 +250,7 @@ What a later step must respect when it carries out a fix. Each is the human's, 2
 
 | Step | For | Note |
 |---|---|---|
-| 7.12 | T14 | The step's card names no change for T14. |
+| 7.12 | T14 | For the build order page: the step's card names no change for T14 today and should gain this one: keep each pytest group's result in memory after its first run. |
 | 7.12 | T34 | The card answers a non-JSON request with 415. The course PDF lists 400 for invalid requests and does not mention 415 (page 7, "Errors"). Check the pod contract before 7.12 is built. Checked at the modeled commit: `docs/contract/pod-contract.md` §7 lists only 400, 404 and 500 for the project routes, "400 `INVALID_REQUEST` (never 422)", and neither OpenAPI file in `docs/contract/` names 415; `pod-tester.openapi.yml` gives 400 for an invalid `POST /test/setup`. So 415 is outside the contract as written, and the contract outranks the card. |
 | 7.12 | T09 | The cap on `course.py`'s two maps must be large enough that a report still to be read is never dropped: the course PDF says to keep target state and coverage available through the suite and coverage retrieval (page 7, "Sessions"). |
 
