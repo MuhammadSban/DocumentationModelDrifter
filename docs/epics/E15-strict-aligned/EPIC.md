@@ -72,9 +72,29 @@ This Epic's own:
 
 ## Open questions
 
-- Should `within_tolerance` also go into `/analyze` (contract option 1)? Not in this Epic: VOL-1 forecloses it for now.
-- Should the console's chips say "within tolerance" instead of "drift"/"aligned"? Not in this Epic: they never read `aligned` (`Source/Frontend/model_drift.py:drifted`), and their wording is ruled by PAGE-2.
+- Should `within_tolerance` also go into `/analyze` (contract option 1)? Not in this Epic: VOL-1 forecloses it for now. Settled: no (RULED/VOL-1, Forecloses: "Not: `within_tolerance`, or any other new key, in `/analyze`").
+- Should the console's chips say "within tolerance" instead of "drift"/"aligned"? Not in this Epic: they never read `aligned` (`Source/Frontend/model_drift.py:drifted`), and their wording is ruled by PAGE-2. Settled: no (`Source/Frontend/model_drift.py:67-80` counts against the tolerance itself; `git grep -n aligned -- 'Source/Frontend/*.py'` prints nothing; RULED/PAGE-2 fixes the chip wording).
 
 ## Review
 
-Not yet reviewed: the design reviewer writes RATIFY or REVISE here.
+REVISE · design-reviewer at 88cfe21 · 2026-12-06
+
+What holds: the filled-copy check prints nothing for both files. Every `file:line` in the Goal and every premise row of `DESIGN.md` holds on disk (`check.py:115-118`, `cli.py:78`, `cli.py:140-143`, `common.py:55-58`, `report.py:1-3`, `:98-116`, `pod_tests.py:200`, contract `:244`; the golden one-liner prints `[]`; `ls models` fails; no release tag exists). `ruff check`, `lint-imports` (5 kept) and Done 3, 8 and 11 already give their stated output. The course PDF and the contract say nothing about the CLI's exit code or volatility, so nothing above the spec is contradicted. `cli.py` computing `within_tolerance` from `sources.models["scope.json"]` reads the same value `answer()` reads today (`check.py:115`); `cli.py:73` must keep the `Sources` it now passes inline. A simulation of step 1's code alone, in a scratch copy, fails 43 tests; the step's list covers all but the two in the second finding.
+
+Each finding says what must change for RATIFY.
+
+- The report's validation rules leave a hole. With step 1's four rules, an answer with `aligned` false, `within_tolerance` true and nothing listed is accepted, though `answer()` can never give it, and the step's two headings do not say which one it gets. Today's rule "not aligned implies something listed" (`report.py:115`) is dropped. State that `aligned` equals "all three lists empty", and add that answer to the no-verdict cases of `test_a_missing_empty_or_broken_answer_file_is_no_verdict` (`Source/drifter/report.py:115`; EPIC.md step 1/2).
+- Step 1's test list misses two tests that break. `tests/drifter/test_cli.py::test_an_aligned_checkout_prints_the_answer_and_exits_0` pins the four-key bytes (`tests/drifter/test_cli.py:55-62`). `tests/drifter/test_report.py::test_a_name_that_is_not_utf_8_is_written_with_backslashes` writes a four-key answer as raw bytes, not through `_answer` (`tests/drifter/test_report.py:428-445`). Name both. The proposed new `test_an_aligned_checkout_prints_within_tolerance_true_and_exits_0` duplicates the first; change that test instead.
+- Step 2's check cannot pass as the steps are written. It matches `Source/GitHub_Connector/api.py:209` ("count as aligned"), a file in neither step's Files; add it to a step as a comment-only change. Step 1 should also say that it rewrites the comments its change makes false, three of which the same grep matches: `Source/drifter/check.py:102-107` (`answer`), `:137-145` and `:155` (`tolerance_of`), and `Source/drifter/cli.py:1-2` (`git grep -n -E "count as aligned|exits 0 when aligned" -- Source`).
+- Step 2's check passes with most of the step undone: left unchanged, `behavior.md:78`, `:107`, `:150`, `:162`, `data-flow.md:97` and `model-seam.md:42` all pass the grep. Extend the pattern until it matches every line the step changes, at today's text. For example, add `up to the level's tolerance|exit code from .aligned.|Red or green comes from .aligned.|aligned. is (true|false) only when (no|a) model|volatility \| the four fields|it is drift only once|drift is the same as the CLI's answer`; each of these matches a line today (`git grep` over `docs/base docs/diagrams Source`).
+- No step lists three places the change makes untrue:
+  - `docs/base/specifications.md:552`: "drift is the same as the CLI's answer for that commit" (R2).
+  - `docs/diagrams/data-flow.md:79`: the "a person" row, twin of the `models-folder.md:99` row the Epic does change (R6).
+  - `docs/invariants/INVARIANTS.md:17`: INV-2 says raising `volatility` lets up to 29 changed elements per model through "with `aligned` true". This Epic makes that false, while Relies on says the gap "stays as INV-2 records it". Rewording an invariant needs the human (`INVARIANTS.md:5`), so it needs a row (below).
+
+  Also say what `tests/connector/test_analyze_drift.py::test_drift_written_canonically_is_byte_identical_to_drifter_check` (`:156-167`) asserts once the CLI's bytes carry a fifth key, and rename it if its name stops being true.
+- Done 9 and 10 expect an output that is not the whole last line: `P tests/drifter/test_cli.py -k test_volatility_decides_how_many_changes_count_as_drift` ends `7 passed, 124 deselected in 0.86s` at HEAD. Write "a last line starting `7 passed`, with no `failed`". Do the same for `1 passed` in Done 9 and in the INV-2 and VOL-1 rows of `DESIGN.md`.
+- `DESIGN.md`'s second premise names `DriftAnswer`, but the contract's schema is `Drift` (`docs/contract/pod-contract.openapi.yml:319`, with `additionalProperties: false` at `:326`; `AnalysisResult` at `:201`). Fix the name.
+- Not required for RATIFY: because `cli.py` calls `within_tolerance(drift, scope)`, the entry point chooses which scope the tolerance comes from. When W0-7 (D8.2) makes volatility the stricter of the base's and the head's, `cli.py` will have to change too, and `Sources.base_models` holds only `ownership.json` (`check.py:83`, `BASE_FILES`). Consider passing `sources`, so that the choice stays in `drifter.check`, or say this in the Out of scope paragraph (RULED/W0-7).
+
+Needs a row in `docs/decisions/OPEN-DECISIONS.md` (R1): may E15 reword INV-2's Check column to say that raising `volatility` lets up to 29 changed elements per model through with `within_tolerance` true (exit 0 from `drifter check`), now that `aligned` is false? (`docs/invariants/INVARIANTS.md:5`, `:17`).
