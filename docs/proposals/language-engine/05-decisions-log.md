@@ -24,6 +24,8 @@ Revised 2026-12-06 (the user's decision): the language plan is cut to seven lang
 
 ## Open, needs the team
 
+> **Ruled 2026-12-06:** all five are ruled: O1 to O5 in `docs/decisions/RULED/`. The table below is kept as the questions stood.
+
 | # | Question | Why it matters |
 | --- | --- | --- |
 | O1 | **Duplicate ids** from overloading (Scala, TS; Java, C#, C++, Kotlin and Swift are dropped since 2026-12-06), Rust trait methods and Ruby redefinition. Proposed fix: parameter types in the id only for overloaded names (`A.go(int,int)`), keep-last for redefinition, trait in the id for Rust | Without it those languages give `INVALID_MODELS` on ordinary code |
@@ -38,14 +40,14 @@ Revised 2026-12-06 (the user's decision): the language plan is cut to seven lang
 
 | Wave | Languages | Needs |
 | --- | --- | --- |
-| 1 | Go, PHP, Ruby, Lua (JavaScript stays off the engine since 2026-12-06) | Only the engine (Ruby: keep the last definition). `on_error = "fail"`, so no contract change |
+| 1 | Go, PHP, Ruby, Lua (JavaScript stays off the engine since 2026-12-06) | Only the engine (Ruby: keep the last definition). `on_error = "fail"`, so no contract change. **Measured 2026-12-06 (Epic E15, `docs/research/language-engine-prototype/DECISIONS-BRIEF.md`):** Go, PHP and Lua need a rule for duplicate ids too, and Ruby's keep-last needs the class-method case solved first (ruling O1) |
 | 2 | TypeScript, Scala, Rust | + the duplicate-id fix (O1) |
 | 3 | Dropped 2026-12-06 (was Java, C#, Kotlin, Swift) | — |
 | 4 | Dropped 2026-12-06 (was C, C++) | — |
 
 ### Other suggestions
 
-1. **TypeScript may avoid the duplicate-id fix**: its overloads are body-less signatures. Capturing `method_signature` only inside interfaces would likely remove the duplicates and move TS to wave 1. Not tested.
+1. **TypeScript may avoid the duplicate-id fix**: its overloads are body-less signatures. Capturing `method_signature` only inside interfaces would likely remove the duplicates and move TS to wave 1. Not tested. **Measured 2026-12-06 (Epic E15, `docs/research/language-engine-prototype/DECISIONS-BRIEF.md`):** tested, and it does not: 119 duplicate ids stay in 5 of 5 repositories, and 904 methods leave the model. TypeScript stays in wave 2.
 2. **Measure on 3 to 5 repositories per language** before choosing `fail` or `skip`. Every rate so far is from one repository.
 3. **Close the coverage gaps already found**: TypeScript `abstract class`, `enum`. Rust `const`, macros. (Java and Kotlin are dropped since 2026-12-06.)
 4. **Dropped 2026-12-06 with Kotlin (W5-6).** Was: **Kotlin**: report the grammar gap (`@Synchronized set(value)`) upstream. When it fails, 40.7 % of the file is unreadable on average.

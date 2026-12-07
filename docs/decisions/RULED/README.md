@@ -37,3 +37,8 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | D6 | Elixir, Haskell, Julia and Zig are out of the language plan | D6-four-languages-are-out.md |
 | LANG-1 | The language engine adds seven languages: Go, PHP, Ruby, Lua, TypeScript, Scala, Rust. Supersedes D4 of 05-decisions-log.md | LANG-1-seven-languages.md |
 | LANG-2 | W5-1 and step 6.2 run before the tag; W5-2 and W5-3 go to Barshan after it | LANG-2-research-before-the-tag.md |
+| O1 | Duplicate ids: the trait, parameter types, a marker for a Scala object and a Ruby class method, a counter for Go's init, then keep-last | O1-duplicate-ids.md |
+| O2 | The answer gains no "partly read" list; all seven languages are fail rows; M1 also leaves out Go's _test.go files | O2-no-partly-read-list.md |
+| O3 | Go ships without import edges; a package node kind follows as its own step | O3-go-import-edges.md |
+| O4 | The seven languages inherit the behavioral model once Barshan fixes it for Python and JavaScript | O4-behavioral-models-are-inherited.md |
+| O5 | Python's edges are resolved through bindings, as today; step c waits on three comparisons | O5-python-edges-through-bindings.md |

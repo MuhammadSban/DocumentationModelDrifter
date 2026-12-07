@@ -41,23 +41,11 @@ Detail for each: `state/WORK-ITEMS.md`, "Not yet discussed".
 | ID | Question | Options + recommendation | Epic | Blocks | Since |
 |---|---|---|---|---|---|
 | N1 | Do we run the Risk 1 (noise) and Risk 2 (behavioral coverage) experiments, and when? | Run them and report counts, method and limits, or leave the spec's benefits as goals. No recommendation yet. | none yet | N2, the wording in W0-5 | 2026-11-05 |
-| N2 | What happens to the behavioral model, which finds 0 states on this repository and so always passes? | Keep the miner; drop it; or turn it into an authored state model checked against mined transitions or test traces. No recommendation until N1 reports. | none yet | nothing yet | 2026-11-05 |
+| N2 | What happens to the behavioral model, which finds 0 states on this repository and so always passes? | Keep the miner; drop it; or turn it into an authored state model checked against mined transitions or test traces. No recommendation until N1 reports. Ruling O4 (2026-12-06) rules out dropping it: Barshan fixes it for Python and JavaScript; how is still open. | none yet | nothing yet | 2026-11-05 |
 | N3 | Which grain does the structural model have? | Module, class or function level; drop `params` and `decorators`; leave out private symbols; finer grain as an opt-in in `scope.json`. No recommendation until the W1-6 tally has data. | none yet | N4 | 2026-11-05 |
 | N4 | Do ids stay stable when a file moves? | Keep path-based ids (a move shows as REMOVED plus ADDED), or design move-stable ids. Waits for N3. | none yet | nothing yet | 2026-11-05 |
 | N5 | Do we record the generator version beside `schema_version`? | Yes or no. No recommendation yet. | none yet | nothing yet | 2026-11-05 |
 | N6 | Do we measure the factory (cost and latency of accepted changes, reverts, post-deploy failures)? | Yes or no, and who keeps the numbers. No recommendation yet. | none yet | nothing yet | 2026-11-05 |
-
-## Language engine
-
-Detail for each: `proposals/language-engine/05-decisions-log.md`. All of them block W5-3.
-
-| ID | Question | Options + recommendation | Epic | Blocks | Since |
-|---|---|---|---|---|---|
-| O1 | How are duplicate ids from overloading, Rust trait methods and Ruby redefinition resolved? | Proposed: parameter types in the id only for overloaded names, keep-last for redefinition, the trait in the id for Rust. | none yet | W5-3 (language wave 2) | 2026-11-02 |
-| O2 | Does the answer gain the "partly read" list that `skip` adds? | Add it or not. A pod contract change, so Team 16 must agree. | none yet | W5-3 | 2026-11-02 |
-| O3 | Does Go get import edges (C# and Swift are dropped, LANG-1)? | Leave them without edges, or add a `package` node kind (a schema change). No recommendation yet. | none yet | W5-3 | 2026-11-02 |
-| O4 | Is there a behavioral model for the new languages? | Not prototyped. Suggested first language: TypeScript or Java. | none yet | W5-3 | 2026-11-02 |
-| O5 | Do Python edges on the template match today's? | Not compared yet. The gate of step b, before step c moves Python structural. | none yet | W5-3 (step b) | 2026-11-02 |
 
 ## Open contradictions
 
