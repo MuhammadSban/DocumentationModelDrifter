@@ -77,3 +77,6 @@ _Avoid_: seam (where a module's interface lives), perimeter
 **T-id**:
 The stable number of one threat, T01 upward; never reused, even after the threat is fixed.
 _Avoid_: threat number, risk id
+
+**Flood**:
+Sustained demand above what the hosted service can finish, so that callers time out who would otherwise have been served. Observable as checks arriving faster than the measured ceiling for more than a minute while most answers are 500 `ANALYSIS_FAILED` timeouts. The ceiling is the number step 5.2 measures; until then it is about 2.7 checks per second with 2 slots, from the load page. A short burst that clears by itself is not a flood, and neither is a crash caused by repository content (T04, T31).
