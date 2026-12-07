@@ -222,11 +222,25 @@ Every box and flow of the three threat diagrams, against `dependency.md` and `da
 
 ## 2. Threats
 
-Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it.
+Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it. "Where" is the code the threat lives in; "Model part" is the part or flow of `dependency.md` or `data-flow.md` it attaches to. Paths are under `Source/`.
+
+### The threats
+
+| T-id | Threat | STRIDE | Enters | Where | Model part |
+|---|---|---|---|---|---|
+| T07 | Slot hogging: any caller keeps both check slots busy with slow repositories, and every other check waits out its 80 s deadline and answers 500 | D | EP1.1, EP1.2, EP1.11 | `GitHub_Connector/analysis.py:70-82`, `slot_until`; `GitHub_Connector/settings.py:43`, `max_concurrent` | `data-flow.md`: the hosted way in, premise "`analyze` takes its deadline at arrival, validates, waits for a slot" |
+| T08 | Anyone holds the single course session for 720 s by opening it and never reading its report | D | EP1.7 | `GitHub_Connector/course.py:168-180`, `Sessions.open`; `:31`, `RELEASE_AFTER` | `dependency.md` layer 2: `GitHub_Connector.course` |
+| T10 | The 40-thread pool fills and every sync route stalls. Path 1: 40 tester setups or runs aimed at a slow target, each holding a thread for up to 90 s. Path 2: 40 analyze calls waiting for a slot, each holding a thread for up to 80 s | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.11 | Path 1: `Tester/api.py:64-65`, `test_setup`, and `:127`, `test_run`; `Tester/client.py:16`, `CALL_TIMEOUT`; `Tester/api.py:32`, `MAX_SESSIONS`. Path 2: `GitHub_Connector/analysis.py:74`, `slot_until` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api`; no model draws the thread pool |
 
 ## 3. Countermeasures
 
-Filled in after the last round.
+One row per T-id: the human's rank and strategy, who accepted an accepted risk, the step that carries the fix out, and the status on `main` at the modeled commit. Ranks follow OWASP's qualitative questions: remote, without authentication, automatable, the damage, how many parts it reaches.
+
+| T-id | Rank | Strategy | Accepted by | Fixing step | Status today | Proof |
+|---|---|---|---|---|---|---|
+| T07 | High | accept, for now | Kaan Kanadasi, 2026-12-06 | none yet; addressed after the tag, in build order group 7 | partly mitigated: one hold ends at 80 s and health stays up; nothing caps one caller's share | `tests/connector/test_slots.py::test_slot_wait_past_the_deadline_is_analysis_failed` |
+| T08 | Medium | accept; no contract change | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
+| T10 | High | mitigate | — | 5.4, which covers both paths | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
 
 ## 4. Assessment
 
