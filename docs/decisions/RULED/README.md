@@ -44,3 +44,10 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | O5 | Python's edges are resolved through bindings, as today; step c waits on three comparisons | O5-python-edges-through-bindings.md |
 | VOL-1 | aligned is strict, as contract 2.5.0 says; volatility decides within_tolerance, shown only by drifter check and drifter report; no contract change | VOL-1-aligned-is-strict.md |
 | VOL-2 | E16 rewords one sentence of INV-2: raising volatility lets changes through with within_tolerance true, aligned stays false | VOL-2-inv-2-names-within-tolerance.md |
+| D7.1 | Slot hogging (T07) and the tester as a sender (T13) are accepted for now; the per-client cap is decided after the tag in a ruling that supersedes this one | D7.1-slot-hogging-is-accepted-for-now.md |
+| D7.2 | One course session without a credential is accepted (T08, T39); no contract change | D7.2-one-course-session-without-a-credential-is-accepted.md |
+| D7.5 | Mermaid from a CDN and the Google Fonts stylesheet are accepted for now (T25) | D7.5-third-party-script-and-fonts-are-accepted-for-now.md |
+| D7.8 | A full volume is accepted with a storage alert (T35); nothing is deleted and no cap is planned | D7.8-a-full-volume-is-accepted-with-a-storage-alert.md |
+| TM-1 | course.py's two session maps are not capped (T09); a restart is the recovery | TM-1-course-session-maps-are-not-capped.md |
+| TM-2 | A level message from any window is accepted (T26) | TM-2-level-messages-from-any-window-are-accepted.md |
+| TM-3 | A fork's pull request running in CI is accepted (T43); ci.yml stays on pull_request with a read-only token | TM-3-fork-pull-requests-run-in-ci.md |
