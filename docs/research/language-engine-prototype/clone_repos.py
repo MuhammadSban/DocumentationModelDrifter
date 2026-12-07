@@ -21,15 +21,21 @@ class Repository(NamedTuple):
     tag: str
 
     @property
-    def path(self) -> Path:
-        # names the bare clone, repos/<language>.git; step 6.2's further repositories need a name of their own
-        return REPOS / f"{self.language}.git"
+    def name(self) -> str:
+        # names the repository by its language and the last part of its URL, so a language can have several
+        return f"{self.language}-{self.url.rsplit('/', 1)[1]}"
 
-    def rows(self) -> list[engine.Row]:
-        # loads every row that shares this language's query file, so TypeScript reads .ts and .tsx
+    @property
+    def path(self) -> Path:
+        # names the bare clone, repos/<name>.git
+        return REPOS / f"{self.name}.git"
+
+    def rows(self, query: Path | None = None) -> list[engine.Row]:
+        # loads every row that shares this language's query file, so TypeScript reads .ts and .tsx,
+        # with another query file when one is given
         rows = engine.load_rows()
-        query = rows[self.language]["query"]
-        return [engine.load(name) for name, row in rows.items() if row["query"] == query]
+        shared = rows[self.language]["query"]
+        return [engine.load(name, query) for name, row in rows.items() if row["query"] == shared]
 
 
 def repositories() -> list[Repository]:
@@ -45,7 +51,7 @@ def main() -> int:
         git = ["git", "-C", str(repository.path)]
         if subprocess.run([*git, "cat-file", "-e", repository.commit + "^{commit}"], capture_output=True).returncode:
             subprocess.run([*git, "fetch", "--quiet", "--depth", "1", repository.url, repository.commit], check=True)
-        print(f"{repository.language} {repository.url} {repository.commit}")
+        print(f"{repository.name} {repository.url} {repository.commit}", flush=True)
     return 0
 
 
