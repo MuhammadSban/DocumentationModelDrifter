@@ -1,9 +1,31 @@
-# lists the measured repositories, one per line: language, URL, exact commit, the tag it was resolved from
-# (research-template-engine.md section 2; resolved with git ls-remote on 2026-12-06). clone_repos.py fetches them.
+# lists the measured repositories, 3 to 5 per language, one per line: language, URL, exact commit, the release tag it
+# was resolved from (git ls-remote --tags on 2026-12-06; the first of each language is E14's). clone_repos.py fetches them.
 go https://github.com/prometheus/prometheus bae3eced0a5369e050e83ea73bc381d7c4b1a719 v3.15.1
+go https://github.com/gin-gonic/gin 73726dc606796a025971fe451f0aa6f1b9b847f6 v1.12.0
+go https://github.com/spf13/cobra 88b30ab89da2d0d0abb153818746c5a2d30eccec v1.10.2
+go https://github.com/caddyserver/caddy 0d98caea58f794f88e709b1bef2880996a471bca v2.11.9
 php https://github.com/laravel/framework d52c3b3129e4c8e213c97cdc68f94b0b7d27f181 v13.39.0
+php https://github.com/guzzle/guzzle d55f64afcb060d98a911f6c078e87059092f2aea 8.6.2
+php https://github.com/composer/composer e4a580d4d41edb0eb5a470f441c9780ba49df75f 2.11.3
+php https://github.com/WordPress/WordPress 7be93a9688cfcac7ea1c3ff00ad970ed8a47849b 7.1.5
 ruby https://github.com/sinatra/sinatra 599a007a779dc9940e49f34e9077220f4c209f4b v4.2.1
+ruby https://github.com/rails/rails 3f290b759c8e2ffe7c257951b1255740751355e4 v8.1.4.1
+ruby https://github.com/jekyll/jekyll 1f319fb273b6cdf876bc6edd38d7477935cdda8c v4.4.1
+ruby https://github.com/ruby/rake 503b8ec593c51289c09cc2a69a34af99d6198c6a v13.4.2
 lua https://github.com/Kong/kong ddc85be461165c9eb4506669343aa0d0c627e687 3.9.4
+lua https://github.com/luarocks/luarocks 3421bedc2ce2b64e79530bb97497531b014899a8 v3.13.0
+lua https://github.com/lunarmodules/Penlight e0bc8f7fce3b6a4fdef3660066f5006bf8456b32 1.15.0
+lua https://github.com/folke/lazy.nvim 85c7ff3711b730b4030d03144f6db6375044ae82 v11.17.5
 typescript https://github.com/nestjs/nest a415cff0cf26da0b3e2f317255934d926d8f634f v12.3.2
+typescript https://github.com/typeorm/typeorm a68efbacdfceca3f2b76ffcbdf7de7c1ab8b09a5 1.1.4
+typescript https://github.com/vuejs/core 4d464dc86a2861b6bc2aff36c3a5850ccb2d3f7c v3.5.47
+typescript https://github.com/excalidraw/excalidraw a2ec2889babf7d2295469c6d90ebe77fae57df84 v0.18.1
+typescript https://github.com/ReactiveX/rxjs e5351d02e225e275ac0e497c7b66eaa5f0c88791 7.8.2
 scala https://github.com/playframework/playframework 316f494b2d1292c250c19685f21189ab077d7229 3.0.12
+scala https://github.com/typelevel/cats 32a50dcfad9d897459bb755c4b5a22b4c7bc745c v2.13.0
+scala https://github.com/gatling/gatling d01ba93e4da2f9534f5a2152117bf881ab0c53dd v3.16.1
+scala https://github.com/scalameta/scalafmt e248ea17628c6b9feaa53c7306abf262c788899c v3.11.5
 rust https://github.com/tokio-rs/tokio b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8 tokio-1.54.1
+rust https://github.com/BurntSushi/ripgrep 669cb4c755db20b26c3af3d923c042ae224c7496 16.0.0
+rust https://github.com/serde-rs/serde 7fc3b4c30c94f73a96ebd1553f2b090d928fc3a8 v1.0.229
+rust https://github.com/tokio-rs/axum c59208c86fded335cd85e388030ad59347b0e5ae axum-v0.8.9

@@ -11,7 +11,7 @@ import engine
 
 
 def main() -> int:
-    print("language files kloc load_s parse_s facts_s")
+    print("repository files kloc load_s parse_s facts_s")
     for repository in clone_repos.repositories():
         started = time.perf_counter()
         rows = repository.rows()
@@ -28,7 +28,7 @@ def main() -> int:
                 engine.facts(row, tree, source)
                 parse += parsed - started
                 facts += time.perf_counter() - parsed
-        print(repository.language, files, round(lines / 1000), f"{load:.3f}", f"{parse:.2f}", f"{facts:.2f}")
+        print(repository.name, files, round(lines / 1000), f"{load:.3f}", f"{parse:.2f}", f"{facts:.2f}")
     return 0
 
 
