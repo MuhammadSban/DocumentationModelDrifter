@@ -84,6 +84,10 @@ def test_drifter_check_answers_each_case_as_published(fixture, case, capsys):
 
     got = json.loads(capsys.readouterr().out)
     assert code == EXIT[case["case"]]
+    if "drift" not in got:
+        # the CLI adds within_tolerance beside the contract's four fields; at the fixtures' level, 1,
+        # it equals aligned (VOL-1)
+        assert got.pop("within_tolerance") is got["aligned"]
     assert got.get("drift", got) == case["expected"]["drift"]
     if case["expected"]["drift_error"] is not None:
         assert got["drift_error"]["code"] == case["expected"]["drift_error"]["code"]

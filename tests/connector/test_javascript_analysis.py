@@ -192,8 +192,11 @@ def test_direct_core_keeps_volatile_javascript_differences_visible():
     reader.files["models/scope.json"] = json.dumps({**check.default_scope(reader.tree()), "volatility": 3}).encode()
     reader.commit_models()
     reader.files["order.js"] = JAVASCRIPT.replace("(amount)", "(amount, currency)").encode()
-    answer = check.answer(check.read_sources(reader))
-    assert answer["aligned"] is True
+    sources = check.read_sources(reader)
+    answer = check.answer(sources)
+    # one difference: not aligned, as the contract says, yet within volatility 3's tolerance (VOL-1)
+    assert answer["aligned"] is False
+    assert check.within_tolerance(answer, sources) is True
     assert answer["structural"] == [{"change": "MODIFIED", "file": "order.js", "id": "./order.js:charge", "kind": "function"}]
 
 

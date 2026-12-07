@@ -100,11 +100,9 @@ class Sources:
 
 
 def answer(sources: Sources) -> dict:
-    # returns the contract's DriftAnswer. aligned is true when no model carries more changed
-    # elements than scope.json's volatility tolerates and no ownership rule is broken. At EXACT,
-    # the default, that tolerates nothing and the answer is what it has always been: aligned only
-    # when all three lists are empty. The lists always hold every difference found, whatever the
-    # level, so a tolerated change is reported and simply does not turn the verdict.
+    # returns the contract's four-field answer. aligned is true only when all three lists are
+    # empty, at every volatility level, as the contract says (VOL-1). The lists hold every
+    # difference found; how many of them a repository accepts is within_tolerance's call, not this
     structural = model_differences("structural", sources)
     behavioral = model_differences("behavioral", sources)
     ownership = sorted(
@@ -112,10 +110,8 @@ def answer(sources: Sources) -> dict:
         + check_rules(sources.base_models["ownership.json"], sources.models["ownership.json"], sources.commits),
         key=lambda v: (v["commit"], v["path"]),
     )
-    tolerance = tolerance_of(sources.models["scope.json"])
-    drifted = len(structural) > tolerance or len(behavioral) > tolerance
     return {
-        "aligned": not (drifted or ownership),
+        "aligned": not (structural or behavioral or ownership),
         "behavioral": behavioral,
         "ownership": ownership,
         "structural": structural,
@@ -136,12 +132,12 @@ GENERATORS: dict[str, Callable[..., dict]] = {
 # feeds; nothing else in this module names a parameter by name.
 # how strict the check is about drift, set by scope.json's volatility key. EXACT is the default and
 # is what this check has always done: one changed element is drift. A higher level lets a model
-# carry a few changes before the verdict turns: the differences are still reported in full, so
-# nothing is hidden from a reader, only the one boolean is softened. Ownership is never tolerated;
-# a violation is not drift.
+# carry a few changes before within_tolerance turns false: the differences are still reported in
+# full and aligned stays false, so nothing is hidden from a reader, only within_tolerance is
+# softened. Ownership is never tolerated; a violation is not drift.
 EXACT, LIGHT, MODERATE, LOOSE = 1, 2, 3, 4
 
-# the most changed elements one model may carry and still count as aligned, so the four levels read
+# the most changed elements one model may carry and stay within tolerance, so the four levels read
 # as "fewer than 1, 4, 10 and 30 changed elements". MODERATE is the ten the human asked for.
 TOLERATED = {EXACT: 0, LIGHT: 3, MODERATE: 9, LOOSE: 29}
 
@@ -152,11 +148,18 @@ PARAMETERS: dict[str, tuple[object, tuple]] = {
 
 
 def tolerance_of(scope: dict) -> int:
-    # how many changed elements a model may carry and still count as aligned. EXACT tolerates none,
-    # which is what every repository gets unless it declares otherwise, so the answer is what it
-    # always was.
+    # how many changed elements a model may carry and stay within tolerance. EXACT tolerates none,
+    # which is what every repository gets unless it declares otherwise.
     level = parameters_of(scope)["volatility"]
     return TOLERATED.get(level if isinstance(level, int) else EXACT, 0)
+
+
+def within_tolerance(drift: dict, sources: Sources) -> bool:
+    # says whether an answer's differences fit scope.json's volatility: no violation, and no model
+    # past the level's tolerance. Never part of the contract's answer, only drifter check shows it
+    # (VOL-1). Takes the sources so that which scope decides stays here (W0-7, D8.2).
+    tolerance = tolerance_of(sources.models["scope.json"])
+    return not drift["ownership"] and all(len(drift[name]) <= tolerance for name in ("structural", "behavioral"))
 
 
 def parameters_of(scope: dict) -> dict:

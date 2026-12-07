@@ -75,9 +75,12 @@ def _analyze(commit):
 
 
 def _cli_check(work, commit, capsysbinary):
-    # runs drifter check on the work checkout, expecting drift (exit 1), and returns its stdout bytes
+    # runs drifter check on the work checkout, expecting drift (exit 1), and returns the contract's four
+    # fields of its answer as canonical bytes: within_tolerance is the CLI's own key, never in drift (VOL-1)
     assert cli.main(["check", commit, "--repo", str(work)]) == 1
-    return capsysbinary.readouterr().out
+    printed = json.loads(capsysbinary.readouterr().out)
+    assert isinstance(printed.pop("within_tolerance"), bool)
+    return write_model(printed).encode("utf-8")
 
 
 def _drifted(work):
@@ -85,6 +88,24 @@ def _drifted(work):
     _commit(work, {**CODE, **_models(CODE)})
     return _commit(work, {"src/app.py": CODE["src/app.py"] + "\n\ndef refund(amount):\n    return -amount\n"},
                    author="bob@x.com")
+
+
+def test_a_tolerated_difference_is_not_aligned_through_the_route(repo):
+    # at volatility 3 two added functions are within the tolerance, yet the contract's aligned is
+    # false and drift keeps exactly its four keys: the tolerance never reaches /analyze (VOL-1)
+    work, publish = repo
+    models = {**_models(CODE), "models/scope.json": write_model({**SCOPE, "volatility": 3})}
+    _commit(work, {**CODE, **models})
+    more = CODE["src/app.py"] + "\n\ndef refund(amount):\n    return -amount\n\n\ndef void(amount):\n    return 0\n"
+    head = _commit(work, {"src/app.py": more})
+    publish()
+
+    drift = _analyze(head).json()["drift"]
+
+    assert set(drift) == {"aligned", "behavioral", "ownership", "structural"}
+    assert drift["aligned"] is False
+    assert [d["id"] for d in drift["structural"]] == ["app:refund", "app:void"]
+    assert drift["ownership"] == []
 
 
 def test_an_aligned_commit_is_aligned_and_saved_with_drift_and_drift_error(repo):
@@ -153,7 +174,7 @@ def test_a_behavioral_model_breaking_its_schema_is_200_success_with_invalid_mode
     assert "models/behavioral.json" in body["drift_error"]["message"]
 
 
-def test_drift_written_canonically_is_byte_identical_to_drifter_check(repo, capsysbinary):
+def test_drift_written_canonically_is_byte_identical_to_drifter_checks_contract_fields(repo, capsysbinary):
     work, publish = repo
     head = _drifted(work)
     publish()

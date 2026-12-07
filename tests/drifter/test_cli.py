@@ -1,5 +1,5 @@
-# checks drifter check on a local checkout: the four-field answer as canonical JSON, exit 0 on
-# no drift and 1 on drift, and the diff by id through a fake generator (issue #14); ownership
+# checks drifter check on a local checkout: the contract's four fields and within_tolerance as
+# canonical JSON, exit 0 within tolerance and 1 on drift, and the diff by id through a fake generator (issue #14); ownership
 # violations on scripted-author repos (#16)
 
 import json
@@ -59,7 +59,10 @@ def test_an_aligned_checkout_prints_the_answer_and_exits_0(tmp_path, monkeypatch
     code, out = _check(repo, monkeypatch, capsysbinary)
 
     assert code == 0
-    assert out == b'{\n  "aligned": true,\n  "behavioral": [],\n  "ownership": [],\n  "structural": []\n}\n'
+    assert out == (
+        b'{\n  "aligned": true,\n  "behavioral": [],\n  "ownership": [],\n  "structural": [],\n'
+        b'  "within_tolerance": true\n}\n'
+    )
 
 
 def test_new_code_is_drift_and_exits_1(tmp_path, monkeypatch, capsysbinary):
@@ -1314,7 +1317,7 @@ def _add_functions(repo, count, start=100):
     _commit(repo, f"add {count}")
 
 
-@pytest.mark.parametrize("level, added, aligned", [
+@pytest.mark.parametrize("level, added, tolerated", [
     (None, 1, False),   # no level declared is EXACT, so one change is drift, as it always was
     (1, 1, False),      # EXACT tolerates nothing
     (2, 3, True),       # LIGHT tolerates three
@@ -1324,7 +1327,7 @@ def _add_functions(repo, count, start=100):
     (4, 29, True),      # LOOSE tolerates twenty-nine
 ])
 def test_volatility_decides_how_many_changes_count_as_drift(
-    tmp_path, monkeypatch, capsysbinary, level, added, aligned
+    tmp_path, monkeypatch, capsysbinary, level, added, tolerated
 ):
     repo = _volatility_repo(tmp_path / f"v{level}-{added}", level)
     _add_functions(repo, added)
@@ -1332,9 +1335,12 @@ def test_volatility_decides_how_many_changes_count_as_drift(
     code, out = _check(repo, monkeypatch, capsysbinary)
 
     body = json.loads(out)
-    assert body["aligned"] is aligned
-    assert code == (0 if aligned else 1)
-    # tolerated or not, every difference is still reported: the verdict softens, the list does not
+    # aligned is the contract's fact and is false with any difference listed (VOL-1); the level
+    # decides only within_tolerance, and the exit code follows it
+    assert body["aligned"] is False
+    assert body["within_tolerance"] is tolerated
+    assert code == (0 if tolerated else 1)
+    # tolerated or not, every difference is still reported
     assert len(body["structural"]) == added
 
 
@@ -1353,6 +1359,7 @@ def test_a_tolerated_change_is_still_an_ownership_violation(tmp_path, monkeypatc
     body = json.loads(out)
     assert body["ownership"], "the violation must still be reported"
     assert body["aligned"] is False
+    assert body["within_tolerance"] is False
     assert code == 1
 
 

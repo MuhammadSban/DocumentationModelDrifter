@@ -96,11 +96,14 @@ def _is_no_verdict(answer: object) -> bool:
 
 
 def _is_verdict(answer: object) -> bool:
-    # checks the contract's four-field answer, and that it is one check's answer function can give:
-    # aligned beside a violation, or not aligned with nothing listed, has no true sentence
-    if not _has(answer, (), ("aligned", "behavioral", "ownership", "structural")):
+    # checks the answer drifter check prints, the contract's four fields and within_tolerance, and that
+    # it is one check can give: aligned exactly when nothing is listed, never within tolerance beside a
+    # violation, and never out of tolerance with nothing listed (VOL-1)
+    if not _has(answer, (), ("aligned", "behavioral", "ownership", "structural", "within_tolerance")):
         return False
-    if not isinstance(answer["aligned"], bool) or not all(isinstance(answer[name], list) for name in LISTS):
+    if not all(isinstance(answer[name], bool) for name in ("aligned", "within_tolerance")):
+        return False
+    if not all(isinstance(answer[name], list) for name in LISTS):
         return False
     differences = answer["structural"] + answer["behavioral"]
     return (
@@ -112,7 +115,8 @@ def _is_verdict(answer: object) -> bool:
             and all(isinstance(owner, str) for owner in v["owners"])
             for v in answer["ownership"]
         )
-        and (not answer["ownership"] if answer["aligned"] else bool(differences or answer["ownership"]))
+        and answer["aligned"] == (not (differences or answer["ownership"]))
+        and (not answer["ownership"] if answer["within_tolerance"] else bool(differences or answer["ownership"]))
     )
 
 
@@ -131,12 +135,14 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[tuple], list[str], int]
     lists = {name: sorted(answer[name], key=lambda d: (d["file"], d["id"])) for name in ("structural", "behavioral")}
     found = lists["structural"] + lists["behavioral"]
     counts = _counts(len(violations), len(lists["structural"]), len(lists["behavioral"]))
-    if answer["aligned"]:
-        # takes green from aligned, never from empty lists: a tolerated difference is still listed
+    if answer["within_tolerance"]:
+        # takes green from within_tolerance, never from empty lists: a tolerated difference is still
+        # listed, and only an answer with nothing listed is headed aligned
         them = "it" if len(found) == 1 else "them"
         notice = TOLERATED.format(count=_plural(len(found), "difference"), them=them)
         lines = [("notice", notice, None)] if found else []
-        blocks = ["## ✅ Aligned", counts + (", tolerated by scope.json's volatility" if found else "")]
+        heading = "## ✅ Aligned" if answer["aligned"] else "## ✅ Within tolerance"
+        blocks = [heading, counts + (", tolerated by scope.json's volatility" if found else "")]
         code = 0
     else:
         level = "warning" if advisory else "error"
@@ -144,8 +150,8 @@ def _verdict(answer: dict, advisory: bool) -> tuple[list[tuple], list[str], int]
             (level, VIOLATION.format(**v, sha=v["commit"][:7], names=", ".join(v["owners"]) or "none"), v["path"])
             for v in violations
         ]
-        # lists differences beside a violation as warnings: the answer has one aligned value, not
-        # one per list, so the reporter cannot tell whether they are tolerated or are drift
+        # lists differences beside a violation as warnings: the answer has one within_tolerance value,
+        # which the violation makes false, so the reporter cannot tell whether they are tolerated
         doubt = " (may be within scope.json's volatility)" if violations else ""
         # leaves a REMOVED element without a file, the answer cannot say the file still exists at head
         lines += [
