@@ -248,6 +248,16 @@ Revised 2026-11-20: the build order puts the language engine (its goal L1) in th
 
 ---
 
+## Wave 7: security
+
+Phase 6 build order group 7: the threat model and the NIST IR 8397 minimum checks. Not on the release path, except where a row says so.
+
+| ID | Item | Tier · Difficulty | Depends on | Touches | Done when | Epic |
+|---|---|---|---|---|---|---|
+| W7-1 | **Commit the threat model (Phase 6 build order step 7.1).** `docs/diagrams/threat-model.md`, at level 8, in OWASP's four steps: scope, threats (a STRIDE matrix, each T-id with its code location and model part), countermeasures (a strategy, a rank and a status per T-id; the human rules each one) and the assessment. Its two closer diagrams are `threat-model-hosted.md` and `threat-model-cli.md`. `tests/test_threat_model.py` fails when a route, a `drifter` subcommand or a workflow has no row in the entry-point table. A small change: no Epic. | Fable · Medium, plus Human for every ruling | none | `docs/diagrams/threat-model.md`, `threat-model-hosted.md`, `threat-model-cli.md`, `docs/diagrams/README.md`, `tests/test_threat_model.py`, `docs/README.md`, `GLOSSARY.md`, this file | The file exists and holds every T-id from T01 to T40; it has the four sections; every matrix row names its code location and its model part, and a fresh reviewer confirms each on disk; `pytest tests/test_threat_model.py` passes in CI, and is red when a route is added with no row. |  |
+
+---
+
 ## Not yet discussed: needs a decision before it gets a wave
 
 These come from the deviations docs but were not part of the 2026-11-05 session. Each row needs a ruling; once ruled, it moves into a wave with its own ID.

@@ -51,3 +51,29 @@ _Avoid_: verbosity (the parameter, not one of its values), mode
 **Rules admin**:
 An owner, in the ownership rules at the base, of the admin rule: the first rule whose pattern is exactly `models/ownership.json`. Only a rules admin may remove, insert, move or rewrite a rule; a rule's own owners may change that rule's owners, and anyone may add a rule after all the others.
 _Avoid_: admin list, gatekeeper, owner of ownership.json (a broader rule such as `models/**` does not make one)
+
+### Threat model
+
+**Trust level**:
+A set of rights the tool gives to parties it cannot tell apart further, such as an anonymous caller or a rules admin.
+_Avoid_: role, privilege, permission
+
+**Entry point**:
+One place where a request or data from outside comes into the tool: a route with its method, a `drifter` subcommand, or a workflow file. The module map's layer 1 names the modules that hold them.
+_Avoid_: endpoint, interface, attack surface (the sum of them)
+
+**Exit point**:
+One place where the tool hands data to something outside itself: a response, a file it writes, a log line, an outbound call.
+_Avoid_: output, sink
+
+**Asset**:
+Something an attacker wants to take, change or stop, such as the verdict or a check slot.
+_Avoid_: resource, target
+
+**Trust boundary**:
+A line that a request or data crosses from a less trusted party to a more trusted one.
+_Avoid_: seam (where a module's interface lives), perimeter
+
+**T-id**:
+The stable number of one threat, T01 upward; never reused, even after the threat is fixed.
+_Avoid_: threat number, risk id

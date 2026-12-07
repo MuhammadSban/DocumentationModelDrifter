@@ -1,0 +1,233 @@
+# Threat model
+
+Question: who can attack this tool, through which entry point, what do they gain, and what stops them?
+
+This page follows the four steps of OWASP's threat modeling process (community.owasp.org/Threat_Modeling_Process): scope, threats, countermeasures, assessment. It ranks at level 8 of the authority order in `CLAUDE.md`: `dependency.md` and `data-flow.md` outrank it, and where they disagree with this page, "Checked against the models" below says which side is wrong. The words trust level, entry point, exit point, asset, trust boundary and T-id are defined in `GLOSSARY.md`.
+
+Two pages hold the closer diagrams: `threat-model-hosted.md` for the hosted service, and `threat-model-cli.md` for the CLI and the Action.
+
+Keeping it true: a change that adds an entry point or moves a trust boundary updates this page in the same change. `tests/test_threat_model.py` fails when a route, a `drifter` subcommand or a workflow has no row under "Entry points". A T-id is never reused.
+
+## 1. Scope
+
+### Header
+
+| Field | Value |
+|---|---|
+| Commit modeled | `dbdbd76` (`origin/main`, 2026-12-06) |
+| Owner | Kaan Kanadasi |
+| Participants | Kaan Kanadasi; Claude (the writing session) |
+| Reviewer | A fresh reviewer agent for the code citations and the cross-check; Kaan Kanadasi for every ruling |
+
+### Layer 0: the context
+
+```mermaid
+flowchart TB
+    accTitle: Threat model, layer 0: the context and its trust boundaries
+    accDescr: Six trust boundaries around one tool. TB1 is the internet with no login: any caller or web page, Team 16's tester and a visitor's browser reach the hosted service through Railway's edge proxy. TB2 is the Railway container, one uvicorn process running as uid 10001, holding the hosted routes, the drifter core, the result store and the log lines. TB4 is GitHub: the service clones the analysed repository, whose content an attacker controls, and the browser polls api.github.com. TB6 is third-party origins: the browser loads a script from cdn.jsdelivr.net and fonts from Google Fonts, and the tester calls any public system URL. TB5 is the adopter's runner or developer machine, where a PR author pushes to a checkout that the CLI reads and writes; the GitHub Action is not built yet. TB7 is the operator plane: a maintainer sets Railway and GitHub settings, and a push to main is deployed once CI is green.
+
+    subgraph TB1["TB1: the internet, no login"]
+        Caller(["Any caller or web page<br/>TL1"])
+        T16(["Team 16's tester<br/>TL2"])
+        Browser(["A visitor's browser<br/>console, models page, tester page"])
+    end
+
+    subgraph TB6["TB6: third-party origins"]
+        CDN["cdn.jsdelivr.net<br/>Google Fonts"]
+        Target["Any public system URL<br/>a tester target"]
+    end
+
+    subgraph TB4["TB4: GitHub"]
+        Repo[("Analysed repository<br/>attacker-controlled, TL3")]
+        REST["api.github.com REST"]
+    end
+
+    Edge["Railway's edge proxy"]
+
+    subgraph TB2["TB2: the Railway container, one uvicorn process, uid 10001 (TL9)"]
+        Hosted["Hosted routes<br/>/system, the console, /tester"]
+        Core["drifter core<br/>parsers, glob, comparison, ownership"]
+        Store[("Result store<br/>the volume")]
+        Logs[("Log lines<br/>stdout")]
+    end
+
+    subgraph TB5["TB5: the adopter's runner or developer machine"]
+        Author(["PR author<br/>TL4"])
+        Checkout[("The adopter's checkout<br/>code, /models, history")]
+        CLI["drifter CLI<br/>check, init, update, report"]
+        Action["GitHub Action, drifter.yml<br/>not built yet"]
+    end
+
+    subgraph TB7["TB7: the operator plane"]
+        Op(["Maintainer<br/>TL8"])
+        Settings["Railway and GitHub settings<br/>env, volume, tags, branch protection"]
+        Main["A push to main<br/>deployed once CI is green"]
+    end
+
+    Caller & T16 & Browser -- HTTP --> Edge --> Hosted
+    Browser -- polls the head SHA --> REST
+    Browser -- loads script and fonts --> CDN
+    Hosted --> Core
+    Hosted -- clones, fetches blobs --> Repo
+    Hosted -- saves and reads runs --> Store
+    Hosted -- writes --> Logs
+    Hosted -- setup and test calls --> Target
+    Author -- pushes --> Checkout
+    CLI -- reads, and writes /models --> Checkout
+    Action --> CLI
+    Op --> Settings
+    Op --> Main
+    Settings -- env and volume --> Hosted
+    Main -- a new image --> Hosted
+
+    style Action stroke-dasharray: 6 4
+```
+
+A rounded box is a party, a cylinder is a store, a dashed box is not built yet. TB3 is not used: the ids follow the planning page, and an id is never reused.
+
+### Trust boundaries
+
+| ID | Boundary | What crosses it |
+|---|---|---|
+| TB1 | The internet, with no login | Every HTTP request to the hosted service. No route asks who is calling. |
+| TB2 | The Railway container: one uvicorn process as uid 10001 (`Dockerfile:33`) | Everything a request makes the process do. The parsers run inside it with no isolation of their own, so they are an attack surface, not a boundary. |
+| TB4 | GitHub | The bytes of an analysed repository, which its author controls, and the browser's calls to `api.github.com`. |
+| TB5 | The adopter's runner or developer machine | A PR author's commits, which the CLI reads, and the files the CLI writes. |
+| TB6 | Third-party origins | A script and fonts loaded by the browser, and the replies of a tester target. |
+| TB7 | The operator plane | Railway and GitHub settings, and a push to `main` that becomes the running image. |
+
+### External dependencies
+
+| ID | Dependency | What the tool relies on it for | Seen in |
+|---|---|---|---|
+| ED1 | Railway | The edge proxy, the container runtime, the volume, env vars, log storage | `Dockerfile:33`, `Source/GitHub_Connector/settings.py:57-71` |
+| ED2 | GitHub | git over HTTPS for clones; `api.github.com` from the browser; Actions runners for CI | `Source/GitHub_Connector/settings.py:27`, `Source/Frontend/index.html:377`, `.github/workflows/ci.yml` |
+| ED3 | The Docker base image and Debian packages | `python:3.12.16-slim-trixie`, plus `git` and `ca-certificates` from apt | `Dockerfile:3-8` |
+| ED4 | PyPI | `requirements.txt`, hash-locked in the image; `pyproject.toml` leaves `jsonschema` unpinned | `Dockerfile:23`, `pyproject.toml` |
+| ED5 | cdn.jsdelivr.net | mermaid 11.4.1, loaded by the models page | `Source/Frontend/model_viewer.py:63` |
+| ED6 | Google Fonts | The fonts of the tester page | `Source/Tester/page.html:8-10` |
+| ED7 | Third-party Actions | `actions/checkout@v4` and `actions/setup-python@v5`, pinned by tag | `.github/workflows/ci.yml:16-18` |
+
+### Trust levels
+
+| ID | Who | Note |
+|---|---|---|
+| TL1 | Anonymous internet caller | Includes any web page that drives a visitor's browser. No route asks for a login. |
+| TL2 | Team 16's tester | Has the same rights as TL1: the service cannot tell them apart. |
+| TL3 | Author of an analysed repository | Anyone who can push to a public GitHub repository; controls every byte the check reads. |
+| TL4 | PR author in an adopter's repository | May push commits; owns nothing under the rules. |
+| TL5 | Owner or rules admin in an adopter's repository | Named in `ownership.json` at the base. |
+| TL6 | Adopter's workflow | The runner and its `GITHUB_TOKEN`. Its entry point, `drifter.yml`, is not built yet. |
+| TL7 | Developer running the CLI | On their own machine, with their own file rights. |
+| TL8 | Maintainer | Holds this repository's GitHub settings and the Railway project. |
+| TL9 | Container process, uid 10001 | What every hosted request runs as, the parsers included (`Dockerfile:33`). |
+
+### Entry points
+
+"In the code" names each entry point exactly as the code does: a route as its method and path, a subcommand as `drifter NAME`, a workflow as its file. It is the only column `tests/test_threat_model.py` reads. A row with "—" there has no such name and is not checked by the test.
+
+| ID | In the code | What it is | Admits | Crosses | Where |
+|---|---|---|---|---|---|
+| EP1.1 | `POST /system/analyze` | Runs one check on a clone and saves the run | TL1, TL2 | TB1 | `Source/GitHub_Connector/api.py:106` |
+| EP1.2 | `POST /system/generate` | Returns the four `/models` files for a commit | TL1, TL2 | TB1 | `Source/GitHub_Connector/api.py:112` |
+| EP1.3 | `GET /system/analysis/{analysis_id:path}` | Serves a saved run | TL1, TL2 | TB1 | `Source/GitHub_Connector/api.py:118` |
+| EP1.4 | `GET /system/health` | Answers the warm-up call | TL1, TL2 | TB1 | `Source/GitHub_Connector/api.py:145` |
+| EP1.5 | `GET /system` | Lists the routes | TL1 | TB1 | `Source/GitHub_Connector/api.py:129` |
+| EP1.6 | `GET /system/openapi.json` | The OpenAPI document, registered by FastAPI | TL1 | TB1 | `Source/GitHub_Connector/api.py:55` |
+| EP1.7 | `POST /system/test/setup` | Opens the one course session | TL1, TL2 | TB1 | `Source/GitHub_Connector/course.py:205` |
+| EP1.8 | `GET /system/test/report` | Reports a session's coverage and frees the system | TL1, TL2 | TB1 | `Source/GitHub_Connector/course.py:214` |
+| EP1.9 | `GET /` | The console page | TL1 | TB1 | `Source/GitHub_Connector/api.py:158` |
+| EP1.10 | `GET /app.css` | The shared stylesheet | TL1 | TB1 | `Source/GitHub_Connector/api.py:164` |
+| EP1.11 | `GET /models/view` | Draws one commit's models as a page, on a clone | TL1 | TB1 | `Source/GitHub_Connector/api.py:170` |
+| EP2.1 | `POST /tester/test/setup` | Takes a tester seat and calls the target's setup | TL1 | TB1 | `Source/Tester/api.py:51` |
+| EP2.2 | `POST /tester/test/run` | Runs the pod tests against the target | TL1 | TB1 | `Source/Tester/api.py:112` |
+| EP2.3 | `GET /tester/test/report` | Returns a session's stored report | TL1 | TB1 | `Source/Tester/api.py:137` |
+| EP2.4 | `GET /tester/progress` | Returns the results decided so far | TL1 | TB1 | `Source/Tester/api.py:152` |
+| EP2.5 | `GET /tester` | The tester page | TL1 | TB1 | `Source/Tester/api.py:163` |
+| EP2.6 | `GET /tester/catalog` | Lists the tests and the preset targets | TL1 | TB1 | `Source/Tester/api.py:169` |
+| EP2.7 | `POST /tester/unit/{group}` | Runs one pytest group in a subprocess | TL1 | TB1 | `Source/Tester/api.py:179` |
+| EP3.1 | `drifter check` | Checks a commit of a local checkout | TL7; TL6 once `drifter.yml` exists | TB5 | `Source/drifter/cli.py:39` |
+| EP3.2 | `drifter init` | Writes the four `/models` files and the CODEOWNERS line | TL7 | TB5 | `Source/drifter/cli.py:43` |
+| EP3.3 | `drifter update` | Rewrites `structural.json` and `behavioral.json` | TL7 | TB5 | `Source/drifter/cli.py:52` |
+| EP3.4 | `drifter report` | Turns a saved answer into annotations and a job summary | TL7; TL6 once `drifter.yml` exists | TB5 | `Source/drifter/cli.py:60` |
+| EP4.1 | `.github/workflows/ci.yml` | Runs pytest, ruff and the import check on every pull request and every push | TL8, and any PR author | TB7 | `.github/workflows/ci.yml:5-7` |
+| EP5.1 | — | Repository content the check reads: source files, the four `/models` files, commit metadata | TL3, TL4 | TB4, TB5 | `Source/GitHub_Connector/fetch.py:266-277`, `Source/drifter/check.py:638` |
+| EP5.2 | — | Replies from a tester target URL | TL1: anyone can host one | TB6 | `Source/Tester/client.py:77-87` |
+| EP5.3 | — | `message` events posted to the console window | TL1: any window | TB1 | `Source/Frontend/index.html:874` |
+| EP5.4 | — | Environment variables and Railway settings | TL8 | TB7 | `Source/GitHub_Connector/settings.py:18-70`, `Source/GitHub_Connector/fetch.py:160-166` |
+| EP5.6 | — | A push to `main`, which Railway deploys once CI is green | TL8, and any PR author once their PR is merged | TB7 | `CLAUDE.md` R3; `.github/workflows/ci.yml:5-7` |
+| EP5.5 | — | `Frontend/ui.py`, the local console proxy on 127.0.0.1 | TL7 | TB5 | `Source/Frontend/ui.py:52-54` |
+| EP6 | — | `drifter.yml`, its cache and its token: not built yet. Each gets its own row, and the threats are re-run, when it lands | TL6 | TB5 | — |
+
+### Exit points
+
+| ID | Exit point | Where |
+|---|---|---|
+| XP1 | HTTP responses: results, error bodies, the HTML pages | `Source/GitHub_Connector/api.py:66-74`, `:244` |
+| XP2 | Outbound git to GitHub | `Source/GitHub_Connector/fetch.py:284-288` |
+| XP3 | Outbound tester calls to a target URL | `Source/Tester/client.py:77-81` |
+| XP4 | Run files in the result store | `Source/GitHub_Connector/runs.py:41-42` |
+| XP5 | Log lines on stdout | `Source/Tester/client.py:100`; uvicorn's access log |
+| XP6 | The pytest subprocess and its returned output | `Source/Tester/unit_tests.py:32-37` |
+| XP7 | The CLI's stdout and exit code | `Source/drifter/cli.py:140-143`, `:78` |
+| XP8 | The CLI's writes: the `/models` files and CODEOWNERS | `Source/drifter/cli.py:137`, `:119` |
+| XP9 | The reporter's output: workflow commands and the job summary | `Source/drifter/report.py:59-66` |
+| XP10 | The browser's calls to GitHub REST, the CDN and Google Fonts, and `postMessage` to the parent window | `Source/Frontend/index.html:377`, `Source/Frontend/model_viewer.py:63`, `:236` |
+
+### Assets
+
+| ID | Asset | Who wants it |
+|---|---|---|
+| A1 | The verdict: a true `aligned` and a complete list of differences and violations | TL4, to pass a change unseen |
+| A2 | The rules in `/models`: `ownership.json` and `scope.json` | TL4 |
+| A3 | The hosted service's capacity: 2 check slots, the thread pool, CPU, memory, temp disk | TL1, TL3 |
+| A4 | Saved runs in the result store | TL1 |
+| A5 | Sessions: the one course session, the 50 tester seats | TL1 |
+| A6 | Secrets: none baked in today; Railway env vars, and later an adopter's `GITHUB_TOKEN` | TL1, TL3, TL4 |
+| A7 | The developer's or runner's working tree | TL3, TL4 |
+| A8 | The supply chain: the image, the lock file, the Actions, the release | anyone upstream |
+| A9 | The operator plane: Railway and GitHub settings, tags, branch protection | TL1, TL4 |
+| A10 | The record of who asked for what | any attacker, to deny it |
+| A11 | A visitor's browser on our origin | TL1, TL3 |
+| A12 | The container's network position | TL1 |
+
+### Open assumptions
+
+| ID | Assumption | Status | Decides |
+|---|---|---|---|
+| OA1 | Railway's memory limit for the container | open | T04's rank |
+| OA2 | Whether Railway's edge sets an `X-Forwarded-For` the service can trust | open | T07's per-client cap |
+| OA3 | Railway's edge body-size cap | open | T36 |
+| OA4 | Whether env vars beyond the `RAILWAY_*` and `DRIFTER_*` ones are set | open | T16 |
+| OA5 | The repository's visibility | checked: public (Kaan Kanadasi, on GitHub, 2026-12-06) | T16, T24 |
+
+### Checked against the models
+
+Every box and flow of the three threat diagrams, against `dependency.md` and `data-flow.md`. "Gap in the models" means the models do not draw the part; neither model is a deployment view, so most gaps are by their question, not an error.
+
+| Part or flow here | In the models | Verdict |
+|---|---|---|
+| Hosted routes | `dependency.md`: "Hosted /system", and layer 1 `GitHub_Connector.api` and `Tester` | matches; the model's box names 4 routes and the text adds the console and the pages, so it is coarser, not wrong |
+| drifter core | `dependency.md`: "The system behind the entry points"; `data-flow.md`: `drifter.check` | matches |
+| Result store | both models: "Result store, hosted only" | matches |
+| Analysed repository, and the clone | both models: "Analysed repository", "Git reader: fresh clone from GitHub" | matches |
+| drifter CLI and the adopter's checkout | both models: "drifter CLI", "Git reader: local checkout" | matches |
+| GitHub Action, dashed | `dependency.md`: "GitHub Action, Phase 5, not built yet", dashed | matches |
+| Team 16's tester, any caller | `dependency.md`: "Tester, ours or Team 16's" | matches; the model has no anonymous caller because it asks who is meant to call, not who can |
+| Tester target, and the tester's outbound calls | `dependency.md` layer 1: `Tester`, "its HTTP client" | matches the module map; no model draws the flow |
+| Railway's edge proxy, the container, uid 10001 | not drawn | gap in the models |
+| Log lines | not drawn | gap in the models |
+| The browser, cdn.jsdelivr.net, Google Fonts, api.github.com from the browser | `dependency.md` names `Frontend` as "the pages" only | gap in the models |
+| The operator plane and a push to `main` | not drawn; `CLAUDE.md` R3 states the deploy rule | gap in the models |
+
+## 2. Threats
+
+Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it.
+
+## 3. Countermeasures
+
+Filled in after the last round.
+
+## 4. Assessment
+
+Filled in last.

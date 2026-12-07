@@ -14,9 +14,13 @@ The first three are the system models: the same system seen as its parts, its da
 
 ## How much a model counts
 
-Every model in this folder is level 6 of the authority order in `CLAUDE.md`: below the course PDF, the pod contract, the rulings, the invariants and the spec (`docs/base/specifications.md`), and above the current Epic. Where a model and the spec disagree, the spec wins and the model is fixed in the same change. A change to a part, a flow or a run state updates its model in the same PR (rule R6).
+Each of the five models above is level 6 of the authority order in `CLAUDE.md`: below the course PDF, the pod contract, the rulings, the invariants and the spec (`docs/base/specifications.md`), and above the current Epic. Where a model and the spec disagree, the spec wins and the model is fixed in the same change. A change to a part, a flow or a run state updates its model in the same PR (rule R6).
 
 `data-flow.md` and `behavior.md` are drawn from the code: each ends with a table, "Premises, verified", that names the source line of every state, status code and limit. When one of those lines changes, the table says which drawing to check.
+
+## Also here: the threat model
+
+`threat-model.md` asks who can attack the tool, through which entry point, and what stops them, in OWASP's four steps: scope, threats, countermeasures, assessment. `threat-model-hosted.md` and `threat-model-cli.md` hold its two closer diagrams. The three pages are level 8 of the authority order, not level 6: the five models outrank them, and each page lists where it was checked against them. `tests/test_threat_model.py` fails when a route, a `drifter` subcommand or a workflow has no row in its entry-point table.
 
 ## What is not here
 
