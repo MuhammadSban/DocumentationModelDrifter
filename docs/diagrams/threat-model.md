@@ -231,7 +231,34 @@ Every box and flow of the three threat diagrams, against `dependency.md` and `da
 
 ## 2. Threats
 
-Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it. "Where" is the code the threat lives in; "Model part" is the part or flow of `dependency.md` or `data-flow.md` it attaches to. Paths are under `Source/`.
+Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it. The ids run from T01 to T43 without T42: T42 was proposed in round 5 and not recorded, and its number is not reused. "Where" is the code the threat lives in; "Model part" is the part or flow of `dependency.md` or `data-flow.md` it attaches to. Paths are under `Source/`.
+
+### STRIDE per element
+
+Each element of the three diagrams, with the STRIDE letters that apply to its type: S and R for an external entity, all six for a process, T, R, I and D for a store, T, I and D for a flow. A letter has a T-id, or one line saying why it has none.
+
+| Element or flow | Type | Letters with a T-id | Letters with none, and why |
+|---|---|---|---|
+| Any caller or web page | external entity | S: T13. R: T13, T29 | — |
+| PR author or repository owner | external entity | S: T01 | R: git keeps each commit with its author; a forged author is T01 |
+| Analysed repository | external entity | S: T38 | R: a check names its commit by SHA, which fixes the content |
+| Hosted routes, `GitHub_Connector.api` | process | T: T27, T28, T34. R: T29. I: T15, T28, T39. D: T07, T10, T34, T36 | S: no route takes an identity. E: no privileged route exists |
+| `analysis` and `fetch`, the hosted check | process | T: T30. R: T29. I: T16, T30. D: T04, T06, T07. E: T19 | S: it takes no identity; the clone URL is built from a validated name |
+| The drifter core: parsers, glob, comparison, ownership | process | S: T01, T38. T: T02, T03, T33, T38, T41. D: T05, T31. E: T02 | R: the core keeps no record; the hosted record is T29. I: it reads only the repository it is given and returns only what differs in it |
+| Tester and its client | process | S: T13. T: T34. R: T13. I: T11, T15. D: T10, T12. E: T11 | — |
+| pytest subprocess | process | I: T15, T16. D: T14 | S, T, R, E: the caller chooses only a group name, and the subprocess runs the image's own tests as the service's own user |
+| CLI | process | T: T20, T33. R: T32. D: T05, T31, T32 | S: it runs as the developer and takes no identity. I: it prints only what it read from the developer's own checkout. E: it runs with the developer's own rights; a write outside the checkout is T20 |
+| Reporter | process | T: T21 | S, R, I, D, E: it reads one saved answer and prints; it holds no identity, record, secret or privilege |
+| The Action, `drifter.yml`, not built yet | process | S: T01. T: T23, T40. I: T22, T37. E: T22, T40 | R, D: judged when the workflow lands (EP6) |
+| CI and the deploy, `ci.yml` and a push to `main` | process | T: T24. E: T43 | S, R, I, D: the human judges the path to `main` secure enough, by R3 and R4; T42 was proposed for it and not recorded |
+| Result store | store | T: T17, T18. R: T29. I: T18. D: T35 | — |
+| Log lines | store | R: T29. I: T15, T16 | T: only Railway access can edit them. D: they go to stdout, and their storage is Railway's |
+| Sessions | store | I: T39. D: T08, T09, T39 | T: a session holds only an id and a time, both set by setup. R: T29 covers the missing record of callers |
+| The rules in `/models` | store | T: T02, T03, T41 | R: git keeps each change with its author. I: the files are public in the repository. D: a broken file gives no verdict, never a wrong one (OWN-1) |
+| Repository to clone | flow | D: T04, T06 | T: git checks each object against its hash, and the commit is named by SHA. I: public repositories only |
+| Tester to target | flow | I: T11. D: T12 | T: the tester sends fixed bodies and treats each reply as the target's own, untrusted answer |
+| Browser to CDN, Google Fonts and GitHub REST | flow | T: T25 | I: the pages hold no secret. D: a missing file leaves a diagram undrawn or a font replaced |
+| Console and a framing or framed window | flow | T: T26 | I: the message carries two numbers and no secret. D: the listener reads two numbers and redraws |
 
 ### The threats
 
@@ -252,6 +279,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T13 | Our tester sends POSTs to any public URL on request, from our address | S, R | EP2.1, EP2.2 | `Tester/api.py:64-65`, `test_setup`; `Tester/client.py:70-81`, `call` | `dependency.md` layer 1: `Tester`, "its routes, its HTTP client and its tests" |
 | T14 | Back-to-back `POST /tester/unit/{group}` calls keep one CPU busy with a pytest subprocess for as long as the caller keeps asking | D | EP2.7 | `Tester/api.py:179-189`, `unit`; `Tester/unit_tests.py:26-37`, `run_group`; `:23`, `TIMEOUT` | none: the pytest subprocess is a gap in the models; `dependency.md` layer 1 names `Tester`, "its tests" |
 | T15 | Tester errors return internal text: the exception's type and message from a run that aborted, and the last 300 characters of pytest's stderr | I | EP2.2, EP2.7 | `Tester/api.py:130-132`, `test_run`; `Tester/unit_tests.py:44-45`, `run_group` | `dependency.md` layer 1: `Tester` |
+| T16 | A future credential in the environment leaks through git, pytest's stderr or the logs: git and the pytest subprocess inherit every variable, and pytest's stderr tail is returned to the caller (T15) | I | EP5.4 | `GitHub_Connector/fetch.py:160-161`, `self.env = {**os.environ, ...}`; `Tester/unit_tests.py:36`, `env={**os.environ, ...}` | `dependency.md`: "Git readers, the only parts that run git"; no model draws the pytest subprocess |
 | T17 | A run file is overwritten or edited after it was saved, so a later GET serves a changed result | T | EP1.1; EP5.4 for an operator | `GitHub_Connector/runs.py:32-44`, `save`, which refuses an id that exists at `:37-38`; ids come from `GitHub_Connector/analysis.py:124` | `data-flow.md`: "Result store", premise "A run is saved once, as one file named by its id" |
 | T18 | Path traversal through the analysis id: `GET /system/analysis/{analysis_id:path}` takes slashes, so a crafted id could name a file outside the store | T, I | EP1.3 | `GitHub_Connector/api.py:118-121`, `get_analysis`; `GitHub_Connector/runs.py:14`, `ANALYSIS_ID`, checked in `load` at `:49` | `data-flow.md`: "GET /system/analysis/id serves them again" |
 | T19 | Repository content makes git run a command, through a hook, a filter or a config value | E | EP5.1 | `GitHub_Connector/fetch.py:170-173`, `_Git.run`, and `:282-288`, `_clone`, with no checkout; `drifter/check.py:641`, the local reader's git call | `dependency.md`: "Git readers, the only parts that run git" |
@@ -259,6 +287,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T21 | A file name or a message forges workflow commands in the reporter's output, by ending the line and starting a command of its own | T | EP5.1, through EP3.4 | `drifter/report.py:214-222`, `_command`, which escapes `%`, CR and LF, and `:` and `,` in a property | `data-flow.md`: the row `answer`, "saved to a file, the input of `drifter report`" |
 | T22 | `drifter.yml` misused: called from `pull_request_target`, an input pasted into a shell line, or a token that checkout leaves on disk for later steps | E, I | EP6 | `drifter.yml`, which step 4.2 adds; not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T23 | The Action resolves `jsonschema` and its dependencies unpinned at every run, so a compromised or broken release reaches every adopter at once | T | EP6; ED: PyPI | `pyproject.toml:11`, `dependencies`, where `jsonschema` has no version | no model draws packaging |
+| T24 | A moved action tag, a re-pushed image tag or a dependency with a known CVE | T | EP4.1; ED: GitHub Actions, Docker Hub, PyPI | `.github/workflows/ci.yml:16`, `actions/checkout@v4`, and `:18`, `actions/setup-python@v5`; `Dockerfile:3`, the base image by tag | no model draws the supply chain |
 | T25 | A compromised file on a third-party origin runs script on our origin. Second where: the tester page loads a stylesheet from Google Fonts, which can restyle the page but cannot run script | T | XP10 | `Frontend/model_viewer.py:63`, `MERMAID`, a module from cdn.jsdelivr.net with the version pinned and no integrity check. Second where: `Tester/page.html:8-10` | no model draws what the browser loads from other origins |
 | T26 | Any window posts a `level` message to the console, which does not check where it came from | T | EP5.3 | `Frontend/index.html:874-880`, the `message` listener | no model draws what the browser loads from other origins |
 | T27 | Stored XSS on the models page through an id, a path or an email taken from the repository | T | EP5.1, through EP1.11 | `Frontend/model_viewer.py`, `render`, which escapes values, and `:817`, mermaid's `securityLevel: "strict"` | `dependency.md` layer 2: `Frontend`, "the pages" |
@@ -276,6 +305,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T39 | Anyone who knows the active session id reads the session's report, which also releases the session for the next setup | I, D | EP1.8 | `GitHub_Connector/course.py:182-190`, `Sessions.report` | `dependency.md` layer 2: `GitHub_Connector.course`, "sessions" |
 | T40 | A pull request edits the adopter's caller workflow so drifter never runs, and keeps a job of the same name, so the required check still passes | T, E | EP6 | the adopter's repository, its caller workflow; nothing in our code can stop it, and `drifter.yml` is not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T41 | A change to `ownership.json` hidden in a merge commit passes when an author allowed to make it changed the same file in the range: the rules judge reads no merge commit's own changes | T | EP5.1, through EP3.1, EP1.1 | `drifter/check.py:296-311`, `check_rules`, where `judged = touching or [merges]`; `:277-279`, in `check_ownership`, "a merge is never judged" | `data-flow.md`: the box "Ownership check", with "a change to the rules: the rules judge" |
+| T43 | A pull request from a fork runs its own code in our CI | E | EP4.1 | `.github/workflows/ci.yml:5-10`: the trigger is `pull_request`, not `pull_request_target`, and `permissions` is `contents: read`; the workflow uses no secret | no model draws CI |
 
 ## 3. Countermeasures
 
@@ -298,6 +328,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T13 | Low | accept, for now. The fix is a token on `/tester/*` (D7.1 option c) or a list of allowed targets, decided after the tag with T07 | Kaan Kanadasi, 2026-12-06 | none: step 7.12's card names no change for it | partly mitigated: non-public targets are refused, no redirect is followed and the bodies are fixed | `tests/tester/test_client.py::test_guard_sends_nothing_to_a_refused_target` |
 | T14 | Medium | mitigate: keep each group's result in memory after its first run, since the tests run against the deployed code and cannot change until the next deploy. This does not depend on D7.1 | — | 7.12 | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
 | T15 | Low | mitigate | — | 7.12 | not mitigated | — |
+| T16 | Medium | mitigate | — | 9.4 and 9.5, neither on the release path | not mitigated; no credential is set today, so nothing leaks yet | — |
 | T17 | Low | mitigate | — | 9.2 | partly mitigated: `save` refuses an existing id and no route writes to one; no test holds the guard, and whoever has Railway access can still edit a file | — |
 | T18 | Low | mitigate | — | 7.10 | partly mitigated: `load` matches the id against `^an-[0-9a-f]{32}\Z` before it touches the disk; no test holds the guard | — |
 | T19 | Low | mitigate | — | 9.4 | partly mitigated: the clone has no checkout and git runs with no credential helper; no test holds it | — |
@@ -305,6 +336,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T21 | Medium | mitigate | — | 4.1, merged | fully mitigated | `tests/drifter/test_report.py::test_a_path_holding_a_forged_command_gives_exactly_the_escaped_annotations`; `::test_a_no_verdict_message_is_escaped_and_its_code_is_not` |
 | T22 | Medium | mitigate | — | 7.6, in the same PR as 4.2, a release gate | not mitigated; there is nothing to attack until 4.2 lands | — |
 | T23 | Medium | mitigate | — | 7.7, a release gate | not mitigated for the CLI; the service image is hash-locked (`Dockerfile:23`) | — |
+| T24 | Medium | mitigate | — | 7.4, not on the release path | partly mitigated: both requirements files are hash-locked and the image installs with `--require-hashes` (`Dockerfile:23`) | — |
 | T25 | Low | accept, for now (D7.5 option a). Looked at again if the console or the tester ever gets a session or a token | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: mermaid's version is pinned; there is no integrity check | — |
 | T26 | Low | accept | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: only two numbers are read, and they move a slider | — |
 | T27 | Low | mitigate | — | 7.10 | partly mitigated: values are escaped and mermaid runs strict; no test holds it | — |
@@ -322,6 +354,32 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T39 | Low | accept, for T08's reason: the fix would need a credential for the tester, a contract change the human decided against | Kaan Kanadasi, 2026-12-06 | none | not mitigated | — |
 | T40 | High | transfer, to the adopter's GitHub settings | — | 4.4, the adopter docs. One line on protecting the caller workflow belongs in REL-2's adopt section, which gates the tag | not mitigated | — |
 | T41 | Low | accept (OWN-7): left to required review of `/models/` on GitHub (CODEOWNERS); step 4.4 documents it and says to keep the admin rule short | Kaan Kanadasi, 2026-12-06 (OWN-7) | none | not mitigated | — |
+| T43 | Low | accept | Kaan Kanadasi, 2026-12-07 | none | partly mitigated: the trigger and the read-only token are the guard; no test holds it | — |
+
+### Threat profile
+
+42 threats are recorded, T01 to T43 without T42. Status on `main` at the modeled commit:
+
+| Status | Count | T-ids |
+|---|---|---|
+| Not mitigated | 23 | T01, T03, T04, T05, T07, T09, T10, T15, T16, T20, T22, T23, T28, T31, T32, T34, T35, T36, T37, T38, T39, T40, T41 |
+| Partly mitigated | 17 | T06, T08, T11, T12, T13, T14, T17, T18, T19, T24, T25, T26, T27, T29, T30, T33, T43 |
+| Fully mitigated | 2 | T02, T21 |
+
+| Rank | Count | T-ids |
+|---|---|---|
+| High | 9 | T01, T02, T03, T04, T07, T10, T31, T33, T40 |
+| Medium | 12 | T05, T08, T11, T14, T16, T20, T21, T22, T23, T24, T32, T35 |
+| Low | 21 | T06, T09, T12, T13, T15, T17, T18, T19, T25, T26, T27, T28, T29, T30, T34, T36, T37, T38, T39, T41, T43 |
+
+| Strategy | Count | T-ids |
+|---|---|---|
+| Mitigate | 30 | T02, T03, T04, T05, T06, T10, T11, T12, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T27, T28, T29, T30, T31, T32, T33, T34, T36, T37, T38 |
+| Accept | 11 | T01, T07, T08, T09, T13, T25, T26, T35, T39, T41, T43 |
+| Transfer | 1 | T40 |
+| Eliminate | 0 | — |
+
+Open at the tag, at rank High: T04, T07 and T10, on the hosted service only, and T01 and T40, which the adopter's GitHub settings cover and REL-2's adopt section must name. T03, T31 and T33 are closed by release gates (8.4, 8.6, 7.9, 4.2, 7.6).
 
 ### Notes for the fixing steps
 
@@ -345,4 +403,32 @@ What a later step must respect when it carries out a fix. Each is the human's, 2
 
 ## 4. Assessment
 
-Filled in last.
+What this model holds, and how it was checked.
+
+| Deliverable | Where | State |
+|---|---|---|
+| Diagrams | Layer 0 above; `threat-model-hosted.md`; `threat-model-cli.md` | three diagrams, each checked against `dependency.md` and `data-flow.md` in its "Checked against the models" table |
+| Threat list | "The threats" | 42 threats, each with its STRIDE letters, its entry point, its code location and its model part |
+| STRIDE coverage | "STRIDE per element" | every letter that applies to an element has a T-id or one line saying why not |
+| Control list | "Countermeasures" and "Threat profile" | every T-id has a rank, a strategy, a fixing step or the name of who accepted it, and a status |
+
+Checks run at the modeled commit:
+
+| Check | Result |
+|---|---|
+| The card's Done line: every T-id from T01 to T40 appears in this file | passes; T41 and T43 are added, and T42 was proposed and not recorded |
+| `pytest tests/test_threat_model.py` | passes: 18 routes, 4 subcommands and 1 workflow each have a row under "Entry points", and a fake route is reported |
+| Every `file:line` citation opened on disk after `main` moved to `44a6e43` | done by the writing session; the reviewer's own pass is below |
+| Review by a fresh agent with no context | REVIEW-PENDING |
+
+Still open, and what each waits for:
+
+| Item | Waits for |
+|---|---|
+| OA1 to OA4 and OA6 | a look at the Railway dashboard |
+| D7.3, for T04 | the measurement of step 7.11 |
+| The storage alert (T35) and Under Attack Mode (T07, T10) | someone confirming in the Railway dashboard or its CLI that our plan has them; both are marked unverified |
+| The thirteen "Notes for the fixing steps", for the build order page | the human, who edits that page |
+| EP6, `drifter.yml` | step 4.2; its threats (T22, T23, T37, T40) are re-run when it lands |
+
+What this model does not do: it ranks by OWASP's qualitative questions, not by a score; it tests no attack beyond the two timings quoted under T05 and T31; and its test checks that each entry point has a row, not that a row is still true.
