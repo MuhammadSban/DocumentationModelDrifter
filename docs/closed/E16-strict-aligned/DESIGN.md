@@ -1,6 +1,6 @@
 # Strict aligned, and the tolerance as within_tolerance
 
-Epic: `docs/epics/E16-strict-aligned/EPIC.md`
+Epic: `docs/closed/E16-strict-aligned/EPIC.md`
 
 ## Intended structure
 

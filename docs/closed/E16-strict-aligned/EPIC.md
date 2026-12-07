@@ -1,6 +1,6 @@
 # E16: Strict aligned, and the tolerance as within_tolerance
 
-Status: ratified · Owner: Enrique Serrano Cuadrado, with Claude (Opus 5.5)
+Status: closed · Owner: Enrique Serrano Cuadrado, with Claude (Opus 5.5)
 
 W-row: W0-9 in `docs/state/WORK-ITEMS.md` · Branch: `E16-strict-aligned`
 
