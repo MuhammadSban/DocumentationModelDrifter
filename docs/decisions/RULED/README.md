@@ -51,3 +51,4 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | TM-1 | course.py's two session maps are not capped (T09); a restart is the recovery | TM-1-course-session-maps-are-not-capped.md |
 | TM-2 | A level message from any window is accepted (T26) | TM-2-level-messages-from-any-window-are-accepted.md |
 | TM-3 | A fork's pull request running in CI is accepted (T43); ci.yml stays on pull_request with a read-only token | TM-3-fork-pull-requests-run-in-ci.md |
+| CLI-1 | In drifter check, init and update every error that is not a drift_error prints one line to stderr, nothing to stdout, and exits 2 (step 7.8: T32, the CLI's part of T05); init's refusals keep exit 1; no contract change | CLI-1-a-crash-exits-2.md |

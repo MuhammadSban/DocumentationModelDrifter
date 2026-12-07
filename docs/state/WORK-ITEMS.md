@@ -30,7 +30,7 @@ Read this first after a memory loss. It wins over what an agent remembers. Direc
 - **Parked: W1-4, committing `/models` for this repository.** It is not next. It needs an `ownership.json` that names owners for this repository's files, and the human has not decided whether to have one (2026-11-21).
 - **Done 2026-11-21: W1-6 (step 0.5), minimal CI.** `pytest` and `ruff` run on every PR and every push to `main`, and Railway waits for them (PR #44, PR #46; proof in the W1-6 row).
 - **Done 2026-11-22: W0-6 (step 1.1), Epic E07.** The auditor passed every Done line at `02a7133` and the human accepted (PR #65; Epic `docs/closed/E07-who-writes-models/EPIC.md`). W1-6 also unblocks W3-1 and W4-3: their Depends on column names only W1-6.
-- **Blocked on the human:** CLI-1, the CLI's exit code on a git failure. Its row, and every other open call, are in `docs/decisions/OPEN-DECISIONS.md`. W0-7, the ownership ruling, was ruled on 2026-11-24 (`docs/decisions/RULED/W0-7-self-grant-hole.md`).
+- **Ruled 2026-12-07: CLI-1** (`docs/decisions/RULED/CLI-1-a-crash-exits-2.md`): in `drifter check`, `init` and `update` any error that is not a `drift_error` exits 2 with one line on stderr; built by W7-8, Epic E17. Every open call is in `docs/decisions/OPEN-DECISIONS.md`. W0-7, the ownership ruling, was ruled on 2026-11-24 (`docs/decisions/RULED/W0-7-self-grant-hole.md`).
 - **Where the work is:** steps 0.1, 0.2a, 0.2b, 0.3a, 0.3b, 0.4a, 0.4b and 0.5 are on `main` since PR #44 and PR #46 (2026-11-21). Step 0.6a is on `main` since PR #48, merged as `96b6c1f` (2026-11-21). Step 0.6b is in PR #50 (2026-11-21).
 
 ## Do not yet
