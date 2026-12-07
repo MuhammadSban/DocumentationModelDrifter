@@ -231,6 +231,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T07 | Slot hogging: any caller keeps both check slots busy with slow repositories, and every other check waits out its 80 s deadline and answers 500 | D | EP1.1, EP1.2, EP1.11 | `GitHub_Connector/analysis.py:70-82`, `slot_until`; `GitHub_Connector/settings.py:43`, `max_concurrent` | `data-flow.md`: the hosted way in, premise "`analyze` takes its deadline at arrival, validates, waits for a slot" |
 | T08 | Anyone holds the single course session for 720 s by opening it and never reading its report | D | EP1.7 | `GitHub_Connector/course.py:168-180`, `Sessions.open`; `:31`, `RELEASE_AFTER` | `dependency.md` layer 2: `GitHub_Connector.course` |
 | T10 | The 40-thread pool fills and every sync route stalls. Path 1: 40 tester setups or runs aimed at a slow target, each holding a thread for up to 90 s. Path 2: 40 analyze calls waiting for a slot, each holding a thread for up to 80 s | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.11 | Path 1: `Tester/api.py:64-65`, `test_setup`, and `:127`, `test_run`; `Tester/client.py:16`, `CALL_TIMEOUT`; `Tester/api.py:32`, `MAX_SESSIONS`. Path 2: `GitHub_Connector/analysis.py:74`, `slot_until` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api`; no model draws the thread pool |
+| T14 | Back-to-back `POST /tester/unit/{group}` calls keep one CPU busy with a pytest subprocess for as long as the caller keeps asking | D | EP2.7 | `Tester/api.py:179-189`, `unit`; `Tester/unit_tests.py:26-37`, `run_group`; `:23`, `TIMEOUT` | none: the pytest subprocess is a gap in the models; `dependency.md` layer 1 names `Tester`, "its tests" |
 
 ## 3. Countermeasures
 
@@ -238,9 +239,10 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 
 | T-id | Rank | Strategy | Accepted by | Fixing step | Status today | Proof |
 |---|---|---|---|---|---|---|
-| T07 | High | accept, for now | Kaan Kanadasi, 2026-12-06 | none yet; addressed after the tag, in build order group 7 | partly mitigated: one hold ends at 80 s and health stays up; nothing caps one caller's share | `tests/connector/test_slots.py::test_slot_wait_past_the_deadline_is_analysis_failed` |
-| T08 | Medium | accept; no contract change | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
+| T07 | High | accept, for now | Kaan Kanadasi, 2026-12-06 | none yet. Addressed after the tag, in build order group 7: the check of OA2 and the per-client cap are decided then, under D7.1 with step 7.12 | not mitigated: nothing caps one caller's share. One hold does end at 80 s, and health stays up | `tests/connector/test_slots.py::test_slot_wait_past_the_deadline_is_analysis_failed` shows the 80 s end, not a fix |
+| T08 | Medium | accept. The fix would need a contract change with Team 16, and the human decided against changing the contract; the course PDF allows one active session at a time with a 409 (page 7, "Session state and concurrency") | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
 | T10 | High | mitigate | — | 5.4, which covers both paths | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
+| T14 | Medium | mitigate | — | 7.12, whose card names no change for T14 today: the fix depends on D7.1 option c, a token on `/tester/*`, decided after the tag together with T07. The course PDF permits authentication if graders and podmates are told how to get access (page 7, "Access") | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
 
 ## 4. Assessment
 
