@@ -256,7 +256,7 @@ What a later step must respect when it carries out a fix. Each is the human's, 2
 | 7.12 | T14 | For the build order page: the step's card names no change for T14 today and should gain this one: keep each pytest group's result in memory after its first run. |
 | 7.12 | T34 | The card answers a non-JSON request with 415. The course PDF lists 400 for invalid requests and does not mention 415 (page 7, "Errors"). Check the pod contract before 7.12 is built. Checked at the modeled commit: `docs/contract/pod-contract.md` §7 lists only 400, 404 and 500 for the project routes, "400 `INVALID_REQUEST` (never 422)", and neither OpenAPI file in `docs/contract/` names 415; `pod-tester.openapi.yml` gives 400 for an invalid `POST /test/setup`. So 415 is outside the contract as written, and the contract outranks the card. |
 | 7.12 | T09 | The cap on `course.py`'s two maps must be large enough that a report still to be read is never dropped: the course PDF says to keep target state and coverage available through the suite and coverage retrieval (page 7, "Sessions"). |
-| 7.12 or a new step | T35 | For the build order page: no step carries T35 yet; step 7.12 or a new step should. Its terms are D7.8. |
+| 7.12 or a new step | T35 | For the build order page: no step carries T35 yet; step 7.12 or a new step should. Its terms are D7.8. The contract wording the human proposes, one sentence added after "Saved results are durable ..." in `docs/contract/pod-contract.md` §1: "A system may keep only its newest N results; an older one is then answered as an unknown id, 404 `ANALYSIS_NOT_FOUND`." No route, JSON or test changes. |
 
 ## 4. Assessment
 
