@@ -26,6 +26,14 @@ Found while planning build order step 0.6b. Detail: the design doc of the system
 |---|---|---|---|---|---|
 | CLI-1 | Is it a defect that `drifter check`, `init` and `update` end with a traceback and exit 1 on a git failure, such as an unknown commit or a folder that is no checkout? Exit 1 is also the code for drift, and spec AC-08 gives exit 2 to a check with no verdict. | 1: leave it. 2: catch the git failure, print a one-line message and exit 2. Recommended: 2, as a small change with a failing test first. | none yet | nothing yet | 2026-11-21 |
 
+## The threat model
+
+Found while committing the threat model (build order step 7.1). Detail: `diagrams/threat-model.md`, row T04 and its note under "Notes for the fixing steps".
+
+| ID | Question | Options + recommendation | Epic | Blocks | Since |
+|---|---|---|---|---|---|
+| D7.3 | Which limits bound what a check reads into memory (T04), and which code does a refusal for the total carry? | a: a per-file cap only. b: also a cap on total in-scope bytes, reported as `FILE_TOO_LARGE` with a new message; this needs a wording note in `contract/pod-contract.md` §9, because `contract/pod-contract.openapi.yml` describes the code as "an in-scope file is over 1 MB". c, a new no-verdict code, is out: the human ruled it out on 2026-12-06. The human decides between a and b when step 7.11 is planned, after its measurement. | none yet | build order step 7.11 | 2026-12-06 |
+
 ## Not yet in a wave
 
 Detail for each: `state/WORK-ITEMS.md`, "Not yet discussed".

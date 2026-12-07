@@ -231,7 +231,7 @@ Every box and flow of the three threat diagrams, against `dependency.md` and `da
 
 ## 2. Threats
 
-Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it. The ids run from T01 to T43 without T42: T42 was proposed in round 5 and not recorded, and its number is not reused. The ids D7.1 to D7.8 are decision ids of the Phase 6 build order page. D7.4 is filed in `docs/decisions/RULED/`; D7.1, D7.2, D7.5 and D7.8 are drafted for the human to file, and only D7.3 is open. TM-1, TM-2 and TM-3 are the drafted rulings for the accepted risks T09, T26 and T43. "Where" is the code the threat lives in; "Model part" is the part or flow of `dependency.md` or `data-flow.md` it attaches to. Paths are under `Source/`.
+Filled in round by round, one trust boundary at a time. A threat enters only with the human's ruling on it. The ids run from T01 to T43 without T42: T42 was proposed in round 5 and not recorded, and its number is not reused. The ids D7.1 to D7.8 are decision ids of the Phase 6 build order page. D7.4 is filed in `docs/decisions/RULED/`; D7.1, D7.2, D7.5 and D7.8 are drafted for the human to file, and only D7.3 is open, as row D7.3 of `docs/decisions/OPEN-DECISIONS.md`. TM-1, TM-2 and TM-3 are the drafted rulings for the accepted risks T09, T26 and T43. "Where" is the code the threat lives in; "Model part" is the part or flow of `dependency.md` or `data-flow.md` it attaches to. Paths are under `Source/`.
 
 ### STRIDE per element
 
