@@ -200,6 +200,7 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | OA3 | Railway's edge body-size cap | open | T36 |
 | OA4 | Whether env vars beyond the `RAILWAY_*` and `DRIFTER_*` ones are set | open | T16 |
 | OA5 | The repository's visibility | checked: public (Kaan Kanadasi, on GitHub, 2026-12-06) | T16, T24 |
+| OA6 | The size of the Railway volume that holds the result store | open | T35: how fast it bites, and the number D7.8's cap keeps |
 
 ### Checked against the models
 
@@ -232,6 +233,7 @@ Filled in round by round, one trust boundary at a time. A threat enters only wit
 | T08 | Anyone holds the single course session for 720 s by opening it and never reading its report | D | EP1.7 | `GitHub_Connector/course.py:168-180`, `Sessions.open`; `:31`, `RELEASE_AFTER` | `dependency.md` layer 2: `GitHub_Connector.course` |
 | T10 | The 40-thread pool fills and every sync route stalls. Path 1: 40 tester setups or runs aimed at a slow target, each holding a thread for up to 90 s. Path 2: 40 analyze calls waiting for a slot, each holding a thread for up to 80 s | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.11 | Path 1: `Tester/api.py:64-65`, `test_setup`, and `:127`, `test_run`; `Tester/client.py:16`, `CALL_TIMEOUT`; `Tester/api.py:32`, `MAX_SESSIONS`. Path 2: `GitHub_Connector/analysis.py:74`, `slot_until` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api`; no model draws the thread pool |
 | T14 | Back-to-back `POST /tester/unit/{group}` calls keep one CPU busy with a pytest subprocess for as long as the caller keeps asking | D | EP2.7 | `Tester/api.py:179-189`, `unit`; `Tester/unit_tests.py:26-37`, `run_group`; `:23`, `TIMEOUT` | none: the pytest subprocess is a gap in the models; `dependency.md` layer 1 names `Tester`, "its tests" |
+| T35 | No retention: each `POST /system/analyze` adds one run file and no code deletes one, so the volume fills and every later analyze answers 500 `STORAGE_FAILED` | D | EP1.1 | `GitHub_Connector/runs.py:32-44`, `save`; called at `GitHub_Connector/analysis.py:141` | `data-flow.md`: "Result store, one file per run, hosted only", and the step "Serialise and save" |
 
 ## 3. Countermeasures
 
@@ -243,6 +245,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T08 | Medium | accept. The fix would need a contract change with Team 16, and the human decided against changing the contract; the course PDF allows one active session at a time with a 409 (page 7, "Session state and concurrency") | Kaan Kanadasi, 2026-12-06 | none | partly mitigated: an unread session is released after 720 s | `tests/connector/test_sessions.py::test_one_session_at_a_time` |
 | T10 | High | mitigate | — | 5.4, which covers both paths | not mitigated; only `/system/health` survives, being async | `tests/connector/test_slots.py::test_health_answers_while_40_checks_wait` shows the state, not a fix |
 | T14 | Medium | mitigate: keep each group's result in memory after its first run, since the tests run against the deployed code and cannot change until the next deploy. This does not depend on D7.1 | — | 7.12 | partly mitigated: one run at a time, a second call gets 409, and a run is stopped at 120 s | `tests/tester/test_api.py::test_unit_run_second_call_gets_409_at_once` |
+| T35 | Medium | mitigate: a cap on the total number of saved runs, oldest deleted first; the number is set after OA6 is known (D7.8). The course PDF sets no lifetime for analyze results and the pod contract promises only that a saved result is unchanged and survives a restart, so the cap changes no promise; the kept number is written into the pod contract as a clarification, handled as CON-1 handles a wording gap | — | none yet; built after the tag, in build order group 7 | not mitigated: the 2 check slots only slow the filling | — |
 
 ### Notes for the fixing steps
 
@@ -253,6 +256,7 @@ What a later step must respect when it carries out a fix. Each is the human's, 2
 | 7.12 | T14 | For the build order page: the step's card names no change for T14 today and should gain this one: keep each pytest group's result in memory after its first run. |
 | 7.12 | T34 | The card answers a non-JSON request with 415. The course PDF lists 400 for invalid requests and does not mention 415 (page 7, "Errors"). Check the pod contract before 7.12 is built. Checked at the modeled commit: `docs/contract/pod-contract.md` §7 lists only 400, 404 and 500 for the project routes, "400 `INVALID_REQUEST` (never 422)", and neither OpenAPI file in `docs/contract/` names 415; `pod-tester.openapi.yml` gives 400 for an invalid `POST /test/setup`. So 415 is outside the contract as written, and the contract outranks the card. |
 | 7.12 | T09 | The cap on `course.py`'s two maps must be large enough that a report still to be read is never dropped: the course PDF says to keep target state and coverage available through the suite and coverage retrieval (page 7, "Sessions"). |
+| 7.12 or a new step | T35 | For the build order page: no step carries T35 yet; step 7.12 or a new step should. Its terms are D7.8. |
 
 ## 4. Assessment
 
