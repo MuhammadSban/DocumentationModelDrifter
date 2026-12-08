@@ -1,6 +1,6 @@
 # E19: A linear-time glob matcher
 
-Status: draft · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
 
 W-row: W7-9 in `docs/state/WORK-ITEMS.md` · Branch: `E19-linear-time-glob`
 
@@ -258,3 +258,17 @@ What holds.
 What must change for RATIFY:
 
 - Done 21's widened grep (EPIC.md:196) also matches lines that are not bit operations, so its expected output cannot hold as written. Run on today's `common.py`, it prints `:18` (`int | None`, a type union), `:58` (`+ "\n"`, string concatenation) and `:63` (`"\\" + c`). None of these is in `glob`, so all three stay after Step 2. None has a comment about the table row. `Glob`'s tokenizer will add index arithmetic such as `i + 1`. Limit the check to the bit-row code, for example by running the same grep over `class Glob`'s body only, through `sed -n '/^class Glob/,/^[^ #]/p'`, and say that only operations on a row or mask need the comment. Or keep the grep and make the expected output name the exemptions: type unions, string concatenation and index arithmetic.
+
+RATIFY · design-reviewer at cc315df · 2026-12-08
+
+- The blocking finding of the REVISE at c9a41bf is fixed. Done 21 (EPIC.md:196) now greps only the body of `class Glob`, through `sed -n '/^class Glob/,/^[^ #]/p'`, requires the comment only on lines that operate on a row or a mask, and exempts the tokenizer's index arithmetic. Run on today's `common.py`, it prints nothing (exit 1), so `:18`, `:58` and `:63` are out of its reach. Run on a scratch copy with a sketch `class Glob` placed before `glob`, it printed only lines inside the class: the shift, AND, OR, XOR and addition lines, the tokenizer's `i + 1` and a `bool | None` return hint, which is not a row operation and so needs no comment. The range stops at the next top-level line (`@lru_cache` or `def`), which holds no operator.
+- `git diff c9a41bf HEAD` changes only `EPIC.md`: Done 21 and the c9a41bf verdict. `DESIGN.md` and `Source/` are unchanged, so the bit-row check at 5933824 and the cites re-read at c9a41bf stand. Spot-checked at HEAD, all hold: `common.py:7`, `:61-63`, `:66-93`; `rules.py:6`, `:15`, `:22`; `check.py:165-169`; `ownership_model.py:115`; `dependency.md:93` (no `Glob` yet); `OPEN-DECISIONS.md:29-38`.
+- The filled-copy check (`docs/templates/README.md:14`) prints nothing for `EPIC.md` or `DESIGN.md`.
+- Each of the five steps names its files, one check command with the output that means done, and its trailer (`docs/epics/README.md:20`). Every Done line but 4, the human's acceptance, is a command with its expected output. Done 21 and the reading part of Done 16 and 20 rest on the auditor's reading, as earlier reviewers accepted.
+- Open questions 1 to 5 each end with a sourced answer, rows E19-a to E19-d (`docs/decisions/OPEN-DECISIONS.md:35-38`). None needs a new row. Done 3 holds only once the human files those rows under `RULED/` and the section leaves, as the Epic says.
+- Nothing contradicts a higher level. `DESIGN.md` exists, as it must, because the Epic changes three models and adds an invariant.
+
+Recommended, not blocking:
+
+- Done 21's `grep -n` numbers lines from `class Glob`, not from the file, and does not print the comment line above. The auditor should read the matching lines in `common.py` itself, from the `class Glob` line plus the printed number minus 1.
+- `DESIGN.md:132`'s note from 5933824 still applies: watch the time of the 10,000-pair batch when Step 1 is built.
