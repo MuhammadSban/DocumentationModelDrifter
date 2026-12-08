@@ -1,6 +1,6 @@
 # E19: A linear-time glob matcher
 
-Status: draft · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
 
 W-row: W7-9 in `docs/state/WORK-ITEMS.md` · Branch: `E19-linear-time-glob`
 
@@ -275,3 +275,19 @@ Recommended, not blocking:
 
 - Done 21's `grep -n` numbers lines from `class Glob`, not from the file, and does not print the comment line above. The auditor should read the matching lines in `common.py` itself, from the `class Glob` line plus the printed number minus 1.
 - `DESIGN.md:132`'s note from 5933824 still applies: watch the time of the 10,000-pair batch when Step 1 is built.
+
+RATIFY · design-reviewer at 7974224 · 2026-12-08
+
+- The review covers `git diff 2267a10 7974224`. It changes only `EPIC.md`, `DESIGN.md` and rows E19-a and E19-c of `docs/decisions/OPEN-DECISIONS.md`, and only to move the two glob tests' paths and set Status back to draft.
+- Every path to the two files now says `tests/drifter/`, in Relies on, Steps 1 to 5, Done 5, 6, 8, 16, 17 and 20, Open question 2, and `DESIGN.md`'s tests section and INV-1 and INV-4 rows. `tests/common/` stays in three places on purpose: Step 1's history line (EPIC.md:81), Step 2's `git mv` and its Files note (EPIC.md:119, :121), and Done 7 (EPIC.md:185). The other `tests/common/` hits are inside the earlier verdicts. Done 7 is right to keep it: `git show eadba90 --stat` lists `tests/common/test_glob_equivalence.py`, so the worktree at the Step 1 commit holds the file there.
+- Step 2's check (EPIC.md:122) still runs `tests/common/`, which holds only `test_common.py` and `test_seam.py` once the move is made (`git ls-tree 7974224 tests/common/`). It also names both moved files.
+- The reason given is accurate. `Source/Tester/unit_tests.py:15-20` at 7974224 is `GROUPS`, with `"common": "Shared tests"` and no `drifter` key, and `run_group` runs the group's folder under `tests/` in a subprocess (`:26-35`). `tests/tester/test_unit_tests.py:13` asserts that every test name starts with `test_common::` or `test_seam::`.
+- The move causes no clash. `tests/` has no `__init__.py` and `pyproject.toml` sets no `--import-mode`, so pytest imports by basename, and no other `test_glob_equivalence.py` or `test_glob_cost.py` exists in the tree. `tests/drifter/` has no conftest. `tests/conftest.py` puts `Source/` on the path for every folder, and `tests/drifter/test_patterns.py:3` imports `models.common` the same way the moved test does. `tests/drifter/` sits as deep as `tests/common/`, so the timing child's "`Source/` beside the test file" resolves to the same place.
+- Rows E19-a and E19-c name `tests/drifter/test_glob_cost.py`. `git grep "tests/common/test_glob" 7974224`, excluding `EPIC.md`, prints nothing.
+- The filled-copy check (`docs/templates/README.md:14`), run with `git grep` on both files at 7974224 instead of the working copy, prints nothing. Each step keeps one check command and its trailer. Every Done line but 4 is a command with one expected output. Done 7's added note sits before the arrow and does not change its output (`1`, then `3 passed`).
+- Open questions 1 to 5 still end with sourced answers, rows E19-a to E19-d. Nothing contradicts a higher level.
+
+Recommended, not blocking:
+
+- Step 2's check does not run `tests/tester/test_unit_tests.py`, the test this move fixes. Only Done 18's full suite covers it. Adding it to Step 2's check would show the fix at the step that makes it.
+- Step 1's Files and Check now name `tests/drifter/test_glob_equivalence.py`, so they no longer run as written at `eadba90`. The history line at EPIC.md:81 explains this, and Done 7 covers that commit.
