@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import json
-import re
 import warnings
 from functools import lru_cache
 
@@ -145,30 +144,9 @@ class Glob:
 
 
 @lru_cache(maxsize=256)
-def glob(pattern: str) -> re.Pattern:
-    # turns a POSIX glob into a regex: "**/" is zero or more folders, "**" anything, "*" one
-    # segment's text, "?" one character, a backslash makes the next character literal. The one matcher
-    # scope.json, ownership rules and mapping-v1.1.yaml share, so a pattern means the same thing
-    # in all three (phase4.md Q3)
-    out, i = [], 0
-    while i < len(pattern):
-        if pattern[i] == "\\" and i + 1 < len(pattern):
-            out.append(re.escape(pattern[i + 1]))
-            i += 2
-        elif pattern.startswith("**/", i):
-            out.append("(?:.*/)?")
-            i += 3
-        elif pattern.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(pattern[i]))
-            i += 1
-    # compiles with DOTALL, so ".*" crosses a newline, which git allows in a file name
-    return re.compile("".join(out) + r"\Z", re.DOTALL)
+def glob(pattern: str) -> Glob:
+    # reads a POSIX glob: "**/" is zero or more folders, "**" anything, "*" one segment's text, "?"
+    # one character, a backslash makes the next character literal. The one matcher scope.json,
+    # ownership rules and mapping-v1.1.yaml share, so a pattern means the same thing in all three
+    # (phase4.md Q3); Glob matches it without a regex, a newline in a name included
+    return Glob(pattern)

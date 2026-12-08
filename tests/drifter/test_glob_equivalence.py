@@ -4,7 +4,7 @@ import random
 import re
 from functools import lru_cache
 
-from models.common import Glob, glob
+from models.common import Glob
 
 # holds every special token, a newline and two letters, so each meaning of a pattern is exercised
 ALPHABET = "ab/.\n*?\\"
@@ -67,9 +67,3 @@ def test_the_matcher_agrees_on_short_pairs():
 def test_the_matcher_agrees_on_long_pairs():
     found = disagreements(LONG)
     assert not found, f"{len(found)} of {len(LONG)} long pairs disagree, the first: {found[:5]!r}"
-
-
-def test_the_oracle_is_the_live_glob():
-    # proves the copy is faithful while the old glob still exists; deleted with it in Step 2
-    differ = [p for p, _ in SHORT + LONG if old_glob(p).pattern != glob(p).pattern]
-    assert not differ, f"{len(differ)} patterns build a different regex, the first: {differ[:5]!r}"

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -12,14 +11,14 @@ import yaml
 
 from GitHub_Connector.schemas import Category
 from GitHub_Connector.settings import get_settings
-from models.common import glob
+from models.common import Glob, glob
 
 
 @dataclass(frozen=True)
 class _Mapping:
     # holds one version of the mapping file
     config_version: str
-    categories: list[tuple[re.Pattern, Category]]
+    categories: list[tuple[Glob, Category]]
     default: Category
     extensions: frozenset[str]
     filenames: frozenset[str]
