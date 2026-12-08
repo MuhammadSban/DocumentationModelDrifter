@@ -71,7 +71,7 @@ This Epic's own:
 11. CLI-1 is ruled and no row is open: `ls docs/decisions/RULED/ | grep -c "^CLI-1-"` → `1`, and `git grep -n "CLI-1" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 12. No line of the spec, `behavior.md`, `data-flow.md` or `Source/` still describes a crash's traceback ending (the threat model keeps its modeled commit's wording): `G` → prints nothing
 13. The spec and behavior.md name the new ending: `git grep -l "one line on stderr" -- docs/base/specifications.md docs/diagrams/behavior.md` → those two paths, one per line
-14. The threat model is left to its owner: `git diff --stat 1834b6c...HEAD -- docs/diagrams/threat-model.md docs/diagrams/threat-model-cli.md docs/diagrams/threat-model-hosted.md` → prints nothing
+14. The threat model is left to its owner: `git log --oneline --no-merges --first-parent 1834b6c..HEAD -- docs/diagrams/threat-model.md docs/diagrams/threat-model-cli.md docs/diagrams/threat-model-hosted.md` → prints nothing (no commit of this branch touches it; the merge of `main` that brought in W7-4's own threat-model edits is left out, as `git diff 1834b6c...HEAD` would not leave it out once `main` is merged in)
 15. The git line names git's error, not its hint: `P tests/drifter/test_cli.py -k test_a_git_failure_names_git_s_error_line_not_its_hint` → a last line starting `1 passed`, with no `failed`
 
 ## Open questions
