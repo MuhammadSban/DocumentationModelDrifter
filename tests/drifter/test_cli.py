@@ -1567,3 +1567,132 @@ def test_any_other_error_exits_2_with_one_line_naming_its_type(tmp_path, monkeyp
     code, out, err = _crash(repo, monkeypatch, capsysbinary, "check")
 
     assert (code, out, err) == (2, b"", b"drifter: RecursionError: maximum recursion depth exceeded\n")
+
+
+# ------------------------------------------------- init and update write nothing through a link (T20)
+
+# skips the symlink tests where an ordinary user cannot make a symlink; CI runs them
+SYMLINK_TEST = pytest.mark.skipif(sys.platform == "win32", reason="a symlink test: not on Windows, proven in CI")
+# gives the line init and update print to stderr when they refuse a link
+REFUSED = "drifter: {} is a link; init and update write nothing through a link\n"
+
+
+def _tree(root):
+    # maps each path under root to a link's target, a file's bytes or None for a folder, following no link
+    tree = {}
+    for folder, folders, files in os.walk(root):
+        for name in folders + files:
+            path = Path(folder, name)
+            if path.is_symlink() or path.is_junction():
+                tree[path] = os.readlink(path)
+            else:
+                tree[path] = None if path.is_dir() else path.read_bytes()
+    return tree
+
+
+def _refused(tmp_path, monkeypatch, capsysbinary, repo, *args):
+    # runs one drifter command in repo and returns its exit code, its stderr and whether nothing
+    # under tmp_path, the checkout and the outside folder alike, changed
+    before = _tree(tmp_path)
+    monkeypatch.chdir(repo)
+    code = cli.main(list(args))
+    return code, capsysbinary.readouterr().err.decode(), _tree(tmp_path) == before
+
+
+@SYMLINK_TEST
+def test_update_refuses_a_model_file_linked_outside_the_checkout(tmp_path, monkeypatch, capsysbinary):
+    # a repository commits models/structural.json as a link to a file outside the checkout
+    repo = _code_repo(tmp_path / "repo", CODE)
+    _run(repo, monkeypatch, capsysbinary, "init")
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"not yours\n")
+    (repo / "models" / "structural.json").unlink()
+    (repo / "models" / "structural.json").symlink_to(outside)
+    _commit(repo, "models with a link")
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "update")
+
+    assert (code, err, unchanged) == (1, REFUSED.format("models/structural.json"), True)
+
+
+@SYMLINK_TEST
+def test_init_force_refuses_a_model_file_linked_outside_the_checkout(tmp_path, monkeypatch, capsysbinary):
+    # --force lifts the "exists" guard, which a link to an existing file trips, but never the link check
+    repo = _code_repo(tmp_path / "repo", CODE)
+    _run(repo, monkeypatch, capsysbinary, "init")
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"not yours\n")
+    (repo / "models" / "structural.json").unlink()
+    (repo / "models" / "structural.json").symlink_to(outside)
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init", "--force")
+
+    assert (code, err, unchanged) == (1, REFUSED.format("models/structural.json"), True)
+
+
+@SYMLINK_TEST
+def test_init_refuses_models_linked_to_an_empty_outside_folder(tmp_path, monkeypatch, capsysbinary):
+    # no model file exists through the link, so the "exists" guard passes and only the link check stops it
+    repo = _code_repo(tmp_path / "repo", CODE)
+    (tmp_path / "outside").mkdir()
+    (repo / "models").symlink_to(tmp_path / "outside", target_is_directory=True)
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init")
+
+    assert (code, err, unchanged) == (1, REFUSED.format("models"), True)
+
+
+@SYMLINK_TEST
+def test_init_refuses_a_dangling_link_and_creates_nothing(tmp_path, monkeypatch, capsysbinary):
+    # exists() is false for a link whose target does not exist yet; is_symlink() is not
+    repo = _code_repo(tmp_path / "repo", CODE)
+    (repo / "models").mkdir()
+    (repo / "models" / "structural.json").symlink_to(tmp_path / "outside.txt")
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init")
+
+    assert (code, err, unchanged) == (1, REFUSED.format("models/structural.json"), True)
+    assert not (tmp_path / "outside.txt").exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a junction test: Windows only")
+def test_init_refuses_models_as_a_junction_to_an_empty_outside_folder(tmp_path, monkeypatch, capsysbinary):
+    # an ordinary Windows user can make a junction, so a cloned repository's tools can too
+    repo = _code_repo(tmp_path / "repo", CODE)
+    (tmp_path / "outside").mkdir()
+    subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(repo / "models"), str(tmp_path / "outside")], check=True, capture_output=True
+    )
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init")
+
+    assert (code, err, unchanged) == (1, REFUSED.format("models"), True)
+
+
+@SYMLINK_TEST
+def test_init_refuses_a_codeowners_linked_outside_the_checkout(tmp_path, monkeypatch, capsysbinary):
+    # init appends its /models/ line to the CODEOWNERS file GitHub reads (OWN-5), so that path is checked too,
+    # before /models is written, and a refusal leaves nothing half-written
+    repo = _code_repo(tmp_path / "repo", CODE)
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"* @someone\n")
+    (repo / ".github").mkdir()
+    (repo / ".github" / "CODEOWNERS").symlink_to(outside)
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init")
+
+    assert (code, err, unchanged) == (1, REFUSED.format(".github/CODEOWNERS"), True)
+    assert not (repo / "models").exists()
+
+
+@SYMLINK_TEST
+def test_init_refuses_a_github_folder_linked_outside_the_checkout(tmp_path, monkeypatch, capsysbinary):
+    # with no CODEOWNERS file init would create .github/CODEOWNERS, inside whatever .github points to
+    repo = _code_repo(tmp_path / "repo", CODE)
+    (tmp_path / "outside").mkdir()
+    (repo / ".github").symlink_to(tmp_path / "outside", target_is_directory=True)
+
+    code, err, unchanged = _refused(tmp_path, monkeypatch, capsysbinary, repo, "init")
+
+    assert (code, err, unchanged) == (1, REFUSED.format(".github"), True)
+    assert not (repo / "models").exists()

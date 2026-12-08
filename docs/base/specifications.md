@@ -256,7 +256,10 @@ subset the existing generators consume. That representation is never compiled or
     nothing and exits 1 (OWN-5). It also appends the line `/models/` and that email to the first of
     .github/CODEOWNERS, CODEOWNERS and docs/CODEOWNERS that exists, or creates .github/CODEOWNERS,
     and leaves a file that already has a `/models/` line alone. POST /system/generate writes
-    neither: it has nobody to name.
+    neither: it has nobody to name. drifter init and drifter update write nothing through a link:
+    when models, one of its four files or, for init, .github, docs or one of the three CODEOWNERS
+    paths is a symbolic link or a Windows junction, they print that path to stderr, write nothing
+    and exit 1.
   - Comparison: not regenerated per push. Every non-merge commit between the base and the
     checked commit is judged: each file it changes must have, as its git author, one of the
     owners of that file's path, compared in lowercase. A rename is judged under its old
