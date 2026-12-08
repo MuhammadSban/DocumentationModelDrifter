@@ -1,6 +1,6 @@
 # E20: The pod suite and the contract errors run in CI
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W9-1 in `docs/state/WORK-ITEMS.md` · Branch: `E20-pod-suite-in-ci`
 
