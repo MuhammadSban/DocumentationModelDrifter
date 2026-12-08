@@ -139,6 +139,8 @@ EXACT, LIGHT, MODERATE, LOOSE = 1, 2, 3, 4
 
 # the most changed elements one model may carry and stay within tolerance, so the four levels read
 # as "fewer than 1, 4, 10 and 30 changed elements". MODERATE is the ten the human asked for.
+# Who chose 0/3/9/29 and why is unconfirmed (PR #61, ea3b270; asked 2026-12-08). What they judge
+# is ruled: within_tolerance only, aligned stays strict (VOL-1).
 TOLERATED = {EXACT: 0, LIGHT: 3, MODERATE: 9, LOOSE: 29}
 
 PARAMETERS: dict[str, tuple[object, tuple]] = {
