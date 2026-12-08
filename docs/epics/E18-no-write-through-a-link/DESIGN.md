@@ -1,6 +1,6 @@
 # The CLI never writes through a link
 
-Epic: `docs/epics/E17-no-write-through-a-link/EPIC.md`
+Epic: `docs/epics/E18-no-write-through-a-link/EPIC.md`
 
 ## Intended structure
 

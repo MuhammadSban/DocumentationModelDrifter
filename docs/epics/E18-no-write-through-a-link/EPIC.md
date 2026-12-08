@@ -1,8 +1,10 @@
-# E17: The CLI never writes through a link
+# E18: The CLI never writes through a link
 
 Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
 
-W-row: W7-5 in `docs/state/WORK-ITEMS.md` · Branch: `E17-no-write-through-a-link`
+W-row: W7-5 in `docs/state/WORK-ITEMS.md` · Branch: `E18-no-write-through-a-link`
+
+Renumbered from E17 on 2026-12-07: `E17-cli-crash-exits-2` (PR #75) took E17 on main while this Epic was built, and `docs/epics/README.md` uses a number once, as E16 was renumbered from E15. Commit messages and review verdicts before the renumber say E17 and stay as written.
 
 ## Goal
 
@@ -60,10 +62,10 @@ Spec (R2): one sentence after OWN-5's paragraph in `docs/base/specifications.md`
 
 ### Step 4/4: Prove the symlink tests on macOS, and record the three proofs
 
-Only after the Linux CI run on the Epic branch is green. A scratch branch, `E17-macos-proof`, is made from the Epic branch's head, with one commit that changes only `runs-on: ubuntu-latest` to `runs-on: macos-latest` in `.github/workflows/ci.yml` (`:17`). The human is asked before it is pushed. The scratch commit carries `Step: 4/4`, since the hook's `E\d\d-` pattern matches the branch name (`.claude/hooks/step-trailer.py:11`). Its CI run is read: the run id, the macOS image version from the "Set up job" lines of the log, the `-rfEs` lines for `tests/drifter/test_cli.py`, and the last pytest line with its pass count. A test outside `tests/drifter/test_cli.py` that fails on macOS, or an install step that fails there, is named in the report and the work stops; it is not E17's to fix. A failure inside `tests/drifter/test_cli.py` is E17's: it is fixed on the Epic branch, in a commit with the trailer of the step whose work it corrects, pushed after asking the human, and once that Linux run is green a fresh scratch branch is made from the new head and run again. Then the scratch branch is deleted, local and remote, and never merged; only the `WORK-ITEMS.md` commit reaches the Epic branch, which never carries the `macos-latest` line (Done 13 checks `ci.yml` is untouched). The W7-5 row records the three proofs side by side, and quotes what each rests on, so the proof outlives GitHub's log retention (90 days by default): for the Linux CI run on the Epic branch and for the macOS run, the run id, the runner image and its version, the `-rfEs` lines for `tests/drifter/test_cli.py` (in each, the count of skips with the symlink reason, with the junction reason, and of `FAILED` and `ERROR` lines for its refusal tests) and the last pytest line; for the local Windows run, the junction test's line and the last pytest line.
+Only after the Linux CI run on the Epic branch is green. A scratch branch, `E18-macos-proof`, is made from the Epic branch's head, with one commit that changes only `runs-on: ubuntu-latest` to `runs-on: macos-latest` in `.github/workflows/ci.yml` (`:17`). The human is asked before it is pushed. The scratch commit carries `Step: 4/4`, since the hook's `E\d\d-` pattern matches the branch name (`.claude/hooks/step-trailer.py:11`). Its CI run is read: the run id, the macOS image version from the "Set up job" lines of the log, the `-rfEs` lines for `tests/drifter/test_cli.py`, and the last pytest line with its pass count. A test outside `tests/drifter/test_cli.py` that fails on macOS, or an install step that fails there, is named in the report and the work stops; it is not E18's to fix. A failure inside `tests/drifter/test_cli.py` is E18's: it is fixed on the Epic branch, in a commit with the trailer of the step whose work it corrects, pushed after asking the human, and once that Linux run is green a fresh scratch branch is made from the new head and run again. Then the scratch branch is deleted, local and remote, and never merged; only the `WORK-ITEMS.md` commit reaches the Epic branch, which never carries the `macos-latest` line (Done 13 checks `ci.yml` is untouched). The W7-5 row records the three proofs side by side, and quotes what each rests on, so the proof outlives GitHub's log retention (90 days by default): for the Linux CI run on the Epic branch and for the macOS run, the run id, the runner image and its version, the `-rfEs` lines for `tests/drifter/test_cli.py` (in each, the count of skips with the symlink reason, with the junction reason, and of `FAILED` and `ERROR` lines for its refusal tests) and the last pytest line; for the local Windows run, the junction test's line and the last pytest line.
 
 - Files: `docs/state/WORK-ITEMS.md` (on the Epic branch); `.github/workflows/ci.yml` only on the scratch branch, which is deleted
-- Check: `git grep -n "W7-5" -- docs/state/WORK-ITEMS.md` → the row names and quotes the Linux run (id, image version, the three counts, the last pytest line), the macOS run (the same) and the Windows junction run; and `git branch -a --list "*E17-macos-proof*"` → prints nothing
+- Check: `git grep -n "W7-5" -- docs/state/WORK-ITEMS.md` → the row names and quotes the Linux run (id, image version, the three counts, the last pytest line), the macOS run (the same) and the Windows junction run; and `git branch -a --list "*E18-macos-proof*"` → prints nothing
 - Trailer: `Step: 4/4`
 
 ## Done criteria
@@ -74,7 +76,7 @@ Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
 2. Spec lines updated: `git diff --stat 6d7e7d9...HEAD -- docs/base/specifications.md` → one line naming the file, and a summary line
-3. No open row for this Epic: `git grep -n "E17" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
+3. No open row for this Epic: `git grep -n "E18" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
 This Epic's own:
@@ -91,7 +93,7 @@ This Epic's own:
 14. CI lists its failures, errors and skips: `git grep -n "addopts = \"-rfEs\"" -- pyproject.toml` → one line
 15. T20 is no longer "not mitigated": `git grep -n "^| T20 | Medium | mitigate" -- docs/diagrams/threat-model.md` → one line whose status is not `not mitigated`, and `git grep -n "^| Not mitigated | 22 |" -- docs/diagrams/threat-model.md` → one line without `T20`
 16. Every `cli.py:` line citation in the models was re-pointed: `git grep -n "cli\.py:[0-9]" -- docs/diagrams | wc -l` → N (18 at the base, more if a step adds one), and `git diff -U0 6d7e7d9...HEAD -- docs/diagrams | grep -c "^+.*cli\.py:[0-9]"` → the same N, so every line that cites `cli.py` by number was written or rewritten by this Epic; the auditor opens each cited line and confirms it holds the code the row names
-17. The symlink tests ran on macOS: with `M` standing for `gh run view RUN --log`, RUN being the macOS run id the W7-5 row records, `M | grep "tests/drifter/test_cli.py" | grep -c "a symlink test: not on Windows"` → `0`, and `M | grep "tests/drifter/test_cli.py" | grep -c "a junction test: Windows only"` → `1`, and `M | grep -E -c "(FAILED|ERROR) tests/drifter/test_cli\.py::test_[a-z_]*refuses[a-z_]*(link|junction)"` → `0`. Only the `test_cli.py` lines decide this line: a failure elsewhere in that run is reported, and does not. `git branch -a --list "*E17-macos-proof*"` → prints nothing. Should the log have expired, the W7-5 row's quoted lines (Step 4) stand in for it
+17. The symlink tests ran on macOS: with `M` standing for `gh run view RUN --log`, RUN being the macOS run id the W7-5 row records, `M | grep "tests/drifter/test_cli.py" | grep -c "a symlink test: not on Windows"` → `0`, and `M | grep "tests/drifter/test_cli.py" | grep -c "a junction test: Windows only"` → `1`, and `M | grep -E -c "(FAILED|ERROR) tests/drifter/test_cli\.py::test_[a-z_]*refuses[a-z_]*(link|junction)"` → `0`. Only the `test_cli.py` lines decide this line: a failure elsewhere in that run is reported, and does not. `git branch -a --list "*E18-macos-proof*"` → prints nothing. Should the log have expired, the W7-5 row's quoted lines (Step 4) stand in for it
 
 ## Open questions
 
