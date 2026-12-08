@@ -1,6 +1,6 @@
 # E19: A linear-time glob matcher
 
-Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: draft · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
 
 W-row: W7-9 in `docs/state/WORK-ITEMS.md` · Branch: `E19-linear-time-glob`
 
@@ -47,7 +47,7 @@ Everything this Epic reads or changes, found by looking before the steps are wri
   - `tests/drift/test_drift.py` (changes: new cases appended).
   - `tests/connector/test_golden.py` and `tests/connector/test_model_golden.py` (read).
   - `tests/test_threat_model.py` (reads: must stay green).
-  - New: `tests/common/test_glob_equivalence.py`, `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`.
+  - New: `tests/drifter/test_glob_equivalence.py`, `tests/drifter/test_glob_cost.py` and `tests/test_regex_list.py`.
   - `pyproject.toml` (reads: `addopts = "-rfEs"` at `:31`).
 - Models:
   - `docs/diagrams/dependency.md` (changes: `models.common`'s public names at `:93`; reads: layer 4 at `:64`, where no edge changes).
@@ -78,9 +78,11 @@ Conventions used below:
 
 ### Step 1/5: Add the matcher beside the old glob, and prove they agree
 
+Built at `eadba90` with the test at `tests/common/test_glob_equivalence.py`; Step 2 moves it to `tests/drifter/`.
+
 `Source/models/common.py` gains `class Glob`: the tokens, the literal fast path and the bit rows, as `DESIGN.md` describes. Every bit operation carries a comment in the house format saying what it does to the table row. `glob` still returns the regex in this step, so no caller changes yet.
 
-`tests/common/test_glob_equivalence.py` holds a verbatim copy of today's `glob` as the oracle, and three tests:
+`tests/drifter/test_glob_equivalence.py` holds a verbatim copy of today's `glob` as the oracle, and three tests:
 
 - `test_the_matcher_agrees_on_short_pairs`: 50,000 pairs, patterns up to 8 characters, paths up to 12, seed 19.
 - `test_the_matcher_agrees_on_long_pairs`: 10,000 pairs, patterns up to 64 characters, paths up to 256, seed 1964.
@@ -90,15 +92,15 @@ The two batches share one alphabet: `a`, `b`, `/`, `.`, a newline, `*`, `?` and 
 
 Seen red first: an `ImportError`, since `Glob` does not exist yet.
 
-- Files: `Source/models/common.py`, `tests/common/test_glob_equivalence.py`
-- Check: `P tests/common/test_glob_equivalence.py tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → a last line with `passed` and no `failed`
+- Files: `Source/models/common.py`, `tests/drifter/test_glob_equivalence.py`
+- Check: `P tests/drifter/test_glob_equivalence.py tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → a last line with `passed` and no `failed`
 - Trailer: `Step: 1/5`
 
 ### Step 2/5: Make glob return the matcher, delete the regex, and list every regex left
 
 Two tests are written first and seen red.
 
-`tests/common/test_glob_cost.py`, red by its 5 s timeout:
+`tests/drifter/test_glob_cost.py`, red by its 5 s timeout:
 
 - It defines `WORST_PATTERN` and the worst-case path on one line each.
 - Each case runs in a child process started with `subprocess.run(..., timeout=5)`. The child gets `PYTHONPATH` set to the `Source/` beside the test file, so it imports the checkout under test and never an installed copy. The child prints `time.process_time()` for each case.
@@ -114,9 +116,10 @@ Then the code changes:
 - The regex code and `import re` leave `models/common.py`.
 - `rules.py` imports `Glob` beside `glob`. Its hint at `:22` becomes `list[tuple[Glob, Category]]`, and `import re` goes.
 - `test_the_oracle_is_the_live_glob` is deleted, since the code it compared against is gone. The oracle copy and both batches stay.
+- `git mv tests/common/test_glob_equivalence.py tests/drifter/test_glob_equivalence.py`, and the new timing file goes to `tests/drifter/` too. They live in `tests/drifter/`, next to `tests/drifter/test_patterns.py`, not in `tests/common/`: the /tester page runs `tests/common/` on the hosted server as its "Shared tests" group (`Source/Tester/unit_tests.py:15-20`).
 
-- Files: `Source/models/common.py`, `Source/GitHub_Connector/rules.py`, `tests/common/test_glob_cost.py`, `tests/test_regex_list.py`, `tests/common/test_glob_equivalence.py`
-- Check: `P tests/common/ tests/test_regex_list.py tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py tests/connector/` → a last line with `passed` and no `failed`. If any skip line appears, its reason is `the fixture repository on GitHub cannot be reached` or `structural.schema.json is not written yet`.
+- Files: `Source/models/common.py`, `Source/GitHub_Connector/rules.py`, `tests/drifter/test_glob_cost.py`, `tests/test_regex_list.py`, `tests/drifter/test_glob_equivalence.py` (moved from `tests/common/test_glob_equivalence.py`)
+- Check: `P tests/common/ tests/drifter/test_glob_equivalence.py tests/drifter/test_glob_cost.py tests/test_regex_list.py tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py tests/connector/` → a last line with `passed` and no `failed`. If any skip line appears, its reason is `the fixture repository on GitHub cannot be reached` or `structural.schema.json is not written yet`.
 - Trailer: `Step: 2/5`
 
 ### Step 3/5: Refuse a pattern over 4096 characters
@@ -152,8 +155,8 @@ Models (R6), each line `DESIGN.md` lists under "Changes per model":
 
 `docs/diagrams/threat-model.md`:
 
-- T31's threat row (`:297`) no longer quotes the attack pattern or the file-name length. It says "the exact inputs are kept in `tests/common/test_glob_cost.py`" and keeps the measured times (E19-c). Its code location becomes the new `Glob`.
-- T31's countermeasure row (`:346`) gets the status "fully mitigated", with proof `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`.
+- T31's threat row (`:297`) no longer quotes the attack pattern or the file-name length. It says "the exact inputs are kept in `tests/drifter/test_glob_cost.py`" and keeps the measured times (E19-c). Its code location becomes the new `Glob`.
+- T31's countermeasure row (`:346`) gets the status "fully mitigated", with proof `tests/drifter/test_glob_cost.py` and `tests/test_regex_list.py`.
 - The threat profile moves T31 from "Not mitigated" to "Fully mitigated". Both rows are recounted from the profile that `main` holds when this step is built, since the local branch `threat-model-t32-t05` also edits that profile.
 
 `docs/invariants/INVARIANTS.md` gains INV-4 as E19-a words it, at DEFERRED. The Check cell names the two tests and says that a scratch-branch CI run, pushed on the human's word, promotes it.
@@ -161,7 +164,7 @@ Models (R6), each line `DESIGN.md` lists under "Changes per model":
 `docs/state/WORK-ITEMS.md`: the W7-9 row says built, with the local counts, awaiting CI.
 
 - Files: `docs/diagrams/threat-model.md`, `docs/invariants/INVARIANTS.md`, `docs/state/WORK-ITEMS.md`
-- Check: `P tests/test_threat_model.py && grep "^| T31 |" docs/diagrams/threat-model.md` → a pytest last line with `passed` and no `failed`, then T31's two rows, the second naming `fully mitigated` and `tests/common/test_glob_cost.py`
+- Check: `P tests/test_threat_model.py && grep "^| T31 |" docs/diagrams/threat-model.md` → a pytest last line with `passed` and no `failed`, then T31's two rows, the second naming `fully mitigated` and `tests/drifter/test_glob_cost.py`
 - Trailer: `Step: 5/5`
 
 ## Done criteria
@@ -177,10 +180,10 @@ Baseline, the same for every Epic:
 
 This Epic's own:
 
-5. The worst cases and an ordinary check answer in under 1 s of CPU time each, measured in the child: `P tests/common/test_glob_cost.py` → a last line starting `2 passed`
-6. Restoring the old glob makes the timing test fail within 10 s, not hang: `T=$(mktemp -d)/old; git worktree add -q --detach "$T" HEAD && git -C "$T" checkout "$B" -- Source/models/common.py Source/GitHub_Connector/rules.py && (cd "$T" && s=$(date +%s); timeout 10 python -m pytest -q -p no:cacheprovider tests/common/test_glob_cost.py -k worst_cases; echo "exit=$? seconds=$(( $(date +%s) - s ))"); git worktree remove --force "$T"` → a `FAILED tests/common/test_glob_cost.py::test_the_worst_cases_answer_in_under_a_second` line whose message names the 5 s limit, then `exit=1` (not `124`) with `seconds` under 10
-7. The side-by-side test agreed with the old glob, in both batches, before the old code was deleted: `S=$(git log --format=%H --grep="^Step: 1/5$" "$B"..HEAD | tail -1); git show "$S:Source/models/common.py" | grep -c "re.compile"; T=$(mktemp -d)/s1; git worktree add -q --detach "$T" "$S" && (cd "$T" && python -m pytest -q -p no:cacheprovider tests/common/test_glob_equivalence.py | tail -1); git worktree remove --force "$T"` → `1`, then a last line starting `3 passed`
-8. It still agrees at HEAD, in both batches: `P tests/common/test_glob_equivalence.py` → a last line starting `2 passed`
+5. The worst cases and an ordinary check answer in under 1 s of CPU time each, measured in the child: `P tests/drifter/test_glob_cost.py` → a last line starting `2 passed`
+6. Restoring the old glob makes the timing test fail within 10 s, not hang: `T=$(mktemp -d)/old; git worktree add -q --detach "$T" HEAD && git -C "$T" checkout "$B" -- Source/models/common.py Source/GitHub_Connector/rules.py && (cd "$T" && s=$(date +%s); timeout 10 python -m pytest -q -p no:cacheprovider tests/drifter/test_glob_cost.py -k worst_cases; echo "exit=$? seconds=$(( $(date +%s) - s ))"); git worktree remove --force "$T"` → a `FAILED tests/drifter/test_glob_cost.py::test_the_worst_cases_answer_in_under_a_second` line whose message names the 5 s limit, then `exit=1` (not `124`) with `seconds` under 10
+7. The side-by-side test agreed with the old glob, in both batches, before the old code was deleted: `S=$(git log --format=%H --grep="^Step: 1/5$" "$B"..HEAD | tail -1); git show "$S:Source/models/common.py" | grep -c "re.compile"; T=$(mktemp -d)/s1; git worktree add -q --detach "$T" "$S" && (cd "$T" && python -m pytest -q -p no:cacheprovider tests/common/test_glob_equivalence.py | tail -1); git worktree remove --force "$T"` (at the Step 1 commit the file is still at `tests/common/`, where Step 1 built it; Step 2 moves it) → `1`, then a last line starting `3 passed`
+8. It still agrees at HEAD, in both batches: `P tests/drifter/test_glob_equivalence.py` → a last line starting `2 passed`
 9. The meanings are pinned and green: `P tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → a last line with `passed` and no `failed`, and `git diff --stat "$B" HEAD -- tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → prints nothing
 10. All goldens are byte-identical: `git diff --stat "$B" HEAD -- docs/contract/` → prints nothing, and `P tests/connector/test_golden.py tests/connector/test_model_golden.py` → a last line with `passed` and no `failed`. In CI, line 1, the fixture repository is reachable; a local skip carries the reason `the fixture repository on GitHub cannot be reached`.
 11. Every use of `re` in `Source/` is on the list: `P tests/test_regex_list.py` → a last line starting `1 passed`, and `git grep -nE "^\s*(import re\b|from re import)|\bre\.(compile|match|search|fullmatch|sub|split|findall|finditer|escape)\b" -- Source/models/common.py Source/GitHub_Connector/rules.py` → prints nothing
@@ -188,17 +191,17 @@ This Epic's own:
 13. The length rule answers `INVALID_MODELS`: `P tests/drift/test_drift.py -k "4096_characters"` → a last line starting `5 passed`
 14. The callers are unchanged: `git diff --stat "$B" HEAD -- Source/drifter/check.py Source/Frontend/model_viewer.py` → prints nothing
 15. The models say it: `git grep -l "4096 characters" -- docs/diagrams/behavior.md docs/diagrams/models-folder.md` → both paths, and `git grep -n "Glob" -- docs/diagrams/dependency.md` → the `models` row
-16. T31 is recorded as mitigated: `grep "^| T31 |" docs/diagrams/threat-model.md` → its countermeasure row says `fully mitigated` and names `tests/common/test_glob_cost.py`, and `P tests/test_threat_model.py` → a last line with `passed` and no `failed`
-17. The exact attack inputs appear in the timing test only: `git grep -l -F "$(sed -n 's/^WORST_PATTERN = r\{0,1\}"\(.*\)"$/\1/p' tests/common/test_glob_cost.py)"` → `tests/common/test_glob_cost.py` only
+16. T31 is recorded as mitigated: `grep "^| T31 |" docs/diagrams/threat-model.md` → its countermeasure row says `fully mitigated` and names `tests/drifter/test_glob_cost.py`, and `P tests/test_threat_model.py` → a last line with `passed` and no `failed`
+17. The exact attack inputs appear in the timing test only: `git grep -l -F "$(sed -n 's/^WORST_PATTERN = r\{0,1\}"\(.*\)"$/\1/p' tests/drifter/test_glob_cost.py)"` → `tests/drifter/test_glob_cost.py` only
 18. The whole suite is green: `P X` → a last line with `passed` and no `failed` or `error`. Every skip line carries one of the reasons `the fixture repository on GitHub cannot be reached`, `structural.schema.json is not written yet`, `a symlink test: not on Windows, proven in CI` or `a junction test: Windows only`.
 19. Imports and lint hold: `ruff check` → `All checks passed!`, and `PYTHONPATH=Source lint-imports` → every contract `KEPT`
-20. INV-4 is in INVARIANTS as E19-a words it: `grep -n "^| INV-4" docs/invariants/INVARIANTS.md` → one row, "Outside input never reaches a backtracking regex", grade `DEFERRED`, naming `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`
+20. INV-4 is in INVARIANTS as E19-a words it: `grep -n "^| INV-4" docs/invariants/INVARIANTS.md` → one row, "Outside input never reaches a backtracking regex", grade `DEFERRED`, naming `tests/drifter/test_glob_cost.py` and `tests/test_regex_list.py`
 21. Every bit operation of the matcher is commented: `sed -n '/^class Glob/,/^[^ #]/p' Source/models/common.py | grep -nP "\x3c\x3c|\x3e\x3e| & | \| |\^|~| \+ "` (the `sed` keeps only the body of `class Glob`; the hex escapes stand for the shift operators; the pattern catches every shift, AND, OR, XOR, NOT and addition) → every printed line that operates on a row or a mask holds, or directly follows, a comment in the house format (`# verb ...`) that says what the operation does to the table row. Lines doing index arithmetic in the tokenizer, such as `i + 1`, are exempt. The auditor checks this by reading the printed lines.
 
 ## Open questions
 
 1. A proposed ownership rule can break the length limit: `propose_ownership` writes `literal(path)` (`Source/models/ownership_model.py:115`). Answered by the human, 2026-12-08, row E19-b: the limit is 4096, met by the bit-row matcher, with a timing case at the limit.
-2. The exact attack inputs are quoted at `docs/diagrams/threat-model.md:297`. Answered by the human, 2026-12-08, row E19-c: Step 5 replaces them with a pointer to `tests/common/test_glob_cost.py`.
+2. The exact attack inputs are quoted at `docs/diagrams/threat-model.md:297`. Answered by the human, 2026-12-08, row E19-c: Step 5 replaces them with a pointer to `tests/drifter/test_glob_cost.py`.
 3. What bound shows that an ordinary check is not noticeably slower? Answered by the human, 2026-12-08, row E19-d: the larger scope `default_scope()` returns, with JavaScript (`Source/drifter/check.py:255-261`), plus 200 `literal()` rules against 5,000 paths of depth 1 to 8 and names up to 40 characters, under 1 s of CPU time in the child. The literal fast path was approved to meet it: 0.19 s on the prototype, against 18.6 s without.
 4. Is INV-4 added? Answered by the human, 2026-12-08, row E19-a: yes, at DEFERRED, promoted after a scratch-branch CI proof on the human's word.
 5. Does the regex list cover `re` only? Answered with E19-a: yes. The row's text says that `fnmatch`, `pathlib`'s globbing and jsonschema's `pattern` get no outside input today.

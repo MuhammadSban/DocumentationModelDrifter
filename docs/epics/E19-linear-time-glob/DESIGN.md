@@ -87,7 +87,9 @@ The guard does not reach two places, which rely on the matcher alone, the fix:
 
 ### Tests, all new
 
-`tests/common/test_glob_equivalence.py` is the side-by-side test.
+They live in `tests/drifter/`, next to `tests/drifter/test_patterns.py`, not in `tests/common/`: the /tester page runs `tests/common/` on the hosted server as its "Shared tests" group (`Source/Tester/unit_tests.py:15-20`). A test there, `tests/tester/test_unit_tests.py`, expects only `test_common` and `test_seam` in that group, and the heavy tests would run on the server at each click. `tests/test_regex_list.py` stays at the top of `tests/`.
+
+`tests/drifter/test_glob_equivalence.py` is the side-by-side test.
 
 - It holds a verbatim copy of today's regex `glob` as its oracle, so it can keep running after the old code is deleted. It lives outside `Source/`, so the regex-list test never sees it.
 - It runs two deterministic batches over one alphabet: `a`, `b`, `/`, `.`, a newline, `*`, `?` and `\`.
@@ -97,7 +99,7 @@ The guard does not reach two places, which rely on the matcher alone, the fix:
 - On the prototype, 3,000 pairs of batch two took the oracle 0.19 s in all, with no disagreement.
 - While the old `glob` still exists (Step 1), one more test checks that the copy builds the same regex text as the live code for every generated pattern. That proves the copy is faithful. Step 2 deletes that one test with the code it compares against.
 
-`tests/common/test_glob_cost.py` is the timing test.
+`tests/drifter/test_glob_cost.py` is the timing test.
 
 - Each case runs in a child process started with `subprocess.run(..., timeout=5)`, with `PYTHONPATH` set to the `Source/` beside the test file.
 - The child imports `models.common.glob`, matches, and prints `time.process_time()`. The parent asserts each time is under 1 s. A `TimeoutExpired` becomes a failure that names the 5 s limit.
@@ -138,6 +140,6 @@ The guard does not reach two places, which rely on the matcher alone, the fix:
 
 | ID | What must stay true | Check |
 |---|---|---|
-| INV-1 | Determinism: the same inputs give byte-identical models and answers. The matcher gives the same answer as the old one on every pair, so the goldens do not move. | `python -m pytest -q -p no:cacheprovider tests/connector/test_golden.py tests/connector/test_model_golden.py tests/common/test_glob_equivalence.py`, and `git diff --stat $(git merge-base origin/main HEAD) HEAD -- docs/contract/` prints nothing |
+| INV-1 | Determinism: the same inputs give byte-identical models and answers. The matcher gives the same answer as the old one on every pair, so the goldens do not move. | `python -m pytest -q -p no:cacheprovider tests/connector/test_golden.py tests/connector/test_model_golden.py tests/drifter/test_glob_equivalence.py`, and `git diff --stat $(git merge-base origin/main HEAD) HEAD -- docs/contract/` prints nothing |
 | INV-3 | Module boundaries: `rules.py`'s new import of `Glob` comes from `models.common`, which it already imports. | `PYTHONPATH=Source lint-imports` |
-| INV-4 (new, E19-a answered: add at DEFERRED) | Outside input never reaches a backtracking regex. | DEFERRED: `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`; ENFORCED-PROVEN once a scratch-branch CI run, pushed on the human's word, shows each red on a planted violation |
+| INV-4 (new, E19-a answered: add at DEFERRED) | Outside input never reaches a backtracking regex. | DEFERRED: `tests/drifter/test_glob_cost.py` and `tests/test_regex_list.py`; ENFORCED-PROVEN once a scratch-branch CI run, pushed on the human's word, shows each red on a planted violation |
