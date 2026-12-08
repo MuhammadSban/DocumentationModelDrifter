@@ -103,7 +103,7 @@ Two tests are written first and seen red.
 - It defines `WORST_PATTERN` and the worst-case path on one line each.
 - Each case runs in a child process started with `subprocess.run(..., timeout=5)`. The child gets `PYTHONPATH` set to the `Source/` beside the test file, so it imports the checkout under test and never an installed copy. The child prints `time.process_time()` for each case.
 - `test_the_worst_cases_answer_in_under_a_second` runs, in one child, T31's worst case and four worst cases at the limit. Each limit case is a 4096-character pattern built from `*`, `?`, `/`, `**/` and literals, matched against a 4096-character path of its own shape. Each case's time must be under 1 s.
-- `test_an_ordinary_check_answers_in_under_a_second` is E19-d. It matches the default scope (`**/*.py`, `tests/**`) plus 200 `literal()` rules against 5,000 paths from a fixed seed, with depth 1 to 8 and names up to 40 characters. Every pattern meets every path, path by path. The total must be under 1 s.
+- `test_an_ordinary_check_answers_in_under_a_second` is E19-d. It matches the larger scope `default_scope()` returns (`Source/drifter/check.py:255-261`: the Python and JavaScript include patterns, plus `tests/**`, `**/node_modules/**`, `**/vendor/**` and `**/third_party/**`), taken in the child from `default_scope(["a.js"])` so the test uses the code's own patterns, plus 200 `literal()` rules against 5,000 paths from a fixed seed, with depth 1 to 8 and names up to 40 characters. Every pattern meets every path, path by path. The total must be under 1 s.
 - A `TimeoutExpired` fails the test with a message that names the 5 s limit.
 
 `tests/test_regex_list.py`, red because `models/common.py`'s `re.compile` is not on its list. It works as `DESIGN.md` describes.
@@ -199,7 +199,7 @@ This Epic's own:
 
 1. A proposed ownership rule can break the length limit: `propose_ownership` writes `literal(path)` (`Source/models/ownership_model.py:115`). Answered by the human, 2026-12-08, row E19-b: the limit is 4096, met by the bit-row matcher, with a timing case at the limit.
 2. The exact attack inputs are quoted at `docs/diagrams/threat-model.md:297`. Answered by the human, 2026-12-08, row E19-c: Step 5 replaces them with a pointer to `tests/common/test_glob_cost.py`.
-3. What bound shows that an ordinary check is not noticeably slower? Answered by the human, 2026-12-08, row E19-d: the default scope plus 200 `literal()` rules against 5,000 paths of depth 1 to 8 and names up to 40 characters, under 1 s of CPU time in the child. The literal fast path was approved to meet it: 0.19 s on the prototype, against 18.6 s without.
+3. What bound shows that an ordinary check is not noticeably slower? Answered by the human, 2026-12-08, row E19-d: the larger scope `default_scope()` returns, with JavaScript (`Source/drifter/check.py:255-261`), plus 200 `literal()` rules against 5,000 paths of depth 1 to 8 and names up to 40 characters, under 1 s of CPU time in the child. The literal fast path was approved to meet it: 0.19 s on the prototype, against 18.6 s without.
 4. Is INV-4 added? Answered by the human, 2026-12-08, row E19-a: yes, at DEFERRED, promoted after a scratch-branch CI proof on the human's word.
 5. Does the regex list cover `re` only? Answered with E19-a: yes. The row's text says that `fnmatch`, `pathlib`'s globbing and jsonschema's `pattern` get no outside input today.
 

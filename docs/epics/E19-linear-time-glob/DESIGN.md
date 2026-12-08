@@ -104,7 +104,7 @@ The guard does not reach two places, which rely on the matcher alone, the fix:
 - Case one, in one child:
   - T31's worst case, whose exact inputs live only in this file;
   - the worst cases at the limit: four 4096-character patterns built from `*`, `?`, `/`, `**/` and literals, each against a 4096-character path of the same shape that it matches.
-- Case two, E19-d: the default scope (`**/*.py`, `tests/**`) plus 200 `literal()` rules, against 5,000 paths generated from a fixed seed. Paths have depth 1 to 8 and names up to 40 characters. Every pattern is matched against every path, path by path, as `in_scope` and `_match` loop. The total must be under 1 s.
+- Case two, E19-d: the larger scope `default_scope()` returns (`Source/drifter/check.py:255-261`: the Python and JavaScript include patterns, plus `tests/**`, `**/node_modules/**`, `**/vendor/**` and `**/third_party/**`), taken in the child from `default_scope(["a.js"])` so the test uses the code's own patterns, plus 200 `literal()` rules, against 5,000 paths generated from a fixed seed. Paths have depth 1 to 8 and names up to 40 characters. Every pattern is matched against every path, path by path, as `in_scope` and `_match` loop. The total must be under 1 s.
 
 `tests/test_regex_list.py` is the regex-list test.
 
