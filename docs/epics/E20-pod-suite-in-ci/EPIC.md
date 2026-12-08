@@ -1,6 +1,6 @@
 # E20: The pod suite and the contract errors run in CI
 
-Status: draft · Owner: Kaan
+Status: ratified · Owner: Kaan
 
 W-row: W9-1 in `docs/state/WORK-ITEMS.md` · Branch: `E20-pod-suite-in-ci`
 
@@ -84,6 +84,18 @@ This Epic's own:
 4. Should CI's `pytest` step set any variable? GitHub Actions sets `CI=true` by default, so `.github/workflows/ci.yml` needs no change. Draft answer: no change. **Answer (design-reviewer): no change.** GitHub's variables reference: `CI` is "Always set to `true`" on every step; `.github/workflows/ci.yml` sets no `RAILWAY_PROJECT_ID`, so the address guard of `Source/Tester/client.py:41-42` and the volume check of `Source/GitHub_Connector/settings.py:70` stay off in CI.
 
 ## Review
+
+RATIFY · design-reviewer at af53f5b · 2026-12-08
+
+- Resolved, earlier finding 1: Done 9 names the exact paths `tests/connector/test_golden.py` and `tests/tester/test_pod_suite_in_process.py`; neither is a substring of `test_golden_in_ci.py` or `test_model_golden.py`, CI runs plain `pytest` (`.github/workflows/ci.yml`), whose progress lines print the path, and `addopts = "-rfEs"` (`pyproject.toml`) prints a `SKIPPED` line naming the file of any skip.
+- Resolved, earlier finding 2: step 3 posts `POST /system/test/setup` first and asserts integer `0 < covered <= total`. Run in a scratch folder outside the repo (Python 3.13.13, Windows; 3.12 is not installed here, `sys.monitoring` with `DISABLE` and `restart_events` exists since 3.12): uvicorn with `GitHub_Connector.api:app` on 127.0.0.1 in a daemon thread, Team 16's fixture mirrored from GitHub and the model fixture built with `scripts/model_fixture.py`, both under one `file://` remotes folder; setup answered 201, `run_suite` took 12.4 s and ended 30 pass, 3 skip (T-18, T-19, T-20, "target does not implement prose_detector"), 0 fail, 0 error; `coverage.code` `covered` 241, `total` 623; component 7/7, system 10/10. The final `GET /system/test/report` answered 200 (`Source/GitHub_Connector/course.py:182-199`). No test under `tests/` opens a session on the module-level `course.SESSIONS` (`tests/connector/test_sessions.py` builds its own `Sessions()`), so a full `pytest` run will not meet a 409 from an earlier session.
+- Resolved, earlier advice: step 2 now gives each case its own runs folder, accepts it absent or empty, and asserts the unknown short SHA fails `git rev-parse --verify` in the mirror (`fetch.py:303` uses the same call).
+- Holds: each `file:line` under Relies on says what is claimed (`client.py:41-42`, `api.py:85-91`, `analysis.py:33-48`, `fetch.py:297-310`, `runs.py:14`, `settings.py:27`, `test_golden.py:18-27`, `test_model_golden.py:30-52`, `pod_tests.py:310-399`, `Tester/api.py:64-65`); D9.4, VOL-1, CLI-1 exist in `docs/decisions/RULED/`. Step 1's unreachable trick works on the service's clones: `fetch.py:160-161` passes `os.environ` on, so `GIT_CONFIG_COUNT` reaches git. The filled-copy check prints nothing; every step names files, one check and its trailer; every Done line but 4 is a command with its output.
+- Holds: Done 3 and Done 10 print nothing today, and the step 4 check's phrase is at `docs/invariants/INVARIANTS.md:16`, so each discriminates.
+- Advice, not blocking: step 3 does not say to set `DRIFTER_RUNS_DIR`; the default is the repo's `runs/` (`settings.py:30`), which `.gitignore` does not list, so T-14, T-16 and T-17 would leave run files in the checkout. Point it at a temporary folder as step 2 does.
+- Advice, not blocking: the local `main` is at ea4fae2, behind `origin/main` (3fbdf7b, E19 merged), so `git diff --stat main...HEAD -- Source/` (Done 5) prints E19's `Source/` changes today; against `origin/main` it prints nothing. Fast-forward the local `main` before the audit, or the auditor reads Done 2 and 5 against the stale branch.
+
+Earlier review:
 
 REVISE · design-reviewer at d1992a6 · 2026-12-08
 
