@@ -103,7 +103,15 @@ Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the s
 | No verdict | 2 | `drift` null and the `drift_error` |
 | git fails: an unknown commit, or a folder that is no checkout | 1 | a Python traceback, no JSON. The same exit code as drift; row CLI-1 of `docs/decisions/OPEN-DECISIONS.md` asks whether that is a defect |
 
-The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end the same way on a no-verdict code: they print the `drift_error`, write nothing and exit 2 (`Source/drifter/cli.py:66-76`).
+The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end in one of these ways (`Source/drifter/cli.py:68-84`, `:99-115`):
+
+| Ending of `drifter init` or `drifter update` | Exit code | Written |
+|---|---|---|
+| Written | 0 | init: the four files and the `/models/` CODEOWNERS line; update: structural and behavioral, and `scope.json` with `--verbosity` |
+| Refused: a path it would write is a symbolic link or a Windows junction, dangling or not: `models`, one of its four files or, for init, `.github`, `docs` or a CODEOWNERS path (T20). Checked first, also with `--force` | 1 | nothing; the path on stderr |
+| Refused by init: a model file exists and `--force` is absent, or no git `user.email` is set | 1 | nothing |
+| No verdict | 2 | nothing; the `drift_error` printed |
+| git fails | 1 | nothing; a Python traceback (row CLI-1) |
 
 `drifter report ANSWER` reads a file holding the JSON that `drifter check` printed and runs no check of its own. It writes GitHub annotations to stdout, as workflow commands at file level, and a job summary: appended to the file `GITHUB_STEP_SUMMARY` names, or printed to stdout after the annotations where that variable is unset. Its exit code is the answer's own. Red or green comes from `within_tolerance`, never from empty lists, and an answer whose `aligned` does not equal "nothing listed", or that is within tolerance beside a violation, is no verdict. Every string from the answer is escaped, for workflow commands and for the summary's markdown, and the output is capped: 10 annotations per level (9 and a line that counts the rest), 200 rows per table, 512 KiB for the summary.
 
@@ -121,13 +129,13 @@ A violation's annotation sits on its path, an ADDED or MODIFIED difference's on 
 
 ## The lifecycle's own transitions
 
-- **No models to Proposed.** `drifter init` writes the four files, with the admin rule first in `ownership.json` naming its runner the first rules admin, and the `/models/` line in CODEOWNERS. If one of them exists, or no git `user.email` is set, it writes nothing and exits 1, unless `--force` (which does not lift the email refusal).
+- **No models to Proposed.** `drifter init` writes the four files, with the admin rule first in `ownership.json` naming its runner the first rules admin, and the `/models/` line in CODEOWNERS. If one of them exists, or no git `user.email` is set, it writes nothing and exits 1, unless `--force` (which does not lift the email refusal). Before either, a path it would write that is a symbolic link or a Windows junction makes it write nothing and exit 1, also with `--force` (T20).
 - **Proposed to Baselined.** A person reviews the draft, corrects `ownership.json`, and commits `/models` with the CODEOWNERS line init wrote. These are the only writes into the repository, and a person makes them.
-- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them. An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it. Nor is it cleared by editing `ownership.json` in the same push: each commit is judged against the ownership.json at the base, before the push, so a new rule takes effect from the next push. A change to the rules themselves is judged by the rules judge: a person who may not make it (not an owner of the changed rule at the base, nor a rules admin) is a violation in that push.
+- **Drifted and back.** A person either fixes the code, or accepts the drift: `drifter update` rewrites `structural.json` and `behavioral.json`, and the person commits them; if `models` or one of its four files is a symbolic link or a Windows junction, it writes nothing and exits 1 (T20). An ownership violation is not accepted with `update`: the commit stays in base..head until the base moves past it. Nor is it cleared by editing `ownership.json` in the same push: each commit is judged against the ownership.json at the base, before the push, so a new rule takes effect from the next push. A change to the rules themselves is judged by the rules judge: a person who may not make it (not an owner of the changed rule at the base, nor a rules admin) is a violation in that push.
 
 ## Premises, verified
 
-Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand. Paths are under `Source/`.
+Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and on 2026-12-07, after Epic E17 added the link check. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
@@ -156,9 +164,9 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:121-125`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |
 | The CLI exits 0 within tolerance (aligned included), 1 on drift and 2 with no verdict. | `drifter/cli.py:main` | yes |
-| The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:66-76`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
-| `drifter init` refuses with exit 1 when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:85-99` | yes |
-| `drifter update` rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:69-72`; `drifter/check.py:361-379` | yes |
+| The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:68-84`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
+| `drifter init` refuses with exit 1, writing nothing, when a path it would write is a symbolic link or a Windows junction; then when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:99-115`, `:149-156` | yes |
+| `drifter update` refuses with exit 1, writing nothing, when `models` or one of its four files is a symbolic link or a Windows junction; otherwise it rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:73-79`; `drifter/check.py:361-379` | yes |
 | An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |
 | `drifter report` takes its exit code from `within_tolerance`: 0, or on drift 1 and 0 with `--advisory`; no verdict, and a file that is missing, empty or not an answer, exit 2 in both modes (checked on 2026-12-06, Epics E13 and E16). | `drifter/report.py:report`, `_read`, `_is_verdict`, `_no_verdict`, `_verdict`; `tests/drifter/test_report.py`: `test_advisory_exits_0_on_drift_and_2_on_no_verdict`, `test_a_missing_empty_or_broken_answer_file_is_no_verdict` | yes |
 | Its annotations: one notice for tolerated differences, differences beside a violation at `::warning`, at most 10 per level; its summary goes to the file `GITHUB_STEP_SUMMARY` names or to stdout, at most 200 rows per table and 512 KiB (checked on 2026-12-06, Epic E13). | `drifter/report.py:_verdict`, `_capped`, `_table`, `ANNOTATIONS`, `ROWS`, `SUMMARY_BYTES`; `tests/drifter/test_report.py`: `test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0`, `test_differences_beside_a_violation_are_warnings_that_may_be_within_volatility`, `test_over_the_cap_a_level_shows_nine_findings_and_an_and_n_more_line`, `test_one_over_long_row_leaves_the_summary_under_the_byte_cap` | yes |
