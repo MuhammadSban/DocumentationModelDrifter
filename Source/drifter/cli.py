@@ -9,12 +9,15 @@
 # structural.json and behavioral.json from the scope committed at the commit, leaving
 # ownership.json alone; it writes scope.json only when its own --verbosity gives a new level, which
 # regenerates at that level and makes it the baseline in one commit. A no-verdict code prints its
-# drift_error and exits 2 for every command. report reads a saved answer of check and writes GitHub
+# drift_error and exits 2 for every command; any other error in check, init or update, a failed git
+# call included, prints one line to stderr naming it and exits 2, so a crash never reads as drift
+# (CLI-1). report reads a saved answer of check and writes GitHub
 # annotations and a job summary; it exits with the answer's own code, or 0 on drift with --advisory.
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +69,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "report":
         return report(Path(args.answer), args.advisory)
     try:
+        return _command(args)
+    except Exception as exc:
+        # turns any failure but a drift error into one line and no verdict, so a crash never reads as drift (CLI-1)
+        print(f"drifter: {_failure(exc)}", file=sys.stderr)
+        if isinstance(exc, BrokenPipeError):
+            # points stdout at devnull, so Python's shutdown flush cannot fail a second time and exit 120
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 2
+
+
+def _command(args: argparse.Namespace) -> int:
+    # runs check, init or update and returns its exit code; a drift error is no verdict, exit 2
+    try:
         if args.command == "init":
             return _init(Path(args.repo), args.commit, args.force, args.verbosity)
         if args.command == "update":
@@ -81,6 +97,16 @@ def main(argv: list[str] | None = None) -> int:
     tolerated = within_tolerance(verdict, sources)
     _print({**verdict, "within_tolerance": tolerated})
     return 0 if tolerated else 1
+
+
+def _failure(exc: Exception) -> str:
+    # names what failed in one line: git's error line for a git call, else the error's type and text
+    if isinstance(exc, subprocess.CalledProcessError):
+        lines = [line for line in (exc.stderr or b"").decode("utf-8", "replace").splitlines() if line.strip()]
+        errors = [line for line in lines if line.startswith(("fatal:", "error:"))]
+        said = (errors or lines or [f"exit status {exc.returncode}"])[-1]
+        return " ".join(f"git failed: {said}".split())
+    return " ".join(f"{type(exc).__name__}: {exc}".split())
 
 
 # names the CODEOWNERS files GitHub reads, in the order it looks for them; it uses the first it finds
