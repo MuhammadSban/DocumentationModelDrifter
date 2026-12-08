@@ -3,7 +3,7 @@
   "title": "scope.json, shape only: the levels are checked against PARAMETERS in drifter/check.py (docs/base/specifications.md 3.2)",
   "type": "object",
   "properties": {
-    "exclude": {"type": "array", "items": {"type": "string"}},
-    "include": {"type": "array", "items": {"type": "string"}}
+    "exclude": {"type": "array", "items": {"type": "string", "maxLength": 4096}},
+    "include": {"type": "array", "items": {"type": "string", "maxLength": 4096}}
   }
 }

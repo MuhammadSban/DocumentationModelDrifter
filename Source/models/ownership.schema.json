@@ -18,7 +18,7 @@
       "additionalProperties": false,
       "properties": {
         "owners": {"type": "array", "items": {"type": "string"}},
-        "pattern": {"type": "string"}
+        "pattern": {"type": "string", "maxLength": 4096}
       }
     }
   }

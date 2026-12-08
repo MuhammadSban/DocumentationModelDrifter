@@ -78,4 +78,4 @@ def test_the_worst_cases_answer_in_under_a_second():
 def test_an_ordinary_check_answers_in_under_a_second():
     seconds, hits, patterns, paths = run_child(ORDINARY_CHECK)["E19-d"]
     assert paths == 5000 and patterns > 200 and hits > 0
-    assert seconds < 1, f"{seconds:.2f} s of CPU for {patterns} patterns against {paths} paths"
+    assert seconds < 1, f"E19-d took {seconds * 1000:.0f} ms of CPU for {patterns} patterns against {paths} paths"
