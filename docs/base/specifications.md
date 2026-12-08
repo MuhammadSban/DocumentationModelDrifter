@@ -568,7 +568,7 @@ no verdict. The GitHub Action passes or fails on drifter report:
 | --- | --- |
 | 0 | within_tolerance true: aligned, or every difference within scope.json's volatility |
 | 1 | within_tolerance false: drift found, or an ownership violation |
-| 2 | error: no verdict (any drift_error code, or a request that fails) |
+| 2 | error: no verdict (any drift_error code, or a request that fails; in drifter check, init and update any other error, a failed git call included, prints one line on stderr naming what failed and nothing on stdout, CLI-1) |
 
 ### 5.3 Tests that exercise this design
 

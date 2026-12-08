@@ -101,9 +101,9 @@ Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the s
 | Within tolerance | 0 | the four fields and `within_tolerance`: `aligned` `false`, `within_tolerance` `true`; no model carries more differences than `scope.json`'s volatility tolerates, and no violation |
 | Drift | 1 | the four fields and `within_tolerance`, both `false` |
 | No verdict | 2 | `drift` null and the `drift_error` |
-| git fails: an unknown commit, or a folder that is no checkout | 1 | a Python traceback, no JSON. The same exit code as drift; row CLI-1 of `docs/decisions/OPEN-DECISIONS.md` asks whether that is a defect |
+| An unexpected error: git fails (an unknown commit, a folder that is no checkout), deep nesting (`RecursionError`, T05) or any other exception | 2 | one line on stderr naming what failed, nothing on stdout (CLI-1) |
 
-The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end in one of these ways (`Source/drifter/cli.py:68-84`, `:99-115`):
+The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter init` and `drifter update` end in one of these ways (`Source/drifter/cli.py:73-81`, `:84-104`, `:125-141`); `drifter check` ends the same way on an error other than a drift error (CLI-1):
 
 | Ending of `drifter init` or `drifter update` | Exit code | Written |
 |---|---|---|
@@ -111,7 +111,7 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 | Refused: a path it would write is a symbolic link or a Windows junction, dangling or not: `models`, one of its four files or, for init, `.github`, `docs` or a CODEOWNERS path (T20). Checked first, also with `--force` | 1 | nothing; the path on stderr |
 | Refused by init: a model file exists and `--force` is absent, or no git `user.email` is set | 1 | nothing |
 | No verdict | 2 | nothing; the `drift_error` printed |
-| git fails | 1 | nothing; a Python traceback (row CLI-1) |
+| Any other error, a failed git call included | 2 | nothing; one line on stderr naming it, nothing on stdout (CLI-1) |
 
 `drifter report ANSWER` reads a file holding the JSON that `drifter check` printed and runs no check of its own. It writes GitHub annotations to stdout, as workflow commands at file level, and a job summary: appended to the file `GITHUB_STEP_SUMMARY` names, or printed to stdout after the annotations where that variable is unset. Its exit code is the answer's own. Red or green comes from `within_tolerance`, never from empty lists, and an answer whose `aligned` does not equal "nothing listed", or that is within tolerance beside a violation, is no verdict. Every string from the answer is escaped, for workflow commands and for the summary's markdown, and the output is capped: 10 annotations per level (9 and a line that counts the rest), 200 rows per table, 512 KiB for the summary.
 
@@ -123,7 +123,7 @@ The CLI has no slot, no deadline, no change limit and no HTTP errors. `drifter i
 | Drift, a violation listed | 1 | each violation at `::error`; each difference at `::warning`, "may be within scope.json's volatility": the violation makes the answer's one `within_tolerance` value false, so the reporter cannot tell whether the differences alone are tolerated | ❌ Drift |
 | Drift, with `--advisory` | 0 | as the two rows above, with `::warning` in place of `::error` | ⚠️ Drift (advisory: not blocking) |
 | No verdict: the file holds `drift` null and a `drift_error` | 2, also with `--advisory` | one `::error` with the code and the message | ⛔ No verdict |
-| No verdict: the file is missing, empty or not an answer, as after a check that ended in a traceback | 2, also with `--advisory` | one `::error` | ⛔ No verdict |
+| No verdict: the file is missing, empty or not an answer, as after a check that crashed, which prints no answer (CLI-1) | 2, also with `--advisory` | one `::error` | ⛔ No verdict |
 
 A violation's annotation sits on its path, an ADDED or MODIFIED difference's on its file; a REMOVED difference has no file, since the answer cannot say the file still exists. The summary opens with the heading and a count line built before anything is cut, lists up to three tables (ownership violations, structural differences, behavioral differences) and ends with the drifter version. The exact strings are in `docs/closed/E13-reporter/DESIGN.md`, section 3.
 
@@ -164,9 +164,9 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:121-125`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |
 | The CLI exits 0 within tolerance (aligned included), 1 on drift and 2 with no verdict. | `drifter/cli.py:main` | yes |
-| The CLI catches only a drift error; a failed git call is uncaught: a traceback and exit 1. | `drifter/cli.py:68-84`; `drifter/check.py:553-555`; `python -m drifter.cli check 0000000` ended in `CalledProcessError`, exit 1 | yes |
-| `drifter init` refuses with exit 1, writing nothing, when a path it would write is a symbolic link or a Windows junction; then when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:99-115`, `:149-156` | yes |
-| `drifter update` refuses with exit 1, writing nothing, when `models` or one of its four files is a symbolic link or a Windows junction; otherwise it rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:73-79`; `drifter/check.py:361-379` | yes |
+| The CLI turns every error other than a drift error into one line on stderr and exit 2, a failed git call included; nothing goes to stdout (CLI-1). | `drifter/cli.py:main`, `_command`, `_failure`; `tests/drifter/test_cli.py`: `test_an_unknown_commit_exits_2_with_one_line_and_no_traceback`, `test_a_folder_that_is_no_checkout_exits_2_with_one_line`, `test_a_path_that_is_not_utf8_exits_2_with_one_line`, `test_a_closed_stdout_exits_2_with_one_line`, `test_a_git_failure_names_git_s_error_line_not_its_hint`, `test_any_other_error_exits_2_with_one_line_naming_its_type` | yes |
+| `drifter init` refuses with exit 1, writing nothing, when a path it would write is a symbolic link or a Windows junction; then when a file exists and `--force` is absent, or when no git `user.email` is set. | `drifter/cli.py:125-141`, `:175-182` | yes |
+| `drifter update` refuses with exit 1, writing nothing, when `models` or one of its four files is a symbolic link or a Windows junction; otherwise it rewrites structural and behavioral, and writes `scope.json` too only when `--verbosity` gives a new level. | `drifter/cli.py:89-95`; `drifter/check.py:361-379` | yes |
 | An ownership violation is judged per commit in base..head, against the ownership.json at the base, so neither regenerating `/models` nor editing `ownership.json` in the same push clears it. | `drifter/check.py:check_ownership`, `answer`, `_base_models`; `GitHub_Connector/fetch.py:Comparison.log` | yes |
 | `drifter report` takes its exit code from `within_tolerance`: 0, or on drift 1 and 0 with `--advisory`; no verdict, and a file that is missing, empty or not an answer, exit 2 in both modes (checked on 2026-12-06, Epics E13 and E16). | `drifter/report.py:report`, `_read`, `_is_verdict`, `_no_verdict`, `_verdict`; `tests/drifter/test_report.py`: `test_advisory_exits_0_on_drift_and_2_on_no_verdict`, `test_a_missing_empty_or_broken_answer_file_is_no_verdict` | yes |
 | Its annotations: one notice for tolerated differences, differences beside a violation at `::warning`, at most 10 per level; its summary goes to the file `GITHUB_STEP_SUMMARY` names or to stdout, at most 200 rows per table and 512 KiB (checked on 2026-12-06, Epic E13). | `drifter/report.py:_verdict`, `_capped`, `_table`, `ANNOTATIONS`, `ROWS`, `SUMMARY_BYTES`; `tests/drifter/test_report.py`: `test_three_tolerated_differences_give_one_notice_without_a_file_and_exit_0`, `test_differences_beside_a_violation_are_warnings_that_may_be_within_volatility`, `test_over_the_cap_a_level_shows_nine_findings_and_an_and_n_more_line`, `test_one_over_long_row_leaves_the_summary_under_the_byte_cap` | yes |
