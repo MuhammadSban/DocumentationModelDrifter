@@ -5,7 +5,7 @@ name: CI
 on:
   pull_request:
   push:
-  # runs the audit weekly on main, so a new advisory on an unchanged pin fails a run and GitHub emails the human
+  # runs the whole job weekly on main, so a new advisory on an unchanged pin fails the audit and GitHub emails the human
   schedule:
     - cron: "17 6 * * 1"
 
@@ -35,7 +35,8 @@ jobs:
           # writes each finding to the run's summary page
           import json, os
           try:
-              deps = json.load(open("pip-audit.json"))["dependencies"]
+              with open("pip-audit.json") as report:
+                  deps = json.load(report)["dependencies"]
           except (OSError, ValueError):
               deps = []
           # drops repeats, since a package pinned in both files is reported once per file
