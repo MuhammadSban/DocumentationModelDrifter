@@ -1,10 +1,13 @@
-# runs pytest, ruff and the import check on every pull request and every push to any branch, Railway's Wait for CI holds the deploy on it
+# runs pip-audit, pytest, ruff and the import check on every pull request, every push to any branch and once a week, Railway's Wait for CI holds the deploy on it
 
 name: CI
 
 on:
   pull_request:
   push:
+  # runs the audit weekly on main, so a new advisory on an unchanged pin fails a run and GitHub emails the human
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -12,13 +15,42 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      # pins each action by commit SHA (threat T24), the release tag in the comment
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # matches the Dockerfile, python:3.12.16
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.16"
       - run: pip install -r requirements.txt -r requirements-dev.txt
+      # audits both locks for known vulnerabilities, reports on push and pull request, fails the job only on the weekly run
+      - name: pip-audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        run: |
+          status=0
+          pip-audit --disable-pip --progress-spinner off -f json -o pip-audit.json \
+            -r requirements.txt -r requirements-dev.txt || status=$?
+          python - <<'EOF'
+          # writes each finding to the run's summary page
+          import json, os
+          try:
+              deps = json.load(open("pip-audit.json"))["dependencies"]
+          except (OSError, ValueError):
+              deps = []
+          # drops repeats, since a package pinned in both files is reported once per file
+          rows = dict.fromkeys(
+              f"| {d['name']} | {d['version']} | {', '.join(v['fix_versions']) or 'no fix yet'} | {v['id']} |"
+              for d in deps for v in d.get("vulns", []))
+          if rows:
+              lines = ["## Warning: a pinned package has a known vulnerability", "",
+                       "| Package | Pinned | Fixed in | Advisory |", "|---|---|---|---|", *rows]
+              lines += ["", "To fix: raise the pin in `requirements.in` or `requirements-dev.in`, "
+                        "regenerate the lock with the `uv` command at the top of that file, and push."]
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  summary.write("\n".join(lines) + "\n")
+          EOF
+          exit $status
       - run: pytest
       - run: ruff check
       # checks imports against .importlinter, the module map in docs/diagrams/dependency.md

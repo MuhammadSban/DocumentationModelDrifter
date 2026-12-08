@@ -98,7 +98,7 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | ID | Boundary | What crosses it |
 |---|---|---|
 | TB1 | The internet, with no login | Every HTTP request to the hosted service. No route asks who is calling. |
-| TB2 | The Railway container: one uvicorn process as uid 10001 (`Dockerfile:11`, `:33`) | Everything a request makes the process do. The parsers run inside it with no isolation of their own, so they are an attack surface, not a boundary. |
+| TB2 | The Railway container: one uvicorn process as uid 10001 (`Dockerfile:12`, `:34`) | Everything a request makes the process do. The parsers run inside it with no isolation of their own, so they are an attack surface, not a boundary. |
 | TB4 | GitHub | The bytes of an analysed repository, which its author controls, and the browser's calls to `api.github.com`. |
 | TB5 | The adopter's runner or developer machine | A PR author's commits, which the CLI reads, and the files the CLI writes. |
 | TB6 | Third-party origins | A script and fonts loaded by the browser, and the replies of a tester target. |
@@ -108,13 +108,13 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 
 | ID | Dependency | What the tool relies on it for | Seen in |
 |---|---|---|---|
-| ED1 | Railway | The edge proxy, the container runtime, the volume, env vars, log storage | `Dockerfile:33`, `Source/GitHub_Connector/settings.py:57-71` |
+| ED1 | Railway | The edge proxy, the container runtime, the volume, env vars, log storage | `Dockerfile:34`, `Source/GitHub_Connector/settings.py:57-71` |
 | ED2 | GitHub | git over HTTPS for clones; `api.github.com` from the browser; Actions runners for CI | `Source/GitHub_Connector/settings.py:27`, `Source/Frontend/index.html:377`, `.github/workflows/ci.yml` |
-| ED3 | The Docker base image and Debian packages | `python:3.12.16-slim-trixie`, plus `git` and `ca-certificates` from apt | `Dockerfile:3-8` |
-| ED4 | PyPI | `requirements.txt`, hash-locked in the image; `pyproject.toml` leaves `jsonschema` unpinned | `Dockerfile:23`, `pyproject.toml` |
+| ED3 | The Docker base image and Debian packages | `python:3.12.16-slim-trixie`, pinned by the digest of its multi-platform index, plus `git` and `ca-certificates` from apt, unpinned | `Dockerfile:4-9` |
+| ED4 | PyPI | `requirements.txt`, hash-locked in the image; `pyproject.toml` leaves `jsonschema` unpinned | `Dockerfile:24`, `pyproject.toml` |
 | ED5 | cdn.jsdelivr.net | mermaid 11.4.1, loaded by the models page | `Source/Frontend/model_viewer.py:63` |
 | ED6 | Google Fonts | The fonts of the tester page | `Source/Tester/page.html:8-10` |
-| ED7 | Third-party Actions | `actions/checkout@v4` and `actions/setup-python@v5`, pinned by tag | `.github/workflows/ci.yml:16-18` |
+| ED7 | Third-party Actions | `actions/checkout` v7.0.1 and `actions/setup-python` v7.1.0, pinned by commit SHA | `.github/workflows/ci.yml:21-23` |
 
 ### Trust levels
 
@@ -128,7 +128,7 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | TL6 | Adopter's workflow | The runner and its `GITHUB_TOKEN`. Its entry point, `drifter.yml`, is not built yet. |
 | TL7 | Developer running the CLI | On their own machine, with their own file rights. |
 | TL8 | Maintainer | Holds this repository's GitHub settings and the Railway project. |
-| TL9 | Container process, uid 10001 | What every hosted request runs as, the parsers included (`Dockerfile:11`, `:33`). |
+| TL9 | Container process, uid 10001 | What every hosted request runs as, the parsers included (`Dockerfile:12`, `:34`). |
 
 ### Entry points
 
@@ -158,7 +158,7 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | EP3.2 | `drifter init` | Writes the four `/models` files and the CODEOWNERS line | TL7 | TB5 | `Source/drifter/cli.py:45` |
 | EP3.3 | `drifter update` | Rewrites `structural.json` and `behavioral.json` | TL7 | TB5 | `Source/drifter/cli.py:54` |
 | EP3.4 | `drifter report` | Turns a saved answer into annotations and a job summary | TL7; TL6 once `drifter.yml` exists | TB5 | `Source/drifter/cli.py:62` |
-| EP4.1 | `.github/workflows/ci.yml` | Runs pytest, ruff and the import check on every pull request and every push | TL8, and any PR author | TB7 | `.github/workflows/ci.yml:5-7` |
+| EP4.1 | `.github/workflows/ci.yml` | Runs pip-audit, pytest, ruff and the import check on every pull request and every push, and weekly on `main` | TL8, and any PR author | TB7 | `.github/workflows/ci.yml:5-10` |
 | EP5.1 | — | Repository content the check reads: source files, the four `/models` files, commit metadata | TL3, TL4 | TB4, TB5 | `Source/GitHub_Connector/fetch.py:266-277`, `Source/drifter/check.py:641` |
 | EP5.2 | — | Replies from a tester target URL | TL1: anyone can host one | TB6 | `Source/Tester/client.py:77-87` |
 | EP5.3 | — | `message` events posted to the console window | TL1: any window | TB1 | `Source/Frontend/index.html:874` |
@@ -287,25 +287,25 @@ Each element of the three diagrams, with the STRIDE letters that apply to its ty
 | T21 | A file name or a message forges workflow commands in the reporter's output, by ending the line and starting a command of its own | T | EP5.1, through EP3.4 | `drifter/report.py:214-222`, `_command`, which escapes `%`, CR and LF, and `:` and `,` in a property | `data-flow.md`: the row `answer`, "saved to a file, the input of `drifter report`" |
 | T22 | `drifter.yml` misused: called from `pull_request_target`, an input pasted into a shell line, or a token that checkout leaves on disk for later steps | E, I | EP6 | `drifter.yml`, which step 4.2 adds; not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T23 | The Action resolves `jsonschema` and its dependencies unpinned at every run, so a compromised or broken release reaches every adopter at once | T | EP6; ED: PyPI | `pyproject.toml:11`, `dependencies`, where `jsonschema` has no version | no model draws packaging |
-| T24 | A moved action tag, a re-pushed image tag or a dependency with a known CVE | T | EP4.1; ED: GitHub Actions, Docker Hub, PyPI | `.github/workflows/ci.yml:16`, `actions/checkout@v4`, and `:18`, `actions/setup-python@v5`; `Dockerfile:3`, the base image by tag | no model draws the supply chain |
+| T24 | A moved action tag, a re-pushed image tag or a dependency with a known CVE | T | EP4.1; ED: GitHub Actions, Docker Hub, PyPI | `.github/workflows/ci.yml:21`, `actions/checkout`, and `:23`, `actions/setup-python`, each pinned by commit SHA; `Dockerfile:4`, the base image pinned by the digest of its index; `.github/workflows/ci.yml:28-53`, the `pip-audit` step over both requirements files; `Dockerfile:7-9`, the apt packages, unpinned and not audited | no model draws the supply chain |
 | T25 | A compromised file on a third-party origin runs script on our origin. Second where: the tester page loads a stylesheet from Google Fonts, which can restyle the page but cannot run script | T | XP10 | `Frontend/model_viewer.py:63`, `MERMAID`, a module from cdn.jsdelivr.net with the version pinned and no integrity check. Second where: `Tester/page.html:8-10` | no model draws what the browser loads from other origins |
 | T26 | Any window posts a `level` message to the console, which does not check where it came from | T | EP5.3 | `Frontend/index.html:874-880`, the `message` listener | `data-flow.md`: "the console, which frames the page"; the messages are not drawn |
 | T27 | Stored XSS on the models page through an id, a path or an email taken from the repository | T | EP5.1, through EP1.11 | `Frontend/model_viewer.py`, `render`, which escapes values, and `:817`, mermaid's `securityLevel: "strict"` | `dependency.md` layer 2: `Frontend`, "the pages" |
 | T28 | No Content-Security-Policy, X-Frame-Options or nosniff header on any response, the three HTML pages included | T, I | EP1.9, EP1.11, EP2.5 | `GitHub_Connector/api.py:158-161`, `console`; `:244`, the models page; `Tester/api.py:163-166`, `page`; no middleware is added in `GitHub_Connector/api.py:52-58` | `dependency.md` layer 1: `GitHub_Connector.api`, "the console and the pages" |
-| T29 | No record of who asked for which check: a saved run names the repository and the commits, not the caller, and no log line ties a request to a repository | R | EP1.1, EP1.2, EP1.11 | `GitHub_Connector/analysis.py:123-139`, the fields of a saved run; `Dockerfile:33`, uvicorn started with its default access log; the only log line the code writes is `Tester/client.py:98-100`, `_log` | none: log lines are a gap in the models |
+| T29 | No record of who asked for which check: a saved run names the repository and the commits, not the caller, and no log line ties a request to a repository | R | EP1.1, EP1.2, EP1.11 | `GitHub_Connector/analysis.py:123-139`, the fields of a saved run; `Dockerfile:34`, uvicorn started with its default access log; the only log line the code writes is `Tester/client.py:98-100`, `_log` | none: log lines are a gap in the models |
 | T30 | SSRF or option injection through `repository` or `commit_id` | T, I | EP1.1, EP1.2, EP1.11 | `GitHub_Connector/analysis.py:34-48`, `REPOSITORY`, `SHA` and `validate`; `GitHub_Connector/fetch.py:240-243`, `_remote_url` | `data-flow.md`: premise "`analyze` takes its deadline at arrival, validates" |
 | T31 | ReDoS: a `scope.json` or `ownership.json` pattern of stacked `**` plus a long file name makes the glob's regex backtrack for minutes; the regex holds the interpreter lock, so the whole process freezes, health included, and the CLI hangs. Measured on Python 3.13.13 with `models.common.glob`: the pattern `**a**a**a**a**a*b`, 17 characters, against a file name of 120 `a`s took 7.5 s, and against 200 `a`s did not finish in 110 s | D | EP5.1, through EP1.1, EP1.2, EP1.11, EP3.1 | `models/common.py:67-93`, `glob`; called from `drifter/check.py:250-252`, `_matches`, and the ownership check | `data-flow.md`: "scope.json picks the in-scope files" and "Ownership check"; `dependency.md` layer 4: `models.common`, "the glob" |
 | T32 | Any unexpected CLI error exits 1, the code that means past tolerance, with no JSON: a crash reads as drift | R, D | EP3.1, EP3.2, EP3.3 | `drifter/cli.py:68-79`, `main`, which catches `DriftError` only; `:83`, where 1 is the drift code | `data-flow.md`: the row `answer`, "gives the CLI its exit code" |
 | T33 | A two-commit push or a force-push judged from the first parent: the first commit grants or loosens, the second uses it, and the second is clean when it is compared with its own parent | T | EP3.1, EP1.1 | `drifter/check.py:491-493`, in `LocalReader.__init__`, `base = parents[0]` when no base is given; `drifter/cli.py:43`, `--base`; `GitHub_Connector/fetch.py:271`, `_first_parent`, when the request carries no `base_commit` | `data-flow.md`: the flow "ownership.json at the base" |
 | T34 | Any website makes its visitors' browsers send tester setups as `text/plain`, which needs no CORS preflight, or load `/models/view`, so the load of T07 and T10 arrives from the visitors' addresses | D, T | EP2.1, EP1.11 | `Tester/api.py:42-48`, `_object`, which parses the body whatever its Content-Type; `GitHub_Connector/api.py:170-192`, `models_view` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api`; `data-flow.md`: "`/models/view` ... does take one of the 2 check slots" |
 | T35 | No retention: each `POST /system/analyze` adds one run file and no code deletes one, so the volume fills and every later analyze answers 500 `STORAGE_FAILED` | D | EP1.1 | `GitHub_Connector/runs.py:32-44`, `save`; called at `GitHub_Connector/analysis.py:141` | `data-flow.md`: "Result store, one file per run, hosted only", and the step "Serialise and save" |
-| T36 | No request body-size cap: a route reads the whole body before it judges it | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.7 | `Tester/api.py:42-48`, `_object`; `GitHub_Connector/api.py:106-113`, the two body routes; no limit is set in `Dockerfile:33` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api` |
+| T36 | No request body-size cap: a route reads the whole body before it judges it | D | EP2.1, EP2.2; EP1.1, EP1.2, EP1.7 | `Tester/api.py:42-48`, `_object`; `GitHub_Connector/api.py:106-113`, the two body routes; no limit is set in `Dockerfile:34` | `dependency.md` layer 1: `Tester`, and `GitHub_Connector.api` |
 | T37 | The Action's artifact step uploads more than the answer file, which publishes repository content or a persisted token | I | EP6 | `drifter.yml`, which step 4.2 adds; not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T38 | Case or Unicode look-alike paths dodge an owner rule on a checkout whose file system folds them: the rule is matched on the exact bytes of the path | S, T | EP5.1 | `drifter/check.py:250-252`, `_matches`; `models/common.py:67-93`, `glob` | `data-flow.md`: "Ownership check" |
 | T39 | Anyone who knows the active session id reads the session's report, which also releases the session for the next setup | I, D | EP1.8 | `GitHub_Connector/course.py:182-190`, `Sessions.report` | `dependency.md` layer 2: `GitHub_Connector.course`, "sessions" |
 | T40 | A pull request edits the adopter's caller workflow so drifter never runs, and keeps a job of the same name, so the required check still passes | T, E | EP6 | the adopter's repository, its caller workflow; nothing in our code can stop it, and `drifter.yml` is not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T41 | A change to `ownership.json` hidden in a merge commit passes when an author allowed to make it changed the same file in the range: the rules judge reads no merge commit's own changes | T | EP5.1, through EP3.1, EP1.1 | `drifter/check.py:296-311`, `check_rules`, where `:305` judges the merge commits only when no other commit touches the file; `:277-279`, in `check_ownership`, "a merge is never judged" | `data-flow.md`: the box "Ownership check", with "a change to the rules: the rules judge" |
-| T43 | A pull request from a fork runs its own code in our CI | E | EP4.1 | `.github/workflows/ci.yml:5-10`: the trigger is `pull_request`, not `pull_request_target`, and `permissions` is `contents: read`; the workflow uses no secret | no model draws CI |
+| T43 | A pull request from a fork runs its own code in our CI | E | EP4.1 | `.github/workflows/ci.yml:5-13`: the trigger is `pull_request`, not `pull_request_target`, and `permissions` is `contents: read`; the workflow uses no secret | no model draws CI |
 
 ## 3. Countermeasures
 
@@ -335,8 +335,8 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T20 | Medium | mitigate | — | 7.5, a release gate | not mitigated | — |
 | T21 | Medium | mitigate | — | 4.1, merged | fully mitigated | `tests/drifter/test_report.py::test_a_path_holding_a_forged_command_gives_exactly_the_escaped_annotations`; `::test_a_no_verdict_message_is_escaped_and_its_code_is_not` |
 | T22 | Medium | mitigate | — | 7.6, in the same PR as 4.2, a release gate | not mitigated; there is nothing to attack until 4.2 lands | — |
-| T23 | Medium | mitigate | — | 7.7, a release gate | not mitigated for the CLI; the service image is hash-locked (`Dockerfile:23`) | — |
-| T24 | Medium | mitigate | — | 7.4, not on the release path | partly mitigated: both requirements files are hash-locked and the image installs with `--require-hashes` (`Dockerfile:23`) | — |
+| T23 | Medium | mitigate | — | 7.7, a release gate | not mitigated for the CLI; the service image is hash-locked (`Dockerfile:24`) | — |
+| T24 | Medium | mitigate | — | 7.4, not on the release path | partly mitigated, since 7.4 (W7-4): both actions are pinned by commit SHA and the base image by digest, so a moved tag changes nothing; both requirements files are hash-locked and the image installs with `--require-hashes` (`Dockerfile:24`); `pip-audit` reports a known vulnerability in either file. Still open: on a push or a pull request the audit only reports, so a pin with a known advisory still deploys (the human's decision, 2026-12-07), and the weekly run fails only after the fact; the apt packages are unpinned, and nothing audits them or the base image's own OS packages | `tests/test_supply_chain_pins.py`, which fails on an action by tag or a base image without a digest; the audit's red step is not yet seen in CI |
 | T25 | Low | accept, for now (D7.5 option a). Looked at again if the console or the tester ever gets a session or a token | Kaan Kanadasi, 2026-12-06 (D7.5) | none | partly mitigated: mermaid's version is pinned; there is no integrity check | — |
 | T26 | Low | accept | Kaan Kanadasi, 2026-12-06 (TM-2) | none | partly mitigated: only two numbers are read, and they move a slider | — |
 | T27 | Low | mitigate | — | 7.10 | partly mitigated: values are escaped and mermaid runs strict; no test holds it | — |

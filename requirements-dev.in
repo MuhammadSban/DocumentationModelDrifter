@@ -3,3 +3,4 @@
 -c requirements.txt
 ruff==0.17.6
 import-linter==2.17
+pip-audit==2.10.1

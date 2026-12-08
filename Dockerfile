@@ -1,6 +1,7 @@
 # serves the /system app, the console at / and the tester at /tester, with git installed and no credentials baked in
 
-FROM python:3.12.16-slim-trixie
+# pins the base by the digest of its multi-platform index (threat T24), tag python:3.12.16-slim-trixie
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # installs git, the connector's only tool, and nothing else
 RUN apt-get update \
