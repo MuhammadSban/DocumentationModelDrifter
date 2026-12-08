@@ -269,6 +269,16 @@ Phase 6 build order group 7: the threat model and the NIST IR 8397 minimum check
 
 ---
 
+## Wave 9: requirements
+
+Phase 6 build order group 9: every REQ and AC gets a CI test or a written deviation. Not on the release path. Step 9.1 comes first, before any change to the hosted service (the human's decision, 2026-12-08).
+
+| ID | Item | Tier · Difficulty | Depends on | Touches | Done when | Epic |
+|---|---|---|---|---|---|---|
+| W9-1 | **Run the pod suite and the contract errors in CI (Phase 6 build order step 9.1; ruling D9.4).** AC-07, AC-10 and parts of AC-06 and AC-08 pass only in the live run, and `tests/connector/test_golden.py` skips when GitHub cannot be reached, so CI can pass with every case skipped. A test starts our service on 127.0.0.1 in process and runs `Tester.pod_tests.run_suite` against it, expecting 30 pass, 3 skip (T-18 to T-20) and 0 fail; new tests cover a short SHA, 400 for a malformed id and 404 for unknown run ids; with `CI` set an unreachable fixture fails, with `CI` unset it skips (D9.4). No code under `Source/` changes. Related: W1-6. | Opus · Medium | none | `tests/` (new tests, `test_golden.py`), `docs/invariants/INVARIANTS.md` (INV-1 evidence), this row | The Epic's Done criteria. | `docs/epics/E20-pod-suite-in-ci/EPIC.md` |
+
+---
+
 ## Not yet discussed: needs a decision before it gets a wave
 
 These come from the deviations docs but were not part of the 2026-11-05 session. Each row needs a ruling; once ruled, it moves into a wave with its own ID.
