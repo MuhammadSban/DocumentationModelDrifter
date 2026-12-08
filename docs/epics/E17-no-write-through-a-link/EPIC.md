@@ -36,15 +36,15 @@ Tests, appended to `tests/drifter/test_cli.py` under a new section; existing tes
 - `test_init_refuses_a_github_folder_linked_outside_the_checkout`: `.github` a link to an outside folder; no `/models` is written.
 - `test_init_refuses_models_as_a_junction_to_an_empty_outside_folder`: Windows only, made with `mklink /J`.
 
-The first six are marked `skipif(sys.platform == "win32")`, the last `skipif(sys.platform != "win32")`.
+The first six are marked `skipif(sys.platform == "win32", reason="a symlink test: Linux only, proven in CI")`, the last `skipif(sys.platform != "win32", reason="a junction test: Windows only")`. pytest's `-rs` lines carry the reason and the file and line, not the test's name (`SKIPPED [1] tests/drifter/test_cli.py:LINE: REASON`), so the checks below match on the reason, and Done 9's `--collect-only` names the tests. They never count all `SKIPPED` lines or expect a fixed skip total: `tests/common/test_seam.py:72` and `tests/connector/test_golden.py:27` may skip too.
 
 - Files: `Source/drifter/cli.py`, `tests/drifter/test_cli.py`, `pyproject.toml`
-- Check: `P tests/drifter/test_cli.py` on Windows → a last line `N passed, 6 skipped`, with no `failed`, and the `-rs` lines above it name exactly the six symlink tests
+- Check: `P tests/drifter/test_cli.py` on Windows → a last line with `passed` and no `failed`, and `P tests/drifter/test_cli.py | grep -c "a symlink test: Linux only"` → `6`
 - Trailer: `Step: 1/3`
 
 ### Step 2/3: Say it in the spec and the models
 
-Spec (R2): one sentence after OWN-5's paragraph in `docs/base/specifications.md` (`:250-259`): "drifter init and drifter update write nothing through a link: when models, one of its four files or, for init, .github, docs or one of the three CODEOWNERS paths is a symbolic link or a Windows junction, they print that path to stderr, write nothing and exit 1." Models (R6): every line of `behavior.md`, `data-flow.md` and `models-folder.md` listed under Relies on; each says "a symbolic link or a Windows junction" in those words, and the premise rows cite the new line numbers of `cli.py`.
+Spec (R2): one sentence after OWN-5's paragraph in `docs/base/specifications.md` (`:250-259`): "drifter init and drifter update write nothing through a link: when models, one of its four files or, for init, .github, docs or one of the three CODEOWNERS paths is a symbolic link or a Windows junction, they print that path to stderr, write nothing and exit 1." Models (R6): every line of `behavior.md`, `data-flow.md` and `models-folder.md` listed under Relies on; each says "a symbolic link or a Windows junction" in those words. Step 1's new lines in `cli.py` move every later line, so every `cli.py:` line citation in these two models is re-pointed to the line that now holds the code it names: `behavior.md:106`, `:159`, `:160`, `:161` (`:106` and `:159` are already out of date at the base); `data-flow.md:116`, `:117`, `:132`, `:133`.
 
 - Files: `docs/base/specifications.md`, `docs/diagrams/behavior.md`, `docs/diagrams/data-flow.md`, `docs/diagrams/models-folder.md`
 - Check: `git grep -l "symbolic link or a Windows junction" -- docs/base/specifications.md docs/diagrams/behavior.md docs/diagrams/data-flow.md docs/diagrams/models-folder.md` → those four paths
@@ -52,7 +52,7 @@ Spec (R2): one sentence after OWN-5's paragraph in `docs/base/specifications.md`
 
 ### Step 3/3: Record T20 as mitigated, and the W-row as built
 
-`docs/diagrams/threat-model.md`: T20's STRIDE row (`:250`) says the write outside the checkout is refused since 7.5; its threat row (`:286`) cites the new lines of `_write`, `_own_models` and `_refuse_links`; its countermeasure row (`:335`) gives the status this Epic's open question 1 settles and the seven tests as proof; the threat profile (`:365-367`) moves T20 out of "Not mitigated" (23 to 22) into the row that status names. `docs/diagrams/threat-model-cli.md`: the node "drifter init, drifter update" gains "refuse a link: exit 1, nothing written", in its label, its `accDescr` and its row under "Checked against the models". `docs/state/WORK-ITEMS.md`: the W7-5 row says built on the branch, with the local test counts, awaiting CI.
+`docs/diagrams/threat-model.md`: T20's STRIDE row (`:250`) says the write outside the checkout is refused since 7.5; its threat row (`:286`) cites the new lines of `_write`, `_own_models` and `_refuse_links`; its countermeasure row (`:335`) gives the status this Epic's open question 1 settles and the seven tests as proof; the threat profile (`:365-367`) moves T20 out of "Not mitigated" (23 to 22) into the row that status names. `docs/diagrams/threat-model-cli.md`: the node "drifter init, drifter update" gains "refuse a link: exit 1, nothing written", in its label, its `accDescr` and its row under "Checked against the models". `docs/state/WORK-ITEMS.md`: the W7-5 row says built on the branch, with the local test counts, awaiting CI. Every other `cli.py:` line citation in `threat-model.md` is re-pointed to the line that now holds the code it names: `:157`, `:158`, `:159`, `:160` (EP3.1 to EP3.4), `:180`, `:181`, `:271`, `:298`, `:299`.
 
 - Files: `docs/diagrams/threat-model.md`, `docs/diagrams/threat-model-cli.md`, `docs/state/WORK-ITEMS.md`
 - Check: `P tests/test_threat_model.py tests/docs` → a last line `N passed`, with no `failed`
@@ -71,10 +71,10 @@ Baseline, the same for every Epic:
 
 This Epic's own:
 
-5. The whole suite passes: `P` → a last line `N passed, M skipped`, with no `failed` and no `error`; the `-rs` lines name the six symlink tests of line 9, and, when GitHub cannot be reached, `tests/connector/test_golden.py`
+5. The whole suite passes, on Windows: `P` → a last line with `passed` and no `failed` or `error`; and `P | grep -c "a symlink test: Linux only"` → `6` (other tests may skip too: see Step 1)
 6. Lint: `ruff check` → `All checks passed!`
 7. Imports: `PYTHONPATH=Source lint-imports` → a line `Contracts: 5 kept, 0 broken.`
-8. CI ran the symlink tests: `gh run view $(gh run list --commit $(git rev-parse HEAD) --limit 1 --json databaseId --jq ".[0].databaseId") --log | grep -E "SKIPPED|[0-9]+ passed"` → exactly one `SKIPPED` line, naming `test_init_refuses_models_as_a_junction_to_an_empty_outside_folder`, and a line with `passed, 1 skipped`
+8. CI ran the symlink tests and skipped only the junction test of the seven: with `L` standing for `gh run view $(gh run list --commit $(git rev-parse HEAD) --limit 1 --json databaseId --jq ".[0].databaseId") --log`, `L | grep -c "symlink test"` → `0`, and `L | grep -c "junction test"` → `1`; line 1 shows the run green, so the six symlink tests passed
 9. The seven refusal tests exist, one per case: `P --collect-only tests/drifter/test_cli.py -k "refuses and (link or junction)"` → seven ids: `test_update_refuses_a_model_file_linked_outside_the_checkout` (update, a model file linked to an outside file), `test_init_force_refuses_a_model_file_linked_outside_the_checkout` (`init --force`, the same), `test_init_refuses_models_linked_to_an_empty_outside_folder` (`models` linked to an empty outside folder), `test_init_refuses_a_dangling_link_and_creates_nothing` (a dangling link), `test_init_refuses_a_codeowners_linked_outside_the_checkout` (`.github/CODEOWNERS` linked to an outside file), `test_init_refuses_a_github_folder_linked_outside_the_checkout` (`.github` linked to an outside folder), `test_init_refuses_models_as_a_junction_to_an_empty_outside_folder` (a junction); each asserts exit 1 and that nothing under the checkout or the outside folder changed
 10. The junction test passes on Windows: `P tests/drifter/test_cli.py -k junction` → a last line `1 passed`, with no `failed`
 11. Without a link, init and update behave as before, and their tests are unchanged: `git diff 6d7e7d9...HEAD -- tests/drifter/test_cli.py | grep -c "^-[^-]"` → `0`, and line 5 passes
@@ -82,6 +82,7 @@ This Epic's own:
 13. `drifter check` and the pod contract are untouched: `git diff --stat 6d7e7d9...HEAD -- Source/drifter/check.py docs/contract` → prints nothing
 14. CI lists its skips: `git grep -n "addopts = \"-rs\"" -- pyproject.toml` → one line
 15. T20 is no longer "not mitigated": `git grep -n "^| T20 | Medium | mitigate" -- docs/diagrams/threat-model.md` → one line whose status is not `not mitigated`, and `git grep -n "^| Not mitigated | 22 |" -- docs/diagrams/threat-model.md` → one line without `T20`
+16. Every `cli.py:` line citation in the models was re-pointed: `git grep -n "cli\.py:[0-9]" -- docs/diagrams | wc -l` → N (18 at the base, more if a step adds one), and `git diff -U0 6d7e7d9...HEAD -- docs/diagrams | grep -c "^+.*cli\.py:[0-9]"` → the same N, so every line that cites `cli.py` by number was written or rewritten by this Epic; the auditor opens each cited line and confirms it holds the code the row names
 
 ## Open questions
 
