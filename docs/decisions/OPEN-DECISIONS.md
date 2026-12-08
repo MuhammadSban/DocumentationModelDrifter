@@ -26,6 +26,14 @@ Found while committing the threat model (build order step 7.1). Detail: `diagram
 |---|---|---|---|---|---|
 | D7.3 | Which limits bound what a check reads into memory (T04), and which code does a refusal for the total carry? | a: a per-file cap only. b: also a cap on total in-scope bytes, reported as `FILE_TOO_LARGE` with a new message; this needs a wording note in `contract/pod-contract.md` §9, because `contract/pod-contract.openapi.yml` describes the code as "an in-scope file is over 1 MB". c, a new no-verdict code, is out: the human ruled it out on 2026-12-06. The human decides between a and b when step 7.11 is planned, after its measurement. | none yet | build order step 7.11 | 2026-12-06 |
 
+## A linear-time glob matcher (build order step 7.9)
+
+Detail: `epics/E19-linear-time-glob/EPIC.md`, "Open questions", and its `DESIGN.md`.
+
+| ID | Question | Options + recommendation | Epic | Blocks | Since |
+|---|---|---|---|---|---|
+| E19-a | Does `invariants/INVARIANTS.md` gain the row INV-4, "Outside input never reaches a backtracking regex: every pattern and path a repository supplies is matched by `models.common.glob` without a regex, and every use of `re` under `Source/` is on the reviewed list in `tests/test_regex_list.py`", checked by `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`? | Recommended: a, add the row as worded at DEFERRED, and promote it to ENFORCED-PROVEN once a scratch-branch CI run, pushed on the human's word, shows each test red on a planted violation (group 7's rule for a new CI check). b: add it at ENFORCED-PROVEN only after that CI proof, within this Epic. c: add no row; the two tests stand alone. | `epics/E19-linear-time-glob/EPIC.md` | E19 Step 5/5 | 2026-12-08 |
+
 ## Not yet in a wave
 
 Detail for each: `state/WORK-ITEMS.md`, "Not yet discussed".
