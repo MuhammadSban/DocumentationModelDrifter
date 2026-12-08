@@ -202,3 +202,47 @@ def test_the_local_reader_keeps_renames_and_commits_with_no_paths(tmp_path):
         ("ana@x.com", []),
         ("bob@x.com", [("RENAMED", "src/main.py", "src/app.py")]),
     ]
+
+
+def _long(length):
+    # builds a glob of exactly length characters, with wildcards, that matches no file here
+    return "**/" + "a" * (length - 6) + ".py"
+
+
+def _over_the_limit(where):
+    # writes the models with one pattern of 4097 characters in the named place
+    rules = {"rules": [{"owners": ["ana@x.com"], "pattern": _long(4097)}], "schema_version": 1}
+    if where == "scope-include":
+        return _models(CODE, **{"models/scope.json": write_model({**SCOPE, "include": ["**/*.py", _long(4097)]})}), None
+    if where == "scope-exclude":
+        return _models(CODE, **{"models/scope.json": write_model({**SCOPE, "exclude": ["tests/**", _long(4097)]})}), None
+    if where == "ownership-head":
+        return _models(CODE, **{"models/ownership.json": write_model(rules)}), None
+    # puts the long rule at the base only: the head's push fixes it, but the base's rules judge it
+    return _models(CODE, **{"models/ownership.json": write_model(rules)}), {"models/ownership.json": write_model(NO_RULES)}
+
+
+@pytest.mark.parametrize("where", ["scope-include", "scope-exclude", "ownership-head", "ownership-base"])
+def test_a_pattern_over_4096_characters_is_invalid_models(tmp_path, monkeypatch, where):
+    # bounds a pattern's length, the second guard on the matcher's cost (threat T31)
+    files, second = _over_the_limit(where)
+
+    result = _analyze(tmp_path, monkeypatch, {**CODE, **files}, second=second)
+
+    assert result.drift is None
+    assert result.drift_error.code == "INVALID_MODELS"
+    name = "models/scope.json" if where.startswith("scope") else "models/ownership.json"
+    assert name in result.drift_error.message
+    if where == "ownership-base":
+        assert f"at the base {result.base_commit}" in result.drift_error.message
+
+
+def test_a_pattern_of_4096_characters_is_read(tmp_path, monkeypatch):
+    scope = {"exclude": ["tests/**", _long(4096)], "include": ["**/*.py", _long(4096)]}
+    rules = {"rules": [{"owners": ["ana@x.com"], "pattern": _long(4096)}], "schema_version": 1}
+    files = _models(CODE, **{"models/scope.json": write_model(scope), "models/ownership.json": write_model(rules)})
+
+    result = _analyze(tmp_path, monkeypatch, {**CODE, **files})
+
+    assert result.drift_error is None
+    assert result.drift is not None

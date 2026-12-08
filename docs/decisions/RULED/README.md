@@ -52,3 +52,7 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | TM-2 | A level message from any window is accepted (T26) | TM-2-level-messages-from-any-window-are-accepted.md |
 | TM-3 | A fork's pull request running in CI is accepted (T43); ci.yml stays on pull_request with a read-only token | TM-3-fork-pull-requests-run-in-ci.md |
 | CLI-1 | In drifter check, init and update every error that is not a drift_error prints one line to stderr, nothing to stdout, and exits 2 (step 7.8: T32, the CLI's part of T05); init's refusals keep exit 1; no contract change | CLI-1-a-crash-exits-2.md |
+| E19-a | INVARIANTS.md gains INV-4, no outside input reaches a backtracking regex, at DEFERRED; a scratch-branch CI run on the human's word promotes it | E19-a-inv-4-at-deferred.md |
+| E19-b | A scope.json or ownership.json pattern is at most 4096 characters, else INVALID_MODELS; worst cases at the limit each under 1 s of CPU, so the matcher is the bit-row design | E19-b-pattern-limit-4096.md |
+| E19-c | T31's threat row drops the attack's exact inputs and points to tests/drifter/test_glob_cost.py; the measured times stay | E19-c-t31-inputs-in-the-test-only.md |
+| E19-d | An ordinary check stays under 1 s of CPU on fixed inputs (default_scope() with JavaScript, 200 literal rules, 5,000 paths); literal patterns match by string equality | E19-d-ordinary-check-under-1s.md |
