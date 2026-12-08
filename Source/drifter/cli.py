@@ -11,6 +11,8 @@
 # regenerates at that level and makes it the baseline in one commit. A no-verdict code prints its
 # drift_error and exits 2 for every command. report reads a saved answer of check and writes GitHub
 # annotations and a job summary; it exits with the answer's own code, or 0 on drift with --advisory.
+# init and update write nothing, and exit 1, when a path they would write is a symlink or a Windows
+# junction, dangling or not (T20).
 
 from __future__ import annotations
 
@@ -69,8 +71,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "init":
             return _init(Path(args.repo), args.commit, args.force, args.verbosity)
         if args.command == "update":
+            models = _models_folder(Path(args.repo))
+            if _refuse_links(models.parent, MODELS):
+                return 1
             reader = LocalReader(Path(args.repo), args.commit)
-            _write(_models_folder(Path(args.repo)), regenerate_models(reader, args.verbosity))
+            _write(models, regenerate_models(reader, args.verbosity))
             return 0
         sources = local_sources(Path(args.repo), args.commit, args.base)
         verdict = answer(sources)
@@ -85,12 +90,18 @@ def main(argv: list[str] | None = None) -> int:
 
 # names the CODEOWNERS files GitHub reads, in the order it looks for them; it uses the first it finds
 CODEOWNERS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
+# names every path update writes under the checkout's top folder, each folder on the way included
+MODELS = ("models", *(f"models/{name}" for name in MODEL_FILES))
+# names every path init writes: update's, and each CODEOWNERS candidate with its folder
+INIT_PATHS = (*MODELS, ".github", ".github/CODEOWNERS", "CODEOWNERS", "docs", "docs/CODEOWNERS")
 
 
 def _init(repo: Path, commit: str, force: bool, verbosity: int = FULL) -> int:
     # writes the four files into the checkout's top-level /models, refusing to replace one unless
     # forced, then gives /models/ to the runner in CODEOWNERS
     models = _models_folder(repo)
+    if _refuse_links(models.parent, INIT_PATHS):
+        return 1
     existing = [name for name in MODEL_FILES if (models / name).exists()]
     if existing and not force:
         print(f"drifter: models/{existing[0]} exists; use --force to overwrite", file=sys.stderr)
@@ -133,6 +144,16 @@ def _models_folder(repo: Path) -> Path:
     # finds the checkout's top-level /models, whichever folder the command runs in
     top = subprocess.run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"], capture_output=True, check=True)
     return Path(top.stdout.decode("utf-8").strip()) / "models"
+
+
+def _refuse_links(top: Path, names: tuple[str, ...]) -> bool:
+    # refuses the first name under top that is a symlink or a Windows junction, dangling or not, so
+    # nothing is written through a link a repository commits (T20); call it before any write
+    link = next((name for name in names if (top / name).is_symlink() or (top / name).is_junction()), None)
+    if link is None:
+        return False
+    print(f"drifter: {link} is a link; init and update write nothing through a link", file=sys.stderr)
+    return True
 
 
 def _write(models: Path, texts: dict[str, str]) -> None:
