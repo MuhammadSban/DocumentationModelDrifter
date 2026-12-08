@@ -16,4 +16,4 @@ Not: widening the wording past `re` today: `fnmatch`, `pathlib` globbing and jso
 
 ## Context
 
-Step 7.9 replaces the regex glob that let a repository's pattern freeze the process (T31). The human chose to add the row at DEFERRED first. Detail: `docs/decisions/OPEN-DECISIONS.md`, row E19-a, and `docs/epics/E19-linear-time-glob/EPIC.md`.
+Step 7.9 replaces the regex glob that let a repository's pattern freeze the process (T31). The human chose to add the row at DEFERRED first. Detail: `docs/decisions/OPEN-DECISIONS.md`, row E19-a, and `docs/closed/E19-linear-time-glob/EPIC.md`.
