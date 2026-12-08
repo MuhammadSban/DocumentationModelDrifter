@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             return _init(Path(args.repo), args.commit, args.force, args.verbosity)
         if args.command == "update":
             models = _models_folder(Path(args.repo))
-            if _refuse_links(models.parent, MODELS):
+            if _refuse_links(models.parent, UPDATE_PATHS):
                 return 1
             reader = LocalReader(Path(args.repo), args.commit)
             _write(models, regenerate_models(reader, args.verbosity))
@@ -91,9 +91,9 @@ def main(argv: list[str] | None = None) -> int:
 # names the CODEOWNERS files GitHub reads, in the order it looks for them; it uses the first it finds
 CODEOWNERS = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
 # names every path update writes under the checkout's top folder, each folder on the way included
-MODELS = ("models", *(f"models/{name}" for name in MODEL_FILES))
+UPDATE_PATHS = ("models", *(f"models/{name}" for name in MODEL_FILES))
 # names every path init writes: update's, and each CODEOWNERS candidate with its folder
-INIT_PATHS = (*MODELS, ".github", ".github/CODEOWNERS", "CODEOWNERS", "docs", "docs/CODEOWNERS")
+INIT_PATHS = (*UPDATE_PATHS, ".github", "docs", *CODEOWNERS)
 
 
 def _init(repo: Path, commit: str, force: bool, verbosity: int = FULL) -> int:

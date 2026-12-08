@@ -1477,6 +1477,7 @@ def test_update_at_a_changed_level_redefines_the_baseline(tmp_path, monkeypatch,
 
 # skips the symlink tests where an ordinary user cannot make a symlink; CI runs them
 SYMLINK_TEST = pytest.mark.skipif(sys.platform == "win32", reason="a symlink test: not on Windows, proven in CI")
+# gives the line init and update print to stderr when they refuse a link
 REFUSED = "drifter: {} is a link; init and update write nothing through a link\n"
 
 
