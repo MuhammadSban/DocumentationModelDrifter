@@ -83,6 +83,7 @@ Every fact the structure rests on, checked against the disk at `6d7e7d9` before 
 | The pod contract says nothing about how init or update refuse or exit; it mentions init only for the bytes it writes | `grep -n -i "init\|update\|exit" docs/contract/pod-contract.md` → `:125`, `:130`, `:133`, `:175`, `:188`, `:216`, `:222`, `:239`, `:260`, none about a refusal or an exit code; `docs/contract/pod-contract.openapi.yml:71`, `:390` | yes |
 | No pytest configuration exists yet, so `[tool.pytest.ini_options]` in `pyproject.toml` is the only one | `ls pytest.ini setup.cfg tox.ini` → none; `pyproject.toml` has no `[tool.pytest` section | yes |
 | CI runs plain `pytest` on Linux, so `addopts` reaches it, and today only `tests/connector/test_golden.py` (offline) and `tests/common/test_seam.py` (a schema not written) can skip | `.github/workflows/ci.yml:55`; `grep -rn "skipif\|pytest.skip" tests` | yes |
+| CI has one job, so the macOS proof changes one line, `runs-on`, on a scratch branch; `macos-latest` supports symlinks for an ordinary user, and `sys.platform` there is `darwin`, so the symlink tests run and the junction test skips | `.github/workflows/ci.yml:16-17` (one job, `runs-on: ubuntu-latest`); the skip conditions test `sys.platform == "win32"` only (EPIC.md Step 1) | yes; Step 4's run shows it |
 | No existing test in `tests/drifter/test_cli.py` has "link" or "junction" in its name, so line 9's `-k` selects only the new tests | `grep -n "def test_.*link\|def test_.*junction" tests/drifter/test_cli.py` → nothing | yes |
 | An ordinary Windows user can make a junction with `mklink /J`, and not a symlink without Developer Mode | Microsoft's `mklink` docs; the human's decision of 2026-12-07 | yes |
 
@@ -91,5 +92,5 @@ Every fact the structure rests on, checked against the disk at `6d7e7d9` before 
 | ID | What must stay true | Check |
 |---|---|---|
 | INV-1 | The same repository version, `/models` and tool version give byte-identical models: without a link, init and update write exactly what they wrote before | `python -m pytest -q tests/drifter/test_cli.py -k "init or update"` → a last line starting `N passed`, with no `failed`; those tests are unchanged (EPIC.md Done 11) |
-| T20 | No run of `drifter init` or `drifter update` writes through a link the repository commits | EPIC.md Done 8 (the six symlink tests ran in CI) and Done 10 (the junction test, on Windows) |
+| T20 | No run of `drifter init` or `drifter update` writes through a link the repository commits | EPIC.md Done 8 (the six symlink tests ran in CI, on Linux), Done 17 (they ran on macOS, from a scratch branch) and Done 10 (the junction test, on Windows) |
 | CLI exit codes | init and update exit 1 on a refusal, 2 with no verdict, 0 when written; `drifter check` and `drifter report` keep theirs | `python -m pytest -q tests/drifter` → a last line starting `N passed`, with no `failed` |
