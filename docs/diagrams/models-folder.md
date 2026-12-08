@@ -16,7 +16,7 @@ classDiagram
         verbosity: 1 to 4, absent means 4
         volatility: 1 to 4, absent means 1, a check parameter
         defaults written by init
-        patterns: mapping-v1.1.yaml glob
+        patterns: mapping-v1.1.yaml glob, at most 4096 characters
         schema: scope.schema.json, shape only
         levels checked against PARAMETERS in check.py
     }
@@ -46,7 +46,7 @@ classDiagram
         no match: open to anyone
         every path, scope ignored
         rename judged at its old path
-        patterns: mapping-v1.1.yaml glob
+        patterns: mapping-v1.1.yaml glob, at most 4096 characters
         schema: ownership.schema.json
     }
 
