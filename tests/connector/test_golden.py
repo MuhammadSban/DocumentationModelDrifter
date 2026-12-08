@@ -1,11 +1,11 @@
 # checks every case of Team 16's golden-outputs.json against a real clone of their fixture (v1.1 SPEC section 9)
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
+from fixture_access import skip_offline
 from GitHub_Connector import analysis, runs
 from GitHub_Connector.schemas import AnalysisRequest
 
@@ -15,16 +15,8 @@ GOLDEN = json.loads((Path(__file__).resolve().parents[2] / "docs/contract/golden
 FIELDS = ["head_commit", "base_commit", "config_version", "status", "error", "changes", "skipped", "unmapped"]
 
 
-def _online() -> bool:
-    # tells whether the fixture repository can be reached, so the test skips offline instead of failing
-    url = f"https://github.com/{GOLDEN['fixture_repo']}.git"
-    try:
-        return subprocess.run(["git", "ls-remote", url], capture_output=True, timeout=30).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _online(), reason="the fixture repository on GitHub cannot be reached")
+# skips offline only when CI is unset; in CI an unreachable fixture fails every case (ruling D9.4)
+pytestmark = skip_offline(GOLDEN["fixture_repo"])
 
 
 @pytest.mark.parametrize("case", GOLDEN["cases"], ids=lambda c: c["case"])
