@@ -1,6 +1,6 @@
 # E18: The CLI never writes through a link
 
-Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: draft · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
 
 W-row: W7-5 in `docs/state/WORK-ITEMS.md` · Branch: `E18-no-write-through-a-link`
 
@@ -10,7 +10,7 @@ Renumbered from E17 on 2026-12-07: `E17-cli-crash-exits-2` (PR #75) took E17 on 
 
 When this Epic closes, `drifter init` and `drifter update` refuse to write when a path they are about to write is a symbolic link or a Windows junction: they print that path to stderr, write nothing at all and exit 1. This closes threat T20 (`docs/diagrams/threat-model.md`), Phase 6 build order step 7.5, a release gate: today `_write` and `_own_models` (`Source/drifter/cli.py:113-142`) write with `write_bytes` without looking at what sits at the path, so a repository that commits `models`, one of its four files, a CODEOWNERS file, `.github` or `docs` as a link makes the developer's own `init` or `update` write wherever the link points, outside the checkout. One function holds the check; init calls it once, first, with `models`, its four files, `.github`, `docs` and the three CODEOWNERS paths, and update calls it once, first, with `models` and its four files. Adopters and every developer who runs the CLI on a repository they did not write need it.
 
-Out of scope, by the human's decisions of 2026-12-07: `drifter check`, which reads regular files only (`Source/drifter/check.py:43`); a stricter design that resolves each path and requires it inside the checkout; the append in `Source/drifter/report.py:63`, whose path comes from the runner's `GITHUB_STEP_SUMMARY` variable, not from the repository; the exit codes of crashes, step 7.8, which CLI-1 settled and `E17-cli-crash-exits-2` built; the pod contract.
+Out of scope, by the human's decisions of 2026-12-07: `drifter check`, which reads regular files only (`Source/drifter/check.py:44`); a stricter design that resolves each path and requires it inside the checkout; the append in `Source/drifter/report.py:63`, whose path comes from the runner's `GITHUB_STEP_SUMMARY` variable, not from the repository; the exit codes of crashes, step 7.8, which CLI-1 settled and `E17-cli-crash-exits-2` built; the pod contract.
 
 ## Relies on
 
@@ -41,7 +41,7 @@ Tests, appended to `tests/drifter/test_cli.py` under a new section; existing tes
 The first six are marked `skipif(sys.platform == "win32", reason="a symlink test: not on Windows, proven in CI")`, the last `skipif(sys.platform != "win32", reason="a junction test: Windows only")`. pytest's `-rs` lines, part of `-rfEs`, carry the reason and the file and line, not the test's name (`SKIPPED [1] tests/drifter/test_cli.py:LINE: REASON`), so the checks below match on the reason, and Done 9's `--collect-only` names the tests. They never count all `SKIPPED` lines or expect a fixed skip total: `tests/common/test_seam.py:72` and `tests/connector/test_golden.py:27` may skip too.
 
 - Files: `Source/drifter/cli.py`, `tests/drifter/test_cli.py`, `pyproject.toml`
-- Check: `P tests/drifter/test_cli.py` on Windows → a last line with `passed` and no `failed`, and `P tests/drifter/test_cli.py | grep -c "a symlink test: not on Windows"` → `6`
+- Check: with `X` standing for `--deselect tests/drifter/test_cli.py::test_a_closed_stdout_exits_2_with_one_line`, as in Done 5, `P tests/drifter/test_cli.py X` on Windows → a last line with `passed` and no `failed`, and `P tests/drifter/test_cli.py X | grep -c "a symlink test: not on Windows"` → `6`
 - Trailer: `Step: 1/4`
 
 ### Step 2/4: Say it in the spec and the models

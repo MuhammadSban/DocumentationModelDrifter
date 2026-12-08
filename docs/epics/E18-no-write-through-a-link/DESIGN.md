@@ -78,7 +78,7 @@ Every fact the structure rests on, checked against the disk at `6d7e7d9` before 
 | `_models_folder` only runs `git rev-parse` and writes nothing, so calling it before the check writes nothing | `Source/drifter/cli.py:132-135` | yes |
 | The project requires Python 3.12 or newer, which has `Path.is_junction()`; it returns false on a platform without junctions, so on Linux the check is `is_symlink()` | `pyproject.toml:10`; Python 3.12 docs, `pathlib.Path.is_junction` and `os.path.isjunction` ("Always return False if junctions are not supported on the current platform"), via Context7 `/python/cpython` | yes |
 | `is_symlink()` is true for a dangling link | it reads the entry with `lstat`, not its target (Python docs, `Path.is_symlink`); seen red-then-green in step 1's dangling-link test | yes; the test proves it |
-| `drifter check` reads regular files only | `Source/drifter/check.py:43` | yes |
+| `drifter check` reads regular files only | `Source/drifter/check.py:44` | yes |
 | The append in `report.py` writes to the path in the runner's `GITHUB_STEP_SUMMARY` variable, which no file in the repository sets | `Source/drifter/report.py:60-64` | yes |
 | The pod contract says nothing about how init or update refuse or exit; it mentions init only for the bytes it writes | `grep -n -i "init\|update\|exit" docs/contract/pod-contract.md` → `:125`, `:130`, `:133`, `:175`, `:188`, `:216`, `:222`, `:239`, `:260`, none about a refusal or an exit code; `docs/contract/pod-contract.openapi.yml:71`, `:390` | yes |
 | No pytest configuration exists yet, so `[tool.pytest.ini_options]` in `pyproject.toml` is the only one | `ls pytest.ini setup.cfg tox.ini` → none; `pyproject.toml` has no `[tool.pytest` section | yes |
