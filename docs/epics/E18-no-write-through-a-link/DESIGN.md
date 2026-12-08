@@ -7,7 +7,7 @@ Epic: `docs/epics/E18-no-write-through-a-link/EPIC.md`
 One check, in one function, in `Source/drifter/cli.py`, run before anything is written or any folder is created.
 
 - **The check:** `_refuse_links(top, names) -> bool`. For each name, in the order given, it asks `(top / name).is_symlink() or (top / name).is_junction()`. Both look at the entry itself and follow nothing, so a dangling link is a link. On the first link it prints `drifter: NAME is a link; init and update write nothing through a link`, NAME being the offending path, to stderr and returns true; with none it returns false. `top` is the checkout's top folder from `git rev-parse --show-toplevel`, which the developer chose; only paths below it come from the repository.
-- **Who calls it:** `_init`, first, right after `_models_folder`, before the "exists; use --force" guard and the email check; and `main`'s `update` branch, first, after `_models_folder` and before `regenerate_models`. Each returns 1 when it is true. `_write`, `_own_models` and `drifter check` are unchanged.
+- **Who calls it:** `_init`, first, right after `_models_folder`, before the "exists; use --force" guard and the email check; and `_command`'s `update` branch, first, after `_models_folder` and before `regenerate_models`. Each returns 1 when it is true. `_write`, `_own_models` and `drifter check` are unchanged.
 - **The paths:** every path the command writes, and every folder on the way to it, so no part of a written path can be a link. Checking each folder and file by itself is enough: `top` is not the repository's, and below it these are all the parts there are.
 
 ```mermaid
@@ -41,13 +41,13 @@ A folder ends in `/`. Every box below the top folder is refused when it is a lin
 ```mermaid
 flowchart TB
     accTitle: How drifter init and drifter update end, after this Epic
-    accDescr: The command finds the top folder, then checks every path it would write. A symbolic link or a Windows junction, dangling or not, ends the command with the path on stderr, nothing written and exit 1. With no link it goes on as before: init's own refusals exit 1, a no-verdict code exits 2, and a write exits 0.
+    accDescr: The command finds the top folder, then checks every path it would write. A symbolic link or a Windows junction, dangling or not, ends the command with the path on stderr, nothing written and exit 1. With no link it goes on as before: init's own refusals exit 1, a no-verdict code or any other error exits 2 (CLI-1), and a write exits 0.
 
     Start(["drifter init or drifter update"])
     Find["find the top folder"]
     Check{"a path it would write is a link?"}
     Refused(["refused: the path on stderr, nothing written, exit 1"])
-    Before["as before: init's refusals exit 1, no verdict exits 2, written exits 0"]
+    Before["as before: init's refusals exit 1, no verdict or another error exits 2, written exits 0"]
 
     Start --> Find --> Check
     Check -- yes --> Refused
@@ -66,7 +66,7 @@ What a complete solution would add, and this one leaves out (the house rule "sim
 
 ## Premises, verified
 
-Every fact the structure rests on, checked against the disk at `6d7e7d9` before it is written here.
+Every fact the structure rests on, checked against the disk at `6d7e7d9` before it is written here. The merge of main at `6089257` moved these `cli.py` lines and moved update into `_command` (CLI-1); the code each row names is otherwise as it was.
 
 | Premise | How verified | Holds? |
 |---|---|---|
@@ -93,4 +93,4 @@ Every fact the structure rests on, checked against the disk at `6d7e7d9` before 
 |---|---|---|
 | INV-1 | The same repository version, `/models` and tool version give byte-identical models: without a link, init and update write exactly what they wrote before | `python -m pytest -q tests/drifter/test_cli.py -k "init or update"` → a last line starting `N passed`, with no `failed`; those tests are unchanged (EPIC.md Done 11) |
 | T20 | No run of `drifter init` or `drifter update` writes through a link the repository commits | EPIC.md Done 8 (the six symlink tests ran in CI, on Linux), Done 17 (they ran on macOS, from a scratch branch) and Done 10 (the junction test, on Windows) |
-| CLI exit codes | init and update exit 1 on a refusal, 2 with no verdict, 0 when written; `drifter check` and `drifter report` keep theirs | `python -m pytest -q tests/drifter` → a last line starting `N passed`, with no `failed` |
+| CLI exit codes | init and update exit 1 on a refusal, 2 with no verdict or on any other error (CLI-1), 0 when written; `drifter check` and `drifter report` keep theirs | `python -m pytest -q tests/drifter` → a last line starting `N passed`, with no `failed` |

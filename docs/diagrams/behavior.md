@@ -135,7 +135,7 @@ A violation's annotation sits on its path, an ADDED or MODIFIED difference's on 
 
 ## Premises, verified
 
-Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and on 2026-12-07, after Epic E18 added the link check. Paths are under `Source/`.
+Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and on 2026-12-07, after Epic E18 added the link check and Epic E17 (CLI-1) moved update into `_command`. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
