@@ -81,7 +81,7 @@ Baseline, the same for every Epic:
 
 This Epic's own:
 
-5. The whole suite passes, on Windows: `P` → a last line with `passed` and no `failed` or `error`; and `P | grep -c "a symlink test: not on Windows"` → `6` (other tests may skip too: see Step 1)
+5. The whole suite passes, on Windows, but for one test of main's: with `X` standing for `--deselect tests/drifter/test_cli.py::test_a_closed_stdout_exits_2_with_one_line`, `P X` → a last line with `passed` and no `failed` or `error`; and `P X | grep -c "a symlink test: not on Windows"` → `6`. That test fails on `origin/main` (`f8002bc`) on Windows too: writing to the closed pipe raises `OSError: [Errno 22] Invalid argument`, not `BrokenPipeError`, so the process exits 120, not 2. It is not E18's to fix (the human, 2026-12-07) (other tests may skip too: see Step 1)
 6. Lint: `ruff check` → `All checks passed!`
 7. Imports: `PYTHONPATH=Source lint-imports` → a line `Contracts: 5 kept, 0 broken.`
 8. CI ran the symlink tests and skipped only the junction test of the seven: with `L` standing for `gh run view $(gh run list --commit $(git rev-parse HEAD) --limit 1 --json databaseId --jq ".[0].databaseId") --log`, `L | grep -c "symlink test"` → `0`, `L | grep -c "junction test"` → `1`, and `L | grep -E -c "(FAILED|ERROR) tests/drifter/test_cli\.py::test_[a-z_]*refuses[a-z_]*(link|junction)"` → `0`; line 1 shows the run green, so the six symlink tests passed
