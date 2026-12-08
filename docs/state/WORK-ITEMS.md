@@ -165,7 +165,7 @@ Do these before the refactors (W3) and the release (W4). Since 2026-11-20 W1-6 s
 
 ### W1-6: parked, not in the build order
 
-Until 2026-11-20 this item also held the ideas below. The build order's CI is `pytest` and `ruff` only (step 0.5), with `lint-imports` added by step 0.6a (W1-5), and no step adds any of these. They are kept so they are not lost. None is part of W1-6, and each needs its own decision before it is built.
+Until 2026-11-20 this item also held the ideas below. The build order's CI is `pytest` and `ruff` only (step 0.5), with `lint-imports` added by step 0.6a (W1-5). Of the ideas below, only `pip-audit` has been built since, by step 7.4 (W7-4), and Dependabot alerts were dropped; no step adds the rest. They are kept so they are not lost. None is part of W1-6, and each needs its own decision before it is built.
 
 - **More checks in the workflow:** a coverage report with no minimum; later `mypy`, `bandit` and a coverage floor. `pip-audit`, on every push and pull request and in a weekly scheduled run, is built by W7-4 (2026-12-07).
 - **GitHub settings** (Human): secret scanning. Dependabot alerts (Phase 6 build order step 7.2) were dropped by the human on 2026-12-07, with no `dependabot.yml` and no update pull requests.
