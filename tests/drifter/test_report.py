@@ -158,7 +158,7 @@ VIOLATION = {
     "path": "docs/a.md",
 }
 
-# holds what a check that crashed leaves in the file: a traceback and no JSON
+# holds a file that is not an answer, such as a traceback saved in it by mistake: no JSON
 TRACEBACK = b"Traceback (most recent call last):\n  File \"cli.py\", line 1\nCalledProcessError\n"
 
 

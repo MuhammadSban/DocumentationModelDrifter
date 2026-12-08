@@ -18,14 +18,6 @@ Detail for all three: `closed/E02-model-parameters/EPIC.md`, "Open questions", a
 | E02-b | May E02 land before N3, the structural grain, is ruled? The ladder is N3's "finer grain opt-in through `scope.json`" option, built with full detail as the default so that no committed model moves and no `schema_version` is bumped. | Rule N3 first and build E02 from the ruling; or let E02 land as the opt-in and leave N3's question of the default grain open. Recommended: the second, because the default does not change and so nothing N3 decides is foreclosed. **The human approved the recommendation on 2026-11-22.** | `closed/E02-model-parameters/EPIC.md` | E02 steps 2, 3 and 7 | 2026-11-22 |
 | E02-c | Must the W0-7 ruling cover `verbosity` before E02 lands? A repository that lowers its level stops seeing drift in everything the level drops, and an author can lower it in the same push as the change it hides. That is gap G4 of W0-7 in a new place, not a new kind of hole. | Close W0-7 first; or land E02 with the hole named in INV-2 and DEFERRED, and have the W0-7 ruling cover `scope.json` and `verbosity` together. Recommended: the second, since W0-7 already owes `scope.json` the same fix. **The human approved the recommendation on 2026-11-22.** | `closed/E02-model-parameters/EPIC.md` | E02 step 7, Done line 11 | 2026-11-22 |
 
-## The CLI's exit codes
-
-Found while planning build order step 0.6b. Detail: the design doc of the system-models Epic, "Where the code and the build order disagree", last row. The row is not that Epic's to settle, so it does not carry its number.
-
-| ID | Question | Options + recommendation | Epic | Blocks | Since |
-|---|---|---|---|---|---|
-| CLI-1 | Is it a defect that `drifter check`, `init` and `update` end with a traceback and exit 1 on a git failure, such as an unknown commit or a folder that is no checkout? Exit 1 is also the code for drift, and spec AC-08 gives exit 2 to a check with no verdict. | 1: leave it. 2: catch the git failure, print a one-line message and exit 2. Recommended: 2, as a small change with a failing test first. | none yet | nothing yet | 2026-11-21 |
-
 ## The threat model
 
 Found while committing the threat model (build order step 7.1). Detail: `diagrams/threat-model.md`, row T04 and its note under "Notes for the fixing steps".

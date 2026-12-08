@@ -3,6 +3,7 @@
 # violations on scripted-author repos (#16)
 
 import json
+import os
 import subprocess
 import sys
 import tomllib
@@ -1470,3 +1471,99 @@ def test_update_at_a_changed_level_redefines_the_baseline(tmp_path, monkeypatch,
     assert json.loads(out)["aligned"] is True
     kinds = {n["kind"] for n in json.loads((repo / "models" / "structural.json").read_bytes())["nodes"]}
     assert kinds == {"module"}
+
+
+def _crash(path, monkeypatch, capsysbinary, *args):
+    # runs one drifter command in path and returns its exit code, stdout and stderr bytes
+    monkeypatch.chdir(path)
+    code = cli.main(list(args))
+    captured = capsysbinary.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_an_unknown_commit_exits_2_with_one_line_and_no_traceback(tmp_path, monkeypatch, capsysbinary):
+    # a git failure is no verdict, never drift: one line naming git's error, nothing on stdout (CLI-1)
+    repo = _repo(tmp_path / "repo", CODE)
+
+    code, out, err = _crash(repo, monkeypatch, capsysbinary, "check", "nosuchcommit")
+
+    assert (code, out) == (2, b"")
+    assert err.startswith(b"drifter: git failed: ") and err.count(b"\n") == 1
+    assert b"Traceback" not in err
+
+
+@pytest.mark.parametrize("command", ["check", "init", "update"])
+def test_a_folder_that_is_no_checkout_exits_2_with_one_line(tmp_path, monkeypatch, capsysbinary, command):
+    # check, init and update on a plain folder end the same way, and none writes a models folder (CLI-1)
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    code, out, err = _crash(tmp_path, monkeypatch, capsysbinary, command, "--repo", str(plain))
+
+    assert (code, out) == (2, b"")
+    assert err.startswith(b"drifter: git failed: ") and err.count(b"\n") == 1
+    assert not (plain / "models").exists()
+
+
+def test_a_path_that_is_not_utf8_exits_2_with_one_line(tmp_path, monkeypatch, capsysbinary):
+    # a committed path that is not UTF-8 reaches the answer as a lone surrogate, which cannot be printed;
+    # the blob goes in through git's index, so no file system has to hold the name
+    repo = _code_repo(tmp_path, CODE)
+    assert _run(repo, monkeypatch, capsysbinary, "init")[0] == 0
+    _commit(repo, "models")
+    blob = subprocess.run(
+        ["git", "-C", str(repo), "hash-object", "-w", "--stdin"], input=b"x = 1\n", capture_output=True, check=True
+    ).stdout.strip()
+    entry = b"100644 " + blob + b"\tsrc/bad\xff.py\n"
+    subprocess.run(["git", "-C", str(repo), "update-index", "--index-info"], input=entry, check=True)
+    subprocess.run([*_git(repo, "ana@x.com"), "commit", "-q", "-m", "bad path"], check=True)
+
+    code, out, err = _crash(repo, monkeypatch, capsysbinary, "check")
+
+    assert (code, out) == (2, b"")
+    assert err.startswith(b"drifter: UnicodeEncodeError: ") and err.count(b"\n") == 1
+
+
+def test_a_closed_stdout_exits_2_with_one_line(tmp_path):
+    # a reader that closed stdout before the answer is written still gets exit 2 and one line, and
+    # Python's shutdown does not report the failed flush again
+    repo = _repo(tmp_path / "repo", CODE)
+    read, write = os.pipe()
+    os.close(read)
+    env = {**os.environ, "PYTHONPATH": str(Path(cli.__file__).parents[1])}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "drifter.cli", "check"], cwd=repo, stdout=write, stderr=subprocess.PIPE, env=env
+        )
+    finally:
+        os.close(write)
+
+    assert done.returncode == 2
+    assert done.stderr.startswith(b"drifter: BrokenPipeError") and done.stderr.count(b"\n") == 1
+
+
+def test_a_git_failure_names_git_s_error_line_not_its_hint():
+    # git prints advice after its error; the line names the error, not the command it suggests
+    stderr = (
+        b"fatal: detected dubious ownership in repository at '/r'\n"
+        b"To add an exception for this directory, call:\n"
+        b"\n"
+        b"\tgit config --global --add safe.directory /r\n"
+    )
+    failed = subprocess.CalledProcessError(128, ["git", "-C", "/r", "rev-parse"], stderr=stderr)
+
+    assert cli._failure(failed) == "git failed: fatal: detected dubious ownership in repository at '/r'"
+
+
+def test_any_other_error_exits_2_with_one_line_naming_its_type(tmp_path, monkeypatch, capsysbinary):
+    # the error of T05, or any other exception, is no verdict too: its type and text on one line
+    repo = _repo(tmp_path / "repo", CODE)
+
+    def recurse(_sources):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr(cli, "answer", recurse)
+
+    code, out, err = _crash(repo, monkeypatch, capsysbinary, "check")
+
+    assert (code, out, err) == (2, b"", b"drifter: RecursionError: maximum recursion depth exceeded\n")
