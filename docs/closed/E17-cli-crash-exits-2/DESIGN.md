@@ -1,6 +1,6 @@
 # A crash in the CLI exits 2, never 1
 
-Epic: `docs/epics/E17-cli-crash-exits-2/EPIC.md`
+Epic: `docs/closed/E17-cli-crash-exits-2/EPIC.md`
 
 ## Intended structure
 

@@ -1,6 +1,6 @@
 # E17: A crash in the CLI exits 2, never 1
 
-Status: ratified · Owner: Enrique Serrano Cuadrado, with Claude (Opus 5.5)
+Status: closed · Owner: Enrique Serrano Cuadrado, with Claude (Opus 5.5)
 
 W-row: W7-8 in `docs/state/WORK-ITEMS.md` · Branch: `E17-cli-crash-exits-2`
 
