@@ -1516,7 +1516,7 @@ def test_a_path_that_is_not_utf8_exits_2_with_one_line(tmp_path, monkeypatch, ca
     ).stdout.strip()
     entry = b"100644 " + blob + b"\tsrc/bad\xff.py\n"
     subprocess.run(["git", "-C", str(repo), "update-index", "--index-info"], input=entry, check=True)
-    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "bad path"], check=True)
+    subprocess.run([*_git(repo, "ana@x.com"), "commit", "-q", "-m", "bad path"], check=True)
 
     code, out, err = _crash(repo, monkeypatch, capsysbinary, "check")
 
