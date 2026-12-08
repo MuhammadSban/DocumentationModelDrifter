@@ -1,6 +1,8 @@
 # E18: The CLI never writes through a link
 
-Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: closed · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+
+Closed 2026-12-08: a fresh auditor passed every Done line at `b94ba2b` (CI run 47990956404), and the human accepted on 2026-12-08.
 
 W-row: W7-5 in `docs/state/WORK-ITEMS.md` · Branch: `E18-no-write-through-a-link`
 
