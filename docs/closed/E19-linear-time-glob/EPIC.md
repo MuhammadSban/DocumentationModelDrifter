@@ -1,6 +1,7 @@
 # E19: A linear-time glob matcher
 
-Status: ratified · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Status: closed · Owner: Kaan Kanadasi, with Claude (Opus 5.5)
+Closed 2026-12-08: a fresh auditor passed Done 1 and 5 to 21 at `9817386`, the head of PR #78 (CI run 48089919239); Done 2 and 3 pass at `95babb5`, after local `main` was brought up to `origin/main` and the human filed E19-a to E19-d, and the human accepted on 2026-12-08.
 
 W-row: W7-9 in `docs/state/WORK-ITEMS.md` · Branch: `E19-linear-time-glob`
 

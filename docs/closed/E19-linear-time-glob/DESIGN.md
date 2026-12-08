@@ -1,6 +1,6 @@
 # A linear-time glob matcher
 
-Epic: `docs/epics/E19-linear-time-glob/EPIC.md`
+Epic: `docs/closed/E19-linear-time-glob/EPIC.md`
 
 ## Intended structure
 
