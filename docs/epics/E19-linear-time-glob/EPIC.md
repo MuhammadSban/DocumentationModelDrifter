@@ -193,7 +193,7 @@ This Epic's own:
 18. The whole suite is green: `P X` → a last line with `passed` and no `failed` or `error`. Every skip line carries one of the reasons `the fixture repository on GitHub cannot be reached`, `structural.schema.json is not written yet`, `a symlink test: not on Windows, proven in CI` or `a junction test: Windows only`.
 19. Imports and lint hold: `ruff check` → `All checks passed!`, and `PYTHONPATH=Source lint-imports` → every contract `KEPT`
 20. INV-4 is in INVARIANTS as E19-a words it: `grep -n "^| INV-4" docs/invariants/INVARIANTS.md` → one row, "Outside input never reaches a backtracking regex", grade `DEFERRED`, naming `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`
-21. Every bit operation of the matcher is commented: `git grep -nP "\x3c\x3c|\x3e\x3e| & | \| |\^|~| \+ " -- Source/models/common.py` (the hex escapes stand for the shift operators; the pattern catches every shift, AND, OR, XOR, NOT and addition) → each line it prints holds, or directly follows, a comment in the house format (`# verb ...`) that says what the operation does to the table row; the auditor checks this by reading those lines
+21. Every bit operation of the matcher is commented: `sed -n '/^class Glob/,/^[^ #]/p' Source/models/common.py | grep -nP "\x3c\x3c|\x3e\x3e| & | \| |\^|~| \+ "` (the `sed` keeps only the body of `class Glob`; the hex escapes stand for the shift operators; the pattern catches every shift, AND, OR, XOR, NOT and addition) → every printed line that operates on a row or a mask holds, or directly follows, a comment in the house format (`# verb ...`) that says what the operation does to the table row. Lines doing index arithmetic in the tokenizer, such as `i + 1`, are exempt. The auditor checks this by reading the printed lines.
 
 ## Open questions
 
@@ -242,3 +242,19 @@ Recommended, not blocking:
 - Done 7 takes `S` from `--grep="^Step: 1/5$"`. A second commit with that trailer would give `S` two SHAs. Add `| tail -1`, or say that Step 1 has one commit.
 - Done 5, 7, 8, 11 and 13 say `N passed`, but pytest's last line is `N passed in X.XXs`. Write "a last line starting `N passed`".
 - `DESIGN.md:132`'s 10,000-pair batch is unmeasured beyond 3,000 pairs on the oracle. A rare backtracking pair, with 64-character patterns against 256-character paths, would show up in Step 1 as a slow test, not a hang of CI. Watch its time when Step 1 is built.
+
+REVISE · design-reviewer at c9a41bf · 2026-12-08
+
+What holds.
+
+- Both blocking findings of the REVISE at 5933824 are addressed. Steps 4 and 5 each give one check command, joined with `&&`, with outputs in order (EPIC.md:148, :164; `docs/epics/README.md:20`). Done 3 now says the whole section "A linear-time glob matcher (build order step 7.9)" leaves, Detail line included (EPIC.md:175); `git grep -n "E19" -- docs/decisions/OPEN-DECISIONS.md` prints `:31` and `:35-38` today, all inside that section (`:29-38`). The rows' Blocks cells now say "E19's close, through its Done 3".
+- The recommended ones are addressed: Done 6 runs `-k worst_cases` (EPIC.md:181), Done 7 takes `| tail -1`, the oldest Step 1 commit (EPIC.md:182), and Step 3 and Done 5, 7, 8, 11 and 13 say "a last line starting `N passed`". Done 21 is widened; see the finding below.
+- The filled-copy check (`docs/templates/README.md:14`) prints nothing for `EPIC.md` or `DESIGN.md`.
+- `DESIGN.md` is unchanged since 5933824 (`git diff 5933824 c9a41bf -- docs/epics/E19-linear-time-glob/DESIGN.md` prints nothing), so the bit-row check at 5933824 stands. `git diff --stat 6baa3b5 HEAD` touches only `docs/`. Re-read at HEAD, all hold: `common.py:7`, `:61-63`, `:66-93`; `rules.py:6`, `:15`, `:22`, `:41-45`, `:66`; `check.py:165-169`, `:241-252`, `:338-344`, `:366`, `:392`, `:438`, `:465`, `:569-577`; `model_viewer.py:699-707`; `ownership_model.py:115`; `pyproject.toml:31`; `dependency.md:64`, `:93` (no `Glob` yet); `behavior.md:80`, `:156`; `models-folder.md:19`, `:49`; `data-flow.md:31`; `specifications.md:329-333`; `threat-model.md:297`, `:346`. No `4096 characters` is in the spec or models yet, and no test name has `4096_characters`, so the checks of Steps 3 and 4 can tell. The four skip reasons Done 18 lists exist (`tests/common/test_seam.py:72`, `tests/connector/test_golden.py:27`, `tests/drifter/test_cli.py:1575`, `:1658`), and so does the test that `X` deselects (`tests/drifter/test_cli.py:1527`).
+- Open questions 1 to 5 each end with a sourced answer, from rows E19-a to E19-d (`docs/decisions/OPEN-DECISIONS.md:35-38`). None needs a new row.
+- Nothing contradicts a higher level. `DESIGN.md` exists, as it must.
+- The bracketed rewording in the 5933824 verdict is acceptable. It is marked, it keeps the finding's meaning, and the filled-copy check gate needs it. Nothing in that verdict hangs on the exact tokens.
+
+What must change for RATIFY:
+
+- Done 21's widened grep (EPIC.md:196) also matches lines that are not bit operations, so its expected output cannot hold as written. Run on today's `common.py`, it prints `:18` (`int | None`, a type union), `:58` (`+ "\n"`, string concatenation) and `:63` (`"\\" + c`). None of these is in `glob`, so all three stay after Step 2. None has a comment about the table row. `Glob`'s tokenizer will add index arithmetic such as `i + 1`. Limit the check to the bit-row code, for example by running the same grep over `class Glob`'s body only, through `sed -n '/^class Glob/,/^[^ #]/p'`, and say that only operations on a row or mask need the comment. Or keep the grep and make the expected output name the exemptions: type unions, string concatenation and index arithmetic.
