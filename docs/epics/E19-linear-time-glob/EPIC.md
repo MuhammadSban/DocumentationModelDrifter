@@ -131,7 +131,7 @@ Then the code changes:
 Seen red first: the four cases fail, because no schema refuses them yet.
 
 - Files: `Source/models/scope.schema.json`, `Source/models/ownership.schema.json`, `tests/drift/test_drift.py`
-- Check: `P tests/drift/test_drift.py -k "4096_characters"` → `5 passed`
+- Check: `P tests/drift/test_drift.py -k "4096_characters"` → a last line starting `5 passed`
 - Trailer: `Step: 3/5`
 
 ### Step 4/5: Say it in the spec and the models
@@ -145,7 +145,7 @@ Models (R6), each line `DESIGN.md` lists under "Changes per model":
 - `models-folder.md:19` and `:49` become "patterns: mapping-v1.1.yaml glob, at most 4096 characters".
 
 - Files: `docs/base/specifications.md`, `docs/diagrams/dependency.md`, `docs/diagrams/behavior.md`, `docs/diagrams/models-folder.md`
-- Check: `git grep -l "4096 characters" -- docs/base/specifications.md docs/diagrams/behavior.md docs/diagrams/models-folder.md` → those three paths, and `git grep -c "Glob" -- docs/diagrams/dependency.md` → at least `1`
+- Check: `git grep -l "4096 characters" -- docs/base/specifications.md docs/diagrams/behavior.md docs/diagrams/models-folder.md && git grep -c "Glob" -- docs/diagrams/dependency.md` → the three paths, then `docs/diagrams/dependency.md:N` with N at least 1
 - Trailer: `Step: 4/5`
 
 ### Step 5/5: Record T31 as mitigated, add INV-4, and mark W7-9 built
@@ -161,7 +161,7 @@ Models (R6), each line `DESIGN.md` lists under "Changes per model":
 `docs/state/WORK-ITEMS.md`: the W7-9 row says built, with the local counts, awaiting CI.
 
 - Files: `docs/diagrams/threat-model.md`, `docs/invariants/INVARIANTS.md`, `docs/state/WORK-ITEMS.md`
-- Check: `P tests/test_threat_model.py` → a last line with `passed` and no `failed`, and `grep "^| T31 |" docs/diagrams/threat-model.md` → two rows, the second naming `fully mitigated` and `tests/common/test_glob_cost.py`
+- Check: `P tests/test_threat_model.py && grep "^| T31 |" docs/diagrams/threat-model.md` → a pytest last line with `passed` and no `failed`, then T31's two rows, the second naming `fully mitigated` and `tests/common/test_glob_cost.py`
 - Trailer: `Step: 5/5`
 
 ## Done criteria
@@ -172,20 +172,20 @@ Baseline, the same for every Epic:
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
 2. Spec lines updated: `git diff --stat main...HEAD -- docs/base/specifications.md` → one file changed, section 3.2's glob paragraph (Step 4)
-3. No open row for this Epic: `git grep -n "E19" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing. Rows E19-a to E19-d are answered but stay in the file until the human files them under `RULED/` and they leave it; that is the human's write, not a step of this Epic.
+3. No open row for this Epic: `git grep -n "E19" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing. Rows E19-a to E19-d are answered but stay in the file until the human files them under `RULED/`; then the whole section "A linear-time glob matcher (build order step 7.9)" leaves the file, its heading, Detail line, which names E19, and table included. That is the human's write, not a step of this Epic, and it comes before line 4.
 4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
 
 This Epic's own:
 
-5. The worst cases and an ordinary check answer in under 1 s of CPU time each, measured in the child: `P tests/common/test_glob_cost.py` → `2 passed`
-6. Restoring the old glob makes the timing test fail within 10 s, not hang: `T=$(mktemp -d)/old; git worktree add -q --detach "$T" HEAD && git -C "$T" checkout "$B" -- Source/models/common.py Source/GitHub_Connector/rules.py && (cd "$T" && s=$(date +%s); timeout 10 python -m pytest -q -p no:cacheprovider tests/common/test_glob_cost.py; echo "exit=$? seconds=$(( $(date +%s) - s ))"); git worktree remove --force "$T"` → a `FAILED tests/common/test_glob_cost.py::test_the_worst_cases_answer_in_under_a_second` line whose message names the 5 s limit, then `exit=1` (not `124`) with `seconds` under 10
-7. The side-by-side test agreed with the old glob, in both batches, before the old code was deleted: `S=$(git log --format=%H --grep="^Step: 1/5$" "$B"..HEAD); git show "$S:Source/models/common.py" | grep -c "re.compile"; T=$(mktemp -d)/s1; git worktree add -q --detach "$T" "$S" && (cd "$T" && python -m pytest -q -p no:cacheprovider tests/common/test_glob_equivalence.py | tail -1); git worktree remove --force "$T"` → `1`, then a last line `3 passed`
-8. It still agrees at HEAD, in both batches: `P tests/common/test_glob_equivalence.py` → `2 passed`
+5. The worst cases and an ordinary check answer in under 1 s of CPU time each, measured in the child: `P tests/common/test_glob_cost.py` → a last line starting `2 passed`
+6. Restoring the old glob makes the timing test fail within 10 s, not hang: `T=$(mktemp -d)/old; git worktree add -q --detach "$T" HEAD && git -C "$T" checkout "$B" -- Source/models/common.py Source/GitHub_Connector/rules.py && (cd "$T" && s=$(date +%s); timeout 10 python -m pytest -q -p no:cacheprovider tests/common/test_glob_cost.py -k worst_cases; echo "exit=$? seconds=$(( $(date +%s) - s ))"); git worktree remove --force "$T"` → a `FAILED tests/common/test_glob_cost.py::test_the_worst_cases_answer_in_under_a_second` line whose message names the 5 s limit, then `exit=1` (not `124`) with `seconds` under 10
+7. The side-by-side test agreed with the old glob, in both batches, before the old code was deleted: `S=$(git log --format=%H --grep="^Step: 1/5$" "$B"..HEAD | tail -1); git show "$S:Source/models/common.py" | grep -c "re.compile"; T=$(mktemp -d)/s1; git worktree add -q --detach "$T" "$S" && (cd "$T" && python -m pytest -q -p no:cacheprovider tests/common/test_glob_equivalence.py | tail -1); git worktree remove --force "$T"` → `1`, then a last line starting `3 passed`
+8. It still agrees at HEAD, in both batches: `P tests/common/test_glob_equivalence.py` → a last line starting `2 passed`
 9. The meanings are pinned and green: `P tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → a last line with `passed` and no `failed`, and `git diff --stat "$B" HEAD -- tests/drifter/test_patterns.py tests/ownership/test_ownership_model.py` → prints nothing
 10. All goldens are byte-identical: `git diff --stat "$B" HEAD -- docs/contract/` → prints nothing, and `P tests/connector/test_golden.py tests/connector/test_model_golden.py` → a last line with `passed` and no `failed`. In CI, line 1, the fixture repository is reachable; a local skip carries the reason `the fixture repository on GitHub cannot be reached`.
-11. Every use of `re` in `Source/` is on the list: `P tests/test_regex_list.py` → `1 passed`, and `git grep -nE "^\s*(import re\b|from re import)|\bre\.(compile|match|search|fullmatch|sub|split|findall|finditer|escape)\b" -- Source/models/common.py Source/GitHub_Connector/rules.py` → prints nothing
+11. Every use of `re` in `Source/` is on the list: `P tests/test_regex_list.py` → a last line starting `1 passed`, and `git grep -nE "^\s*(import re\b|from re import)|\bre\.(compile|match|search|fullmatch|sub|split|findall|finditer|escape)\b" -- Source/models/common.py Source/GitHub_Connector/rules.py` → prints nothing
 12. A new use of `re` that is not on the list turns the test red, whatever its name: `T=$(mktemp -d)/plant; git worktree add -q --detach "$T" HEAD && printf '\nimport re as _r\n_X = _r.compile("x")\n' >> "$T/Source/models/common.py" && printf '\nfrom re import search as _s\n_Y = _s("x", "y")\n' >> "$T/Source/drifter/report.py" && (cd "$T" && python -m pytest -q -p no:cacheprovider tests/test_regex_list.py; echo "exit=$?"); git worktree remove --force "$T"` → one `FAILED` line whose message names both `models/common.py` and `drifter/report.py`, then `exit=1`. CI runs `pytest` on every push (`.github/workflows/ci.yml`), so such a use turns CI red.
-13. The length rule answers `INVALID_MODELS`: `P tests/drift/test_drift.py -k "4096_characters"` → `5 passed`
+13. The length rule answers `INVALID_MODELS`: `P tests/drift/test_drift.py -k "4096_characters"` → a last line starting `5 passed`
 14. The callers are unchanged: `git diff --stat "$B" HEAD -- Source/drifter/check.py Source/Frontend/model_viewer.py` → prints nothing
 15. The models say it: `git grep -l "4096 characters" -- docs/diagrams/behavior.md docs/diagrams/models-folder.md` → both paths, and `git grep -n "Glob" -- docs/diagrams/dependency.md` → the `models` row
 16. T31 is recorded as mitigated: `grep "^| T31 |" docs/diagrams/threat-model.md` → its countermeasure row says `fully mitigated` and names `tests/common/test_glob_cost.py`, and `P tests/test_threat_model.py` → a last line with `passed` and no `failed`
@@ -193,7 +193,7 @@ This Epic's own:
 18. The whole suite is green: `P X` → a last line with `passed` and no `failed` or `error`. Every skip line carries one of the reasons `the fixture repository on GitHub cannot be reached`, `structural.schema.json is not written yet`, `a symlink test: not on Windows, proven in CI` or `a junction test: Windows only`.
 19. Imports and lint hold: `ruff check` → `All checks passed!`, and `PYTHONPATH=Source lint-imports` → every contract `KEPT`
 20. INV-4 is in INVARIANTS as E19-a words it: `grep -n "^| INV-4" docs/invariants/INVARIANTS.md` → one row, "Outside input never reaches a backtracking regex", grade `DEFERRED`, naming `tests/common/test_glob_cost.py` and `tests/test_regex_list.py`
-21. Every bit operation of the matcher is commented: `git grep -nP "\x3c\x3c|\x3e\x3e|& ~|\^|& -" -- Source/models/common.py` (the hex escapes stand for the shift operators) → each line it prints holds, or directly follows, a comment in the house format (`# verb ...`) that says what the operation does to the table row; the auditor checks this by reading those lines
+21. Every bit operation of the matcher is commented: `git grep -nP "\x3c\x3c|\x3e\x3e| & | \| |\^|~| \+ " -- Source/models/common.py` (the hex escapes stand for the shift operators; the pattern catches every shift, AND, OR, XOR, NOT and addition) → each line it prints holds, or directly follows, a comment in the house format (`# verb ...`) that says what the operation does to the table row; the auditor checks this by reading those lines
 
 ## Open questions
 
@@ -218,3 +218,27 @@ What must change for RATIFY:
 Recommended, not blocking:
 
 - Step 2 should say how the timing test's child finds `models`. Nothing installs it in CI (`ci.yml` installs `requirements.txt` and `requirements-dev.txt` only), and `tests/conftest.py` puts `Source/` on the path for the parent only. The child should get `PYTHONPATH` set to the `Source/` beside the test file. Otherwise, under `pip install -e .`, Done 6's worktree child can import the main checkout's matcher instead of the restored old glob.
+
+REVISE · design-reviewer at 5933824 · 2026-12-08
+
+What holds.
+
+- The earlier REVISE's findings are all addressed. Open questions 1 to 5 each end with a sourced answer: rows E19-b, E19-c, E19-d and E19-a, all marked answered by the human (`docs/decisions/OPEN-DECISIONS.md:35-38`). Question 5 is answered by E19-a's own text. Done 17 now gives one expected output. The cite is now `check.py:165-169`, and line 169 says "reads a scope nothing has validated". Step 2 and `DESIGN.md:102` now set the child's `PYTHONPATH` to the `Source/` beside the test file.
+- The filled-copy check prints nothing for both files (`docs/templates/README.md:14`).
+- `git diff --stat 6baa3b5 HEAD` touches only `docs/`, so the code cites the earlier run checked still hold. Re-read at HEAD: `common.py:7`, `:61-63`, `:66-93`; `rules.py:15`, `:22`; `check.py:165-169`, `:386-395`; `dependency.md:93` (it has no `Glob` today, so Step 4's grep can tell); `behavior.md:80`; `models-folder.md:19`, `:49`; `specifications.md:329-333`; `threat-model.md:297`, `:346`, `:365`, `:367`; and the grades in `INVARIANTS.md:9-10`. Every listed test path exists, and `tests/common/` exists. No test name in `test_drift.py` contains `4096_characters` today, so Step 3's `-k` selects exactly the five new cases.
+- The bit-row algorithm in `DESIGN.md:24-48` is correct, reasoned token by token against `common.py:66-93`. Path position p is bit n-p, so a character stands on bits 1 to n and bit 0 is the end. The bottom row `1` is `\Z`. Literal and `?` read `row << 1` masked, which is "path[j] fits and the rest matches from j+1". `**` is `.*` under DOTALL: any later match position, so the lowest set bit upward, capped at n by the row's width. `**/` is `(?:.*/)?`: the row itself (the empty choice) OR the bits at or above any `/` whose next position matches, which is the lowest set bit of `(row << 1) & slash` upward. `*` is `[^/]*`. Each seed sits in a run of non-`/` bits, and adding it carries to one past the run's top, so `(allowed + seeds) ^ allowed` sets the seed up to the run's top, plus that one bit, which `& allowed` removes. A second seed in the same run is cleared by the XOR, which is why `| seeds` is needed. `row |` keeps the empty match. Taking bit n anchors the start (`re.match`). The tokenizer's order and the trailing backslash match `common.py:74-91`. A short `python -I` check of a direct transcription, 60,000 random short pairs over the Epic's alphabet, gave 0 disagreements with the old regex. That is supporting only: Step 1's test is the proof.
+- Done 17's `sed` extracts the pattern from both CRLF and LF files in Git Bash, and `core.autocrlf` is `true` here. `timeout` and `mktemp` are GNU coreutils in Git Bash. `git grep -P` runs (exit 1, no match), so Done 21 is not refused. Today only `docs/diagrams/threat-model.md` holds `**a**a**a`, which Step 5 removes.
+- Nothing contradicts a higher level. `DESIGN.md` exists, as it must, because the Epic changes three models and adds an invariant.
+
+What must change for RATIFY:
+
+- Steps 4 and 5 each give two check commands joined by "and" (EPIC.md:148, :164). `docs/epics/README.md:20` asks for one check command per step. Join each pair into one command line with `&&`, with its outputs in order, as E15 did (`docs/closed/E15-language-engine-measurements/EPIC.md:177`).
+- Done 3's note (EPIC.md:175) covers the rows only. The section's Detail line, `OPEN-DECISIONS.md:31`, also contains `E19`, so Done 3 still prints a line after rows E19-a to E19-d leave. Say that the whole section, with its Detail line, leaves with the rows. Otherwise the handling is adequate. The Epic says plainly that Done 3 holds only after the human files the rulings, and Done 4 already orders the human's acceptance after line 3. E12 closed this way, with its rows ruled and removed (`docs/closed/E12-delegated-rule-ownership/EPIC.md:145`). Note for the human: each row's Blocks cell says "nothing", but in fact each blocks E19's close through Done 3. Only the human edits that file.
+
+Recommended, not blocking:
+
+- Done 21 is a reading check. Its grep finds the left and right shifts [reworded from the two operator tokens, which the filled-copy check reads as a placeholder], `& ~`, `^` and `& -`, but not the `+` and `|` of the `*` rule. So "every bit operation is commented" is checked only in part. Either widen the pattern, or say that the auditor reads every line of `Glob`.
+- Done 6 runs both cost tests against the old glob, inside a 10 s outer `timeout`. The worst-case child alone uses the 5 s child timeout, and pytest's start-up and the ordinary-check test add to it. If the run passes 10 s, the line prints `exit=124` and fails. Consider `-k worst_cases` in Done 6, or a 15 s outer limit.
+- Done 7 takes `S` from `--grep="^Step: 1/5$"`. A second commit with that trailer would give `S` two SHAs. Add `| tail -1`, or say that Step 1 has one commit.
+- Done 5, 7, 8, 11 and 13 say `N passed`, but pytest's last line is `N passed in X.XXs`. Write "a last line starting `N passed`".
+- `DESIGN.md:132`'s 10,000-pair batch is unmeasured beyond 3,000 pairs on the oracle. A rare backtracking pair, with 64-character patterns against 256-character paths, would show up in Step 1 as a slow test, not a hang of CI. Watch its time when Step 1 is built.
