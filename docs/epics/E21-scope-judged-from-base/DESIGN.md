@@ -1,0 +1,36 @@
+# scope.json is judged from the base
+
+Epic: `docs/epics/E21-scope-judged-from-base/EPIC.md`
+
+## Intended structure
+
+No part, module or import changes: everything stays inside `drifter.check`, which both ways in share (`docs/diagrams/data-flow.md`). `read_sources` reads `scope.json` at the base the way step 3.2 reads `ownership.json` there: one tree listing, and a blob only when the push changed the file (`_base_models`). The base copy is validated as the head's is, and a broken one is no verdict, naming the base (E21-b, as OWN-1). The base's scope then reaches three places, one per key of W0-7:
+
+- `include` and `exclude`: `read_sources` reads every file in scope at the base or at the head (D8.2 = a, the wider scope).
+- `volatility`: `within_tolerance` judges with the smaller tolerance of base and head (D8.2 = a). It decides only `drifter check`'s exit code; `aligned` stays strict (VOL-1).
+- `verbosity`: when the head's level is below the base's, the structural model is regenerated at the base's level and compared with `structural.json` at the base, read only then (D8.3 = b as amended by E21-a).
+
+`data-flow.md` changes: its "ownership.json at the base" arrow becomes "ownership.json and scope.json at the base", and the base's scope also reaches the scope pick and the comparison. `models-folder.md` and `dependency.md` are unchanged.
+
+## Premises, verified
+
+Every fact the structure rests on, checked against the disk before it is written here.
+
+| Premise | How verified | Holds? |
+|---|---|---|
+| Only `ownership.json` is read at the base today | `Source/drifter/check.py:83`, `BASE_FILES = ("ownership.json",)` | yes |
+| A base without the file uses the head's copy, and a broken base copy is no verdict naming the base | `check.py:377-397` (`_base_models`, `_base_model`); `tests/drifter/test_cli.py:590`, `:610` | yes |
+| `within_tolerance` reads the head's scope only | `check.py:159-164` | yes |
+| The in-scope files are picked with the head's scope only | `check.py:373` (`in_scope(sorted(tree), models["scope.json"])`) | yes |
+| The structural model is regenerated at the head's level | `check.py:204-212` (`verbosity_of(sources.models["scope.json"])`) | yes |
+| `aligned` never depends on volatility | `check.py:102-117`; RULED/VOL-1 | yes |
+| `drifter check` defaults `--base` to the first parent | `Source/drifter/cli.py:48` | yes |
+| `update --verbosity 1` in one commit is aligned today, with a code change too | `tests/drifter/test_cli.py:1424`; Phase 6 build order card 8.4, probe of 2026-11-23 | yes |
+
+## Must stay true
+
+| ID | What must stay true | Check |
+|---|---|---|
+| INV-2 | No author can change the ownership or scope rules to pass their own change. This Epic closes the scope half for a single push; the two-push case still rests on S4. | DEFERRED; the tests of Epic steps 1 to 4 (Done 5) |
+| INV-1 | The same repository version gives a byte-identical answer: no golden moves. | `python -m pytest -q tests/connector/test_golden.py tests/connector/test_model_golden.py` (Done 6) |
+| OWN-1 | A broken rule file at the base is no verdict, never a quiet fall back. | the step 1 tests, beside `test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base` |
