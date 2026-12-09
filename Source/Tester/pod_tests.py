@@ -105,8 +105,10 @@ class Run:
         return self.deadline - time.monotonic()
 
     def send(self, method: str, path: str, payload: object = None, raw: bytes | None = None) -> Reply:
-        # sends one call; raises LimitReached past the run limit and TargetError on a 5xx
-        if self.left() <= 0:
+        # sends one call; raises LimitReached within LIMIT_ALLOWANCE of the run limit, as _run_one counts
+        # it, so no call, GET /test/report included, follows a test the limit ended, and TargetError on a
+        # 5xx. Contract §6 still reads GET /test/report after the limit: a known deviation, OPEN-DECISIONS T6-1
+        if self.left() <= LIMIT_ALLOWANCE:
             raise LimitReached()
         try:
             reply = client.call(method, self.target + path, payload, raw,

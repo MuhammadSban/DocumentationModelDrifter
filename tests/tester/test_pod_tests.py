@@ -1,5 +1,6 @@
 # tests the pod test runner against the fake target: outcomes, skips, errors, coverage and the run limit
 
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,6 +8,7 @@ import jsonschema
 import yaml
 
 from Tester import pod_tests
+from Tester.client import NoReply
 from Tester.pod_tests import LIMIT_REACHED, REQUIREMENTS_MAP, TESTS, read_requirements_map, requirement_tests, \
     run_suite
 
@@ -171,6 +173,27 @@ def test_a_test_that_starts_within_the_limit_allowance_is_skipped(fake, monkeypa
     run = pod_tests.Run(fake.url, 0.01)
     result = pod_tests._run_one(TESTS[0], run, [], None)
     assert (result.outcome, result.message) == ("skip", LIMIT_REACHED)
+
+
+def test_a_call_cut_by_the_limit_that_times_out_early_sends_no_more_calls(fake, monkeypatch):
+    # a coarse clock can end the call cut by the run limit about 20 ms early; the limit is then
+    # reached within the allowance, so neither a later test nor GET /test/report is sent
+    real, sent = pod_tests.client.call, []
+
+    def early(method, url, payload=None, raw=None, timeout=None):
+        sent.append(url)
+        if url.endswith("/analyze") and timeout is not None and timeout < fake.analyze_delay:
+            time.sleep(max(timeout - 0.02, 0))
+            raise NoReply("timed out")
+        return real(method, url, payload, raw, timeout=timeout)
+
+    monkeypatch.setattr(pod_tests.client, "call", early)
+    fake.analyze_delay = 0.4
+    report = run_suite(fake.url, "s", limit=0.6)
+    got = outcomes(report)
+    assert got["T-02"] == {"message": LIMIT_REACHED, "outcome": "error", "source": "tester", "test_id": "T-02"}
+    assert report["coverage"]["code"]["covered"] is None
+    assert not any("/test/report" in url for url in sent)
 
 
 def test_drift_tests_pass_when_every_case_gives_its_expected_drift(fake):
