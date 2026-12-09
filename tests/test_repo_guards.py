@@ -5,7 +5,7 @@ A ruling in docs/decisions/RULED/ is never edited, renamed or removed: a new rul
 2026-12-09, strict with the index exempt. No symbolic link is tracked, so a committed link cannot
 point a write at a file outside the checkout.
 
-CI checks out the whole history (ci.yml, fetch-depth: 0), so the push's `before`, a pull
+CI checks out the whole history (ci.yml, fetch-depth: 0), so a push to main's `before`, a pull
 request's base or origin/main is there to compare with.
 """
 
@@ -66,17 +66,19 @@ def tracked_links(repo: Path) -> list[str]:
 
 
 def _base(repo: Path) -> str | None:
-    # a push compares with its `before`, a pull request with its base, anything else with the
-    # split point from origin/main, or, on main itself, with HEAD's first parent
+    # compares a pull request with its split point from the base branch, a push to main with its
+    # `before`, anything else with the split point from origin/main, or, on main itself, with HEAD's
+    # first parent. A branch push never uses `before`: an edit in an earlier push would then pass.
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     if event_path and Path(event_path).is_file():
         event = json.loads(Path(event_path).read_text(encoding="utf-8"))
-        before = event.get("before")
-        if before and before != NO_COMMIT and _is_commit(repo, before):
-            return before
         pr_base = (event.get("pull_request") or {}).get("base", {}).get("sha")
         if pr_base and _is_commit(repo, pr_base):
-            return pr_base
+            return _git(repo, "merge-base", "HEAD", pr_base).strip()
+        before = event.get("before")
+        if (event.get("ref") == "refs/heads/main" and before and before != NO_COMMIT
+                and _is_commit(repo, before)):
+            return before
     if _is_commit(repo, "origin/main"):
         split = _git(repo, "merge-base", "HEAD", "origin/main").strip()
         if split != _git(repo, "rev-parse", "HEAD").strip():
@@ -161,6 +163,40 @@ def test_a_change_outside_ruled_passes(scratch):
     repo, base = scratch
     (repo / "notes.md").write_text("not a ruling\n", encoding="utf-8")
     _commit(repo)
+    assert ruling_changes(repo, base) == []
+
+
+def _split_push(repo: Path, monkeypatch, event: dict) -> str:
+    # plants a ruling edit in one push and an unrelated change in the next, then returns the base
+    # _base picks for the second push's event
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (repo / "docs/decisions/RULED/A-1-first.md").write_text("ruling one, reworded\n", encoding="utf-8")
+    _commit(repo)
+    first_push = _git(repo, "rev-parse", "HEAD").strip()
+    (repo / "notes.md").write_text("unrelated\n", encoding="utf-8")
+    _commit(repo)
+    event_file = repo.parent / "event.json"
+    event_file.write_text(json.dumps({k: (first_push if v == "FIRST" else v) for k, v in event.items()}),
+                          encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
+    return _base(repo)
+
+
+def test_an_edit_in_an_earlier_branch_push_is_caught(scratch, monkeypatch):
+    repo, _ = scratch
+    base = _split_push(repo, monkeypatch, {"ref": "refs/heads/topic", "before": "FIRST"})
+    assert ruling_changes(repo, base) == ["M docs/decisions/RULED/A-1-first.md"]
+
+
+def test_an_edit_in_an_earlier_pull_request_push_is_caught(scratch, monkeypatch):
+    repo, start = scratch
+    base = _split_push(repo, monkeypatch, {"before": "FIRST", "pull_request": {"base": {"sha": start}}})
+    assert ruling_changes(repo, base) == ["M docs/decisions/RULED/A-1-first.md"]
+
+
+def test_a_push_to_main_compares_with_its_before(scratch, monkeypatch):
+    repo, _ = scratch
+    base = _split_push(repo, monkeypatch, {"ref": "refs/heads/main", "before": "FIRST"})
     assert ruling_changes(repo, base) == []
 
 
