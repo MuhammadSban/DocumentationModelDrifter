@@ -46,12 +46,12 @@ stateDiagram-v2
         Detecting --> Drift: over 2000 changed files sets status ERROR, the run goes on
         Drift --> Saving: an answer, or a drift_error
         Saving --> Ok
-        Saving --> E500: the file cannot be written
+        Saving --> E500: the deadline has passed, or the file cannot be written
         Waiting --> E500: the deadline passes before a slot is free
         Cloning --> E500: deadline or git failure
         Resolving --> E500: deadline or git failure
         Detecting --> E500: deadline or git failure
-        Drift --> E500: deadline, git failure, failed download or a missing schema
+        Drift --> E500: deadline (at a git call, a file parsed or a generator call), git failure, failed download or a missing schema
         Ok --> [*]
         E400 --> [*]
         E404 --> [*]
@@ -82,12 +82,12 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
 | Not found | 404 | `code` is `REPOSITORY_NOT_FOUND` | the clone exits with an error, whatever the cause: no such repository, a repository that is not public, or a network failure. The message always says the repository was not found or is not public. A clone cut off by a time limit is a 500 instead | no |
 | Not found | 404 | `code` is `COMMIT_NOT_FOUND` | the head or the base is not a commit of the repository, or a short SHA is ambiguous or on no branch or tag | no |
-| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot; a git call starts after the deadline or is cut off by it; one git call takes over 60 s; a batched download does not bring every file; a model schema is missing from the installed package; any other unexpected failure | no |
+| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot; a git call starts after the deadline or is cut off by it; the deadline has passed before a file is parsed, before a generator is called or just before the run is saved; one git call takes over 60 s; a batched download does not bring every file; a model schema is missing from the installed package; any other unexpected failure | no |
 | Failed | 500 | `code` is `STORAGE_FAILED` | the run file cannot be written | no |
 
 In every 200, `status` is `SUCCESS` unless the change limit is exceeded, and `issues` is `[]`. An HTTP error's body is only `code` and `message`.
 
-Three limits shape a run. At most 2 runs are past the slot at once; a third waits for one, but only within its own deadline. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it, and a wait that reaches it ends in 500 `ANALYSIS_FAILED`. After the wait the deadline is checked each time git is called, so the work after the last git call, regenerating and comparing, is not cut off by it. One in-scope file may be at most 1 MB. `/system/generate` and the console's `/models/view` wait for the same 2 slots under the same deadline, and `GET /system/health` runs apart from them, so it answers while runs wait.
+Three limits shape a run. At most 2 runs are past the slot at once; a third waits for one, but only within its own deadline. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it, and a wait that reaches it ends in 500 `ANALYSIS_FAILED`. After the wait the deadline is checked each time git is called, before each in-scope file is parsed, before each generator call and, in `/system/analyze`, once more just before the run is saved, so a run past its deadline answers 500 `ANALYSIS_FAILED`, saves nothing and frees its slot, and never saves a late 200. One parse or one generator call that has started is not cut off: Python cannot stop a running thread, so a run can overrun its deadline by that one call, plus work between the last check and the end, such as comparing the models and judging ownership; in `/system/analyze` the check before the save turns that overrun into a 500. The page that `/models/view` renders is drawn after it gives up its slot. The CLI has no deadline, so none of these checks stops it. One in-scope file may be at most 1 MB. `/system/generate` and the console's `/models/view` wait for the same 2 slots under the same deadline, and `GET /system/health` runs apart from them, so it answers while runs wait.
 
 Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the saved bytes, or 404 `ANALYSIS_NOT_FOUND` for an id that is unknown or malformed.
 
@@ -135,31 +135,31 @@ A violation's annotation sits on its path, an ADDED or MODIFIED difference's on 
 
 ## Premises, verified
 
-Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and on 2026-12-07, after Epic E18 added the link check and Epic E17 (CLI-1) moved update into `_command`. Paths are under `Source/`.
+Every state, status code and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and on 2026-12-07, after Epic E18 added the link check and Epic E17 (CLI-1) moved update into `_command`. The `analysis.py` line numbers were re-cited on 2026-12-08, after Epic E23 put the deadline in `slot_until` and before the save. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
 | Every error code has one HTTP status: 400 for `INVALID_REQUEST`, 404 for the three not-found codes, 500 for `ANALYSIS_FAILED` and `STORAGE_FAILED`. | `GitHub_Connector/api.py:33-40`, `:71-74` | yes |
 | A body FastAPI rejects is answered 400 `INVALID_REQUEST`, never 422. | `GitHub_Connector/api.py:85-103` | yes |
-| The repository and each SHA are checked by pattern before any git call: 7 to 40 hex digits for a SHA. | `GitHub_Connector/analysis.py:34-48`, `:88` | yes |
-| At most 2 runs hold a slot; the others wait for one only until their own deadline, and a wait that reaches it is 500 `ANALYSIS_FAILED`. `/system/generate` and `/models/view` wait for the same slots the same way. | `GitHub_Connector/analysis.py:51-62`, `:70-82`, `:89`, `:152`; `GitHub_Connector/api.py:192`; `GitHub_Connector/settings.py:43` | yes |
-| The deadline is 80 s and runs from arrival, the moment the route's function starts, so the wait for a slot counts against it. | `GitHub_Connector/analysis.py:65-67`, `:87`, `:150`; `GitHub_Connector/settings.py:40` | yes |
+| The repository and each SHA are checked by pattern before any git call: 7 to 40 hex digits for a SHA. | `GitHub_Connector/analysis.py:34-48`, `:96` | yes |
+| At most 2 runs hold a slot; the others wait for one only until their own deadline, and a wait that reaches it is 500 `ANALYSIS_FAILED`. `/system/generate` and `/models/view` wait for the same slots the same way. | `GitHub_Connector/analysis.py:51-62`, `:70-90`, `:97`, `:162`; `GitHub_Connector/api.py:192`; `GitHub_Connector/settings.py:43` | yes |
+| The deadline is 80 s and runs from arrival, the moment the route's function starts, so the wait for a slot counts against it. | `GitHub_Connector/analysis.py:65-67`, `:95`, `:160`; `GitHub_Connector/settings.py:40` | yes |
 | `GET /system/health` runs on the event loop, not in the thread pool where waiting checks sit, so it answers while they wait. | `GitHub_Connector/api.py:145-155` | yes |
 | The deadline is checked when a git call starts and caps that call; one git call is capped at 60 s. Both end in 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:171-182`, `:196-201`; `GitHub_Connector/settings.py:39` | yes |
-| Besides the wait for a slot, nothing checks the deadline outside a git call. | `GitHub_Connector/analysis.py:74`, `:162-169`; `drifter/check.py:91-107` | yes |
+| Besides the wait for a slot and each git call, the deadline is checked, while a run holds its slot, before each in-scope file is parsed, before each generator call and, in `/system/analyze`, just before the save; a passed deadline is 500 `ANALYSIS_FAILED` with nothing saved. The CLI sets no deadline, so these checks do nothing there. One parse or generator call that has started runs to its end (Epic E23, a stated limit). | `GitHub_Connector/analysis.py:74`, `:80-89`, `:149`; `drifter/check.py:63-80`, `:228`, `:487`; `tests/connector/test_deadline.py` | yes |
 | A clone that exits non-zero is 404 `REPOSITORY_NOT_FOUND`, whatever made it fail; the code does not tell a missing repository from a network failure. A clone that runs out of time is a 500. | `GitHub_Connector/fetch.py:280-291`, `:178-182` | yes |
 | A head or base that does not resolve to a commit is 404 `COMMIT_NOT_FOUND`. | `GitHub_Connector/fetch.py:268-269`, `:294-310` | yes |
-| Changes are detected after the commits resolve, before the drift check. | `GitHub_Connector/fetch.py:270-275`; `GitHub_Connector/analysis.py:96-106` | yes |
-| Over 2000 changed files sets `status` `ERROR` and `CHANGE_LIMIT_EXCEEDED` and empties the three lists; the result is still built and saved, with the drift answer made before the limit is judged. | `GitHub_Connector/analysis.py:106`, `:115-121`, `:123-141`; `docs/contract/mapping-v1.1.yaml:78` | yes |
-| `status` is `ERROR` only for the change limit. | `GitHub_Connector/schemas.py:31-34`; `GitHub_Connector/analysis.py:115-119` | yes |
-| A drift error is caught and becomes `drift` null with `drift_error`; it leaves `status` alone. | `GitHub_Connector/analysis.py:162-169` | yes |
+| Changes are detected after the commits resolve, before the drift check. | `GitHub_Connector/fetch.py:270-275`; `GitHub_Connector/analysis.py:104-114` | yes |
+| Over 2000 changed files sets `status` `ERROR` and `CHANGE_LIMIT_EXCEEDED` and empties the three lists; the result is still built and saved, with the drift answer made before the limit is judged. | `GitHub_Connector/analysis.py:114`, `:123-129`, `:131-151`; `docs/contract/mapping-v1.1.yaml:78` | yes |
+| `status` is `ERROR` only for the change limit. | `GitHub_Connector/schemas.py:31-34`; `GitHub_Connector/analysis.py:123-127` | yes |
+| A drift error is caught and becomes `drift` null with `drift_error`; it leaves `status` alone. | `GitHub_Connector/analysis.py:173-180` | yes |
 | The four no-verdict codes and where each is raised: `MODELS_NOT_FOUND`; `INVALID_MODELS`; `FILE_TOO_LARGE`; `PARSE_FAILED`. | `drifter/check.py:read_sources`, `regenerate_models`; `_model`, `_schema_rule`, `_element_rule`, `_scope_rule`, and for the ownership.json and scope.json at the base, and the structural.json at the base for a level drop, `_base_model`; `_read_files`; `_decode`, `_read_files`, `model_differences` and `models/common.py:parse_files` | yes |
 | A failed or incomplete download inside the drift check is an `AnalysisError`, which the drift check does not catch: 500, not no verdict. | `GitHub_Connector/fetch.py:93-95`, `:106-107`, `:125-129`; `GitHub_Connector/analysis.py:168` | yes |
 | Any other failure, a git call that exits non-zero included, is 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:183-184`; `GitHub_Connector/api.py:77-82` | yes |
 | `aligned` is true only when all three lists are empty, at every volatility level (VOL-1). `within_tolerance` is true when no model carries more differences than `scope.json`'s volatility tolerates and the ownership list is empty; only the CLI prints it. | `drifter/check.py:answer`, `within_tolerance`; `drifter/cli.py:main` | yes |
-| `issues` is always `[]`. | `GitHub_Connector/analysis.py:132` | yes |
-| The run file is written once, after the clone is gone; a failed write is 500 `STORAGE_FAILED` and leaves no file. | `GitHub_Connector/analysis.py:140-143`; `GitHub_Connector/runs.py:32-44` | yes |
-| Every HTTP error is raised before the save, or by it, so none leaves a run file. | `GitHub_Connector/analysis.py:88`, `:89`, `:95`, `:106`, `:141` | yes |
+| `issues` is always `[]`. | `GitHub_Connector/analysis.py:140` | yes |
+| The run file is written once, after the clone is gone; a failed write is 500 `STORAGE_FAILED` and leaves no file. | `GitHub_Connector/analysis.py:150-153`; `GitHub_Connector/runs.py:32-44` | yes |
+| Every HTTP error is raised before the save, or by it, so none leaves a run file. | `GitHub_Connector/analysis.py:96`, `:97`, `:103`, `:114`, `:149`, `:151` | yes |
 | The 200 body is the saved bytes, and GET serves the file unchanged. | `GitHub_Connector/api.py:106-109`, `:118-126`; `GitHub_Connector/runs.py:17-24` | yes |
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:121-125`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
 | An HTTP error's body is `code` and `message`. | `GitHub_Connector/schemas.py:125-128`, `:157-168` | yes |

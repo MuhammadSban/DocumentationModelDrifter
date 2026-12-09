@@ -706,6 +706,11 @@ GET /system/health. A third check waits for a free slot within its own deadline,
 ANALYSIS_FAILED if the deadline passes while it waits; waiting in the request is not a job queue.
 The deadline starts when the request arrives. /system/generate and the console's /models/view wait
 for the same slots the same way, and GET /system/health answers while checks wait.
+The deadline is checked at each git call, before each in-scope file is parsed and before each
+generator call, and /system/analyze checks it once more before it saves, so a check past it
+answers 500 ANALYSIS_FAILED and saves nothing. A parse or generator call already running is not
+interrupted, so a check can overrun its deadline by that one call; stopping it outright would need
+a separate process that is killed at the deadline, which this service does not have.
 System setup allows one active test session at a time (contract section 2).
 
 The tester served beside the system has limits of its own. It runs one pytest group at a time
