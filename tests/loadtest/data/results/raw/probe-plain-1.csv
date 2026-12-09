@@ -1,0 +1,6 @@
+kind,sched_s,outcome,latency_s
+health,50.0,200,0.5
+health,90.0,200,0.01
+health,91.0,200,0.03
+get,90.0,200,0.02
+get,91.0,http_404,0.04
