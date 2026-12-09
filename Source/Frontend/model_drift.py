@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from drifter.check import (
     DEFAULT_SCOPE,
     GENERATORS,
+    MAX_FILE_BYTES,
     MODEL_FILES,
     default_scope,
     differences,
@@ -33,6 +34,26 @@ SCOPE_FILE = "models/scope.json"
 class SnapshotFailed(Exception):
     # reports a commit whose model could not be generated, naming the commit and the reason
     pass
+
+
+class FileTooLarge(SnapshotFailed):
+    # reports a file over the check's limit, which the page names where the model would be (PAGE-1)
+    pass
+
+
+def _too_large(path: str, size: int) -> str:
+    # words a file over the check's limit as the check does (check._read_files)
+    return f"{path} is {size} bytes, over 1 MB"
+
+
+def _read(reader, paths: list[str], commit: str) -> dict[str, bytes]:
+    # reads paths at commit after git has sized them, so a file over the check's limit is refused
+    # before its bytes are read into memory (T04, path 2); the edge is the check's, len > limit
+    sizes = reader.sizes(paths, commit)
+    for path in sorted(paths):
+        if sizes[path] > MAX_FILE_BYTES:
+            raise FileTooLarge(f"{commit[:7]}: {_too_large(path, sizes[path])}")
+    return reader.read(paths, commit)
 
 
 @dataclass(frozen=True)
@@ -57,7 +78,7 @@ def snapshot(reader, commit: str, verbosity: int | None = None) -> dict[str, dic
     if not paths:
         raise SnapshotFailed(f"{commit[:7]} has no files in scope")
     level = verbosity_of(scope) if verbosity is None else verbosity
-    raw = reader.read(paths, commit)
+    raw = _read(reader, paths, commit)
     try:
         files = {path: raw[path].decode("utf-8") for path in paths}
         return {f"{name}.json": generate_one(name, files, level) for name in GENERATORS}
@@ -83,21 +104,29 @@ def drifted(previous: dict[str, dict], current: dict[str, dict], tolerance: int 
     return changed
 
 
-def committed(reader, commit: str) -> dict[str, dict]:
+def committed(reader, commit: str) -> tuple[dict[str, dict], dict[str, str]]:
     # reads whichever of the four model files the commit carries, so the page can show a
-    # committed ownership model beside the generated structural one; an unparseable file is left out
+    # committed ownership model beside the generated structural one; an unparseable file is left out.
+    # A file over the check's limit is not read: it is returned, by name, with the error naming it.
     tree = reader.tree_at(commit)
     present = [f"models/{name}" for name in MODEL_FILES if f"models/{name}" in tree]
     if not present:
-        return {}
-    raw = reader.read(present, commit)
+        return {}, {}
+    sizes = reader.sizes(present, commit)
+    too_large = {
+        path.removeprefix("models/"): _too_large(path, sizes[path])
+        for path in present
+        if sizes[path] > MAX_FILE_BYTES
+    }
+    present = [path for path in present if path.removeprefix("models/") not in too_large]
+    raw = reader.read(present, commit) if present else {}
     found = {}
     for path in present:
         try:
             found[path.removeprefix("models/")] = json.loads(raw[path].decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             continue
-    return found
+    return found, too_large
 
 
 def _scope(reader, tree: dict[str, str], commit: str) -> dict:
@@ -106,7 +135,7 @@ def _scope(reader, tree: dict[str, str], commit: str) -> dict:
     if SCOPE_FILE not in tree:
         return default_scope(tree)
     try:
-        scope = json.loads(reader.read([SCOPE_FILE], commit)[SCOPE_FILE].decode("utf-8"))
+        scope = json.loads(_read(reader, [SCOPE_FILE], commit)[SCOPE_FILE].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return DEFAULT_SCOPE
     return scope if isinstance(scope, dict) else DEFAULT_SCOPE

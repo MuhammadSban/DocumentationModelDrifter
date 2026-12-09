@@ -1,6 +1,7 @@
 # checks the console's Models view against real clones: the page the frame loads, and the naive
 # drift chip comparing a commit's generated model with the one before it
 
+import json
 import re
 import subprocess
 
@@ -415,3 +416,140 @@ def test_the_standalone_render_shows_the_panel_read_only():
     assert page.count(" disabled>") == 4
     assert "drifter update" in page
     assert "localStorage" not in page
+
+
+# ------------------------------------------------- the check's 1 MB limit on what the page reads
+
+# the check's limit, MAX_FILE_BYTES in drifter.check: a file of exactly this size passes
+LIMIT = 1024 * 1024
+# owns one code path and one path the default scope leaves out, so a trimmed panel shows one path
+# and an untrimmed one shows two
+WIDE_RULES = {"rules": [{"owners": ["zoe@x.com"], "pattern": "src/app.py"},
+                        {"owners": ["zoe@x.com"], "pattern": "README.md"}], "schema_version": 1}
+
+
+def _padded(text, size):
+    # pads text with spaces to exactly size bytes and no newline, so the bytes committed on Windows
+    # are the bytes counted
+    return text + " " * (size - len(text.encode()))
+
+
+def _python(size):
+    # a valid Python file of exactly size bytes: one statement and one long comment
+    return "X = 1  # " + "x" * (size - len("X = 1  # "))
+
+
+def _sha(text):
+    # names the blob git stores for text, which is what cat-file --batch is asked for
+    return subprocess.run(["git", "hash-object", "--stdin"], input=text.encode(), check=True,
+                          capture_output=True).stdout.decode().strip()
+
+
+def _panel(text, title):
+    # returns one model's panel, so an error is read where that model would be (PAGE-1)
+    found = re.search(r'<section class="panel">\n<h2>' + title + r"(?:<span[^>]*>[^<]*</span>)?</h2>"
+                      r"(.*?)</section>", text, re.DOTALL)
+    assert found, f"no {title} panel"
+    return found.group(1)
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    # records every path the page asks Comparison.read for and every blob it asks cat-file --batch
+    # for, the one call that brings a blob's bytes into memory
+    from GitHub_Connector import fetch as fetch_module
+
+    seen = {"paths": [], "shas": []}
+    read, run = fetch_module.Comparison.read, fetch_module._Git.run
+
+    def spied_read(self, paths, commit=None):
+        seen["paths"].extend(paths)
+        return read(self, paths, commit)
+
+    def spied_run(self, *args, **kwargs):
+        if "--batch" in args:
+            seen["shas"].extend(kwargs.get("input", b"").decode().split())
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_module.Comparison, "read", spied_read)
+    monkeypatch.setattr(fetch_module._Git, "run", spied_run)
+    return seen
+
+
+def test_a_source_file_one_byte_over_the_limit_is_an_error_naming_it_and_never_read(view, reads):
+    big = _python(LIMIT + 1)
+    response = view({**CODE, "src/big.py": big, "models/scope.json": write_model(SCOPE)})
+
+    assert response.status_code == 200
+    error = f"src/big.py is {LIMIT + 1} bytes, over 1 MB"
+    # in the panels of the two models it stopped, not "No structural.json in this folder"
+    assert error in _panel(response.text, "Structural")
+    assert error in _panel(response.text, "Behavioral")
+    assert "No <code>structural.json</code>" not in response.text
+    # its bytes never reached memory: neither read nor cat-file --batch was given it
+    assert "src/big.py" not in reads["paths"]
+    assert _sha(big) not in reads["shas"]
+
+
+def test_a_source_file_of_exactly_the_limit_renders(view, reads):
+    big = _python(LIMIT)
+    response = view({**CODE, "src/big.py": big, "models/scope.json": write_model(SCOPE)})
+
+    assert response.status_code == 200
+    assert "over 1 MB" not in response.text
+    assert "<b>2</b> modules" in response.text
+    assert "src/big.py" in reads["paths"]
+
+
+def test_an_ownership_json_one_byte_over_the_limit_is_an_error_in_its_panel_and_never_read(view, reads):
+    big = _padded(json.dumps(RULES), LIMIT + 1)
+    response = view({**CODE, "models/scope.json": write_model(SCOPE), "models/ownership.json": big})
+
+    assert response.status_code == 200
+    assert f"models/ownership.json is {LIMIT + 1} bytes, over 1 MB" in _panel(response.text, "Ownership")
+    # the file is present, so the page does not mine a proposal as if it had none
+    assert "it has committed no" not in response.text
+    assert "ana@x.com" not in response.text
+    # the models that are fine are still drawn
+    assert "<b>1</b> module" in response.text
+    assert "models/ownership.json" not in reads["paths"]
+    assert _sha(big) not in reads["shas"]
+
+
+def test_an_ownership_json_of_exactly_the_limit_renders(view, reads):
+    response = view({**CODE, "models/scope.json": write_model(SCOPE),
+                     "models/ownership.json": _padded(json.dumps(RULES), LIMIT)})
+
+    assert response.status_code == 200
+    assert "over 1 MB" not in response.text
+    assert "zoe@x.com" in _panel(response.text, "Ownership")
+
+
+def test_a_scope_json_one_byte_over_the_limit_is_an_error_naming_it_and_never_read(view, reads):
+    big = _padded(json.dumps(SCOPE), LIMIT + 1)
+    response = view({**CODE, "models/scope.json": big, "models/ownership.json": write_model(WIDE_RULES)})
+
+    assert response.status_code == 200
+    error = f"models/scope.json is {LIMIT + 1} bytes, over 1 MB"
+    assert error in _panel(response.text, "Structural")
+    assert error in _panel(response.text, "Behavioral")
+    # ownership is still drawn, untrimmed: no scope is guessed, so README.md's rule counts too
+    ownership = _panel(response.text, "Ownership")
+    assert "zoe@x.com" in ownership
+    assert "<b>2</b> paths" in ownership
+    assert "outside" not in ownership
+    # the level and volatility come from the default scope, which declares level 4
+    assert "Showing level 4 of 4" in response.text
+    assert "models/scope.json" not in reads["paths"]
+    assert _sha(big) not in reads["shas"]
+
+
+def test_a_scope_json_of_exactly_the_limit_renders(view, reads):
+    response = view({**CODE, "models/scope.json": _padded(json.dumps(SCOPE), LIMIT),
+                     "models/ownership.json": write_model(WIDE_RULES)})
+
+    assert response.status_code == 200
+    assert "over 1 MB" not in response.text
+    assert "<b>1</b> module" in response.text
+    # the committed scope is read and used: README.md's rule is trimmed from the panel
+    assert "<b>1</b> outside" in _panel(response.text, "Ownership")

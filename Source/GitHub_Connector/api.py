@@ -190,28 +190,32 @@ def models_view(
     validate(AnalysisRequest(repository=repository, commit_id=commit_id))
     # takes a check slot like analyze, so the page cannot swamp real checks
     with slot_until(deadline), fetch(repository, commit_id, None, deadline) as cmp:
-        parsed = {
-            name: model
-            for name, model in model_drift.committed(cmp, cmp.head).items()
-            if name in (OWNERSHIP_FILE, SCOPE_FILE)
-        }
+        found, too_large = model_drift.committed(cmp, cmp.head)
+        parsed = {name: model for name, model in found.items() if name in (OWNERSHIP_FILE, SCOPE_FILE)}
+        # names each file over the check's limit, drawn where its model would be (PAGE-1)
+        errors = {name: error for name, error in too_large.items() if name in (OWNERSHIP_FILE, SCOPE_FILE)}
         # the repository's own ownership.json wins. Absent, ownership is mined from history as
         # drifter init proposes it, rather than the page reporting that it has none: most
         # repositories have committed no /models at all. The page says which of the two it shows.
-        derived = OWNERSHIP_FILE not in parsed
+        # One over the limit is present, so it is not replaced by a proposal.
+        derived = OWNERSHIP_FILE not in parsed and OWNERSHIP_FILE not in errors
         if derived:
             parsed[OWNERSHIP_FILE] = check.proposed_ownership(cmp)
         # the scope the page actually trimmed by, so a repository that declares none still shows
-        # code rather than every path in its history
-        parsed.setdefault(SCOPE_FILE, check.default_scope(cmp.tree()))
+        # code rather than every path in its history. One over the limit is not replaced in what
+        # is drawn, so ownership is drawn untrimmed; only the two levels below read the default.
+        scope = parsed[SCOPE_FILE] if SCOPE_FILE in parsed else check.default_scope(cmp.tree())
+        if SCOPE_FILE not in errors:
+            parsed[SCOPE_FILE] = scope
         # the level this repository commits, which the page names beside the one it is drawing
-        committed_level = check.verbosity_of(parsed[SCOPE_FILE])
+        committed_level = check.verbosity_of(scope)
         # how many changed elements a model may carry and stay within tolerance: the repository's
         # own, unless the console is previewing another
-        committed_volatility = check.parameters_of(parsed[SCOPE_FILE])["volatility"]
+        committed_volatility = check.parameters_of(scope)["volatility"]
         tolerance = check.TOLERATED.get(volatility or committed_volatility, 0)
         changed: dict[str, bool] = {}
         note = None
+        fresh: dict[str, dict] = {}
         try:
             # the same level on both sides: the chip means "changed since the commit before", so a
             # head drawn at the previewed level against a base at the committed one would report
@@ -222,6 +226,12 @@ def models_view(
                 changed = model_drift.drifted(
                     model_drift.snapshot(cmp, cmp.base, verbosity), fresh, tolerance
                 )
+        except model_drift.FileTooLarge as exc:
+            note = str(exc)
+            # names the file in the panels of the models the head could not regenerate (PAGE-1);
+            # a base over the limit leaves the head's models drawn, and the note says why
+            if not fresh:
+                errors.update({f"{name}.json": note for name in check.GENERATORS})
         except model_drift.SnapshotFailed as exc:
             note = str(exc)
         models = models_from_dicts(parsed, f"{repository} @ {cmp.head[:7]}")
@@ -240,6 +250,7 @@ def models_view(
         panel=panel != "off",
         drawn_volatility=volatility or committed_volatility,
         committed_volatility=committed_volatility,
+        errors=errors,
     )
     return Response(page, media_type="text/html")
 
