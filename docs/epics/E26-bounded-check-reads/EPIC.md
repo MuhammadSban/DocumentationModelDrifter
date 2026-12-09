@@ -1,0 +1,82 @@
+# E26: Bounded reads: sizes before contents
+
+Status: draft · Owner: Kaan
+
+W-row: W7-11 in `docs/state/WORK-ITEMS.md` · Branch: `E26-bounded-check-reads`
+
+**Decided by the human, 2026-12-09:** Phase 6 build order step 7.11 is Epic work, not a small change: it adds a method to the `Reader` interface that both readers serve, and it changes `docs/diagrams/data-flow.md` (:35, :124) and `threat-model.md` (T04). **Ruling D7.3, given by the human in the session on 2026-12-09, option a:** "A check bounds what it reads into memory with the existing per-file cap (MAX_FILE_BYTES, 1 MiB), judged from git's sizes before any content is read. An in-scope file over it gives FILE_TOO_LARGE, as today. No cap on total bytes or file count, so no wording change in contract/pod-contract.md §9. Many files just under the cap stay possible; that is accepted for now." The human has said they will not file it under `RULED/`, so this Epic quotes it here, and the row D7.3 in `docs/decisions/OPEN-DECISIONS.md:17` stays as it is. **Also decided by the human, 2026-12-09:** the `/models` files the check reads stay uncapped (no size check is added for them: today they have none, and a large repository's `structural.json` may lawfully pass 1 MiB); and `LocalReader` may gain a `sizes()` that asks git, with no change to what the CLI answers. Commits stay local until the human says to push.
+
+## Goal
+
+Close path 1 of threat T04 (High): a check reads every in-scope blob into memory before it judges any file's size (`Source/drifter/check.py:480-494`, `_read_files`, which calls `reader.read(paths)` first; on the hosted way `Comparison.read` and `_blobs`, `Source/GitHub_Connector/fetch.py:128-174`, hold every blob in one `bytes` and then copy each out). A 50 MB file of zeros costs little to push and a few of them can get the container killed. When this Epic closes, `_read_files` asks the reader for git's sizes first, finds the first path in sorted order over `MAX_FILE_BYTES`, reads and judges only the paths before it, and raises `FILE_TOO_LARGE` for that path if none of them fails. The reported error is exactly today's: the first bad file in sorted path order, judged by size, then encoding, then syntax, with today's message. No file over the cap is ever given to `git cat-file --batch`. The hosted reader already has `Comparison.sizes` (`fetch.py:89-126`, E25), which this Epic uses unchanged; `drifter.check` reaches it only through the `Reader` Protocol, so it imports nothing from `GitHub_Connector` (R5). Every caller of `_read_files` gets the bound: a check on both ways in (`read_sources`, :425, :428), `init`, `update` and `/system/generate` (`generate_models`, :524; `regenerate_models`, :550). No route, status code, JSON or contract text changes.
+
+## Relies on
+
+Everything this Epic reads or changes, found by looking before the steps are written. Line numbers are at `6f75b51`.
+
+- Models: `docs/diagrams/data-flow.md` changes (:35, the node "Read and parse every in-scope file at most 1 MB" gains when the size is judged; :124, the premise row "An in-scope file is judged by size (1 MB), then UTF-8, then syntax" gains "the size from git before the bytes are read" and its citations); `docs/diagrams/behavior.md` reads (:80, the no-verdict row, and :158, where `FILE_TOO_LARGE` is raised, stay true; :85 and :159, a failed batched download is 500, cover `sizes`' own fetch, which fails the same way); `docs/diagrams/dependency.md` reads (:95 lists no `Reader` and no method, and no import is added); `docs/diagrams/model-seam.md` and `models-folder.md` read (untouched); `docs/diagrams/threat-model.md` changes (level 8: T04 at :275, both paths mitigated, and its stale path-1 citation `drifter/check.py:480-494`; T04's response at :324; the threat profile counts at :369-371; the note for 7.11 at :401, which keeps the human's text and gains one sentence).
+- Rulings: D7.3 option a, quoted above (not filed under `RULED/`, by the human's choice). Read for the error order: phase4.md Q2 (the first bad file is reported), as `_read_files`' comment cites it.
+- Invariants: INV-1 reads (determinism: same input, same bytes; the goldens must stay byte-identical); INV-3 reads (imports follow the module map; `lint-imports` stays 5 kept, 0 broken, `.importlinter` unchanged).
+
+## Steps
+
+One commit per step, made after the step's check passes.
+
+### Step 1/3: Judge sizes before reading, tests first
+
+- Files: `tests/drift/test_drift.py` (three new tests, written first; the first and third seen failing against `origin/main`), `Source/drifter/check.py` (`Reader`, `_read_files`, `LocalReader`).
+  - `Reader` Protocol gains `sizes(self, paths, commit=None) -> dict[str, int]`: each path's size in bytes at the commit, the head by default, from git, without reading the bytes. `Comparison.sizes` already matches it; `fetch.py` is not edited.
+  - `LocalReader.sizes`: lists the tree as `read` does and runs one `git cat-file --batch-check` on the blobs; returns `{path: size}`. Same answers from the CLI; it only stops reading an oversized file into memory.
+  - `_read_files(reader, paths)`: `sizes = reader.sizes(paths)`; walk `sorted(paths)`; `over` is the first path with `sizes[path] > MAX_FILE_BYTES` (same edge as today: exactly 1 MiB passes); `reader.read` gets only the paths before `over` (all of them if there is none); each read file is judged as today (deadline, `_decode`, `parse_files`) in sorted order; then, if `over` is set, `stop_at_deadline()` and `DriftError("FILE_TOO_LARGE", f"{over} is {sizes[over]} bytes, over 1 MB")`, today's message. Its comment is fixed: the size is no longer "judged on what arrived".
+  - Tests, on the hosted way through `analysis.analyze` against a local bare repository (`_analyze`):
+    1. `test_no_blob_over_the_limit_reaches_cat_file_batch`: an in-scope file 1 byte over 1 MiB after a valid one; a spy on `fetch._Git.run` records the input of every `cat-file --batch` call; the oversized blob's SHA (`git hash-object`) is in none of them, and the answer is `FILE_TOO_LARGE` naming it. Red on `origin/main`.
+    2. `test_an_earlier_bad_encoding_is_reported_before_a_later_oversized_file`: `src/a.py` not UTF-8, `src/b.py` over the limit → `PARSE_FAILED` naming `src/a.py`, as today. Green on `origin/main` and after (it guards the order).
+    3. `test_three_50_mb_files_stay_bounded_in_memory`: three in-scope files of 50 MB each, zeros after a distinct first byte so git stores three blobs, not one; the answer is `FILE_TOO_LARGE` naming the first; `tracemalloc`'s peak during `analyze` is under the peak for the smallest fixture (`CODE` plus its models) plus `2 * MAX_FILE_BYTES`. Both peaks are printed and recorded in W7-11. Red on `origin/main`.
+  - The existing edge tests stay green unchanged: `tests/drifter/test_cli.py::test_one_byte_over_1_mb_is_file_too_large`, `::test_exactly_1_mb_passes` (the local reader) and `tests/drift/test_drift.py::test_each_no_verdict_code[FILE_TOO_LARGE]` (the hosted reader). `tests/connector/test_javascript_analysis.py`'s fake `Reader` already has `sizes`.
+- Check: `python -m pytest -q tests/drift/test_drift.py tests/drifter/test_cli.py tests/connector/test_javascript_analysis.py` → all passed (the CLI-1 Windows test excused as in Done 8)
+- Trailer: `Step: 1/3`
+
+### Step 2/3: Make the docs say the size comes first
+
+- Files: `docs/diagrams/data-flow.md` (:35 and :124, re-cited to `_read_files` and `Comparison.sizes`, `LocalReader.sizes`; protected, so through the permission prompt, R4), `docs/diagrams/threat-model.md` (T04 at :275: both paths mitigated, path 1's evidence the step 1 tests and its citation re-cited from `:480-494` to `_read_files`' new lines; :324: mitigated; the profile at :369-371 moves T04 from partly mitigated to mitigated, with both counts; :401 gains one sentence: done by E26 under D7.3 option a, a per-file cap only), `docs/state/WORK-ITEMS.md` (the W7-11 row, added by the draft: the tracemalloc numbers from step 1; and the Next action line). `docs/base/specifications.md`: no line becomes untrue (:143 and :569 say a file over 1 MB fails, which still holds); if one is found, it is fixed here (R2).
+- Check: `python -m pytest -q tests/test_threat_model.py` → all passed; and `git grep -n "check.py:480-494" -- docs/diagrams/` → prints nothing
+- Trailer: `Step: 2/3`
+
+### Step 3/3: Measure the image under a memory limit, before and after
+
+- Files: `docs/state/WORK-ITEMS.md` (the W7-11 row records both runs).
+  - Build the image at `origin/main` (`drifter:before`) and at this branch (`drifter:after`). Make a bare repository in a scratch folder with three distinct 50 MB in-scope files plus valid models. Run each image with `docker run --memory 512m -v "$SCRATCH:/repos" -e DRIFTER_REMOTE_BASE_URL=file:///repos/ -p 8000:8000`, `POST /system/analyze` for it, and record the exit code or the answer. Expected: before, the container dies (exit 137, OOM); after, 200 with `drift_error.code` `FILE_TOO_LARGE`. If before survives at 512m, that is recorded as measured and the run is repeated at `--memory 256m`.
+- Check: `git grep -n "W7-11" -- docs/state/WORK-ITEMS.md` → the row names both runs' results
+- Trailer: `Step: 3/3`
+
+## Done criteria
+
+Each line is a command and the output that means done. The auditor re-runs every line at HEAD, after `git fetch origin`. The lines compare with `origin/main`.
+
+Baseline, the same for every Epic:
+
+1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` → `success`
+2. Spec lines updated: `git diff --stat origin/main...HEAD -- docs/base/specifications.md` → every spec line this Epic made wrong is in the diff; empty when the Epic changes no behavior
+3. No open row for this Epic: `git grep -n "E26" -- docs/decisions/OPEN-DECISIONS.md` → prints nothing
+4. The human accepts. The one line that is the human's word and not a command: it comes after lines 1 to 3 and the Epic's own lines pass.
+
+This Epic's own:
+
+5. The new tests pass: `python -m pytest -q tests/drift/test_drift.py -k "cat_file_batch or bad_encoding or 50_mb"` → 3 passed
+6. The edges hold: `python -m pytest -q "tests/drifter/test_cli.py::test_one_byte_over_1_mb_is_file_too_large" "tests/drifter/test_cli.py::test_exactly_1_mb_passes" "tests/drift/test_drift.py::test_each_no_verdict_code"` → all passed
+7. The hosted reader is untouched: `git diff --stat origin/main...HEAD -- Source/GitHub_Connector/ Source/Frontend/ Source/Tester/` → prints nothing
+8. The whole suite: `python -m pytest -q` → 0 failed, except `test_a_closed_stdout_exits_2_with_one_line` (fails on `origin/main` on Windows, CLI-1's known gap); a timing test of `tests/connector/test_deadline.py` or `tests/drifter/test_glob_cost.py` is excused only if it also fails at `origin/main` on the same machine
+9. The goldens are byte-identical: `python -m pytest -q -rs tests/connector/test_golden.py tests/connector/test_model_golden.py tests/connector/test_contract_errors.py` → all passed, no `SKIPPED` line; and `git diff --stat origin/main...HEAD -- tests/ | grep -i golden` → prints nothing
+10. Lint: `ruff check` → `All checks passed!`
+11. Imports: `PYTHONPATH=Source lint-imports` → `Contracts: 5 kept, 0 broken.`; and `git diff --stat origin/main...HEAD -- .importlinter` → prints nothing
+12. No contract change: `git diff --stat origin/main...HEAD -- docs/contract/` → prints nothing
+13. T04 is mitigated on both paths: `git grep -n "^| T04" -- docs/diagrams/threat-model.md` → the threat row names the step 1 tests as path 1's evidence; the response row says mitigated
+14. The data-flow model says when size is judged: `git grep -n "before the bytes are read" -- docs/diagrams/data-flow.md` → the :124 premise row (and :105, already there)
+15. The measurements are recorded: `git grep -n "^| W7-11" -- docs/state/WORK-ITEMS.md` → the row gives both tracemalloc peaks and both Docker runs
+
+## Open questions
+
+- Does `sizes` cost a second network round trip on the hosted way? `Comparison.sizes` runs the batch fetch and `read` then runs another fetch for objects already present. E25's probe (git 2.50, 2026-12-09) found the second fetch sends 0 `want` lines (`docs/closed/E25-models-view-cap/EPIC.md`, step 1), so no blob is downloaded twice; the draft accepts the extra git call. The deadline is checked at each git call as today.
+- Should the 3 × 50 MB test run in CI on every push? It writes about 150 MB of blobs (zeros compress, so the repository is small) and takes a few seconds; the draft keeps it in the suite with no marker, since the repository has no slow-test marker today (`pyproject.toml:30-31`).
+
+## Review
