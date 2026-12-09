@@ -1,6 +1,6 @@
 # E26: Bounded reads: sizes before contents
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W7-11 in `docs/state/WORK-ITEMS.md` · Branch: `E26-bounded-check-reads`
 

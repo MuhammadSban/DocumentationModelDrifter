@@ -1,6 +1,6 @@
 # Bounded reads: sizes before contents
 
-Epic: `docs/epics/E26-bounded-check-reads/EPIC.md`
+Epic: `docs/closed/E26-bounded-check-reads/EPIC.md`
 
 ## Intended structure
 
