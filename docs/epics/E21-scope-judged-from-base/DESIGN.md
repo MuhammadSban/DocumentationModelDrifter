@@ -8,9 +8,9 @@ No part, module or import changes: everything stays inside `drifter.check`, whic
 
 - `include` and `exclude`: `read_sources` reads every file in scope at the base or at the head (D8.2 = a, the wider scope).
 - `volatility`: `within_tolerance` judges with the smaller tolerance of base and head (D8.2 = a). It decides only `drifter check`'s exit code; `aligned` stays strict (VOL-1).
-- `verbosity`: when the head's level is below the base's, the structural model is regenerated at the base's level and compared with `structural.json` at the base, read only then (D8.3 = b as amended by E21-a).
+- `verbosity`: when the head's level is below the base's, the structural model is regenerated at the base's level and compared with `structural.json` at the base, read only then, as well as at the head's level against the head's (D8.3 = b as amended by E21-a; E21-c).
 
-`data-flow.md` changes: its "ownership.json at the base" arrow becomes "ownership.json and scope.json at the base", and the base's scope also reaches the scope pick and the comparison. `models-folder.md` and `dependency.md` are unchanged.
+`data-flow.md` changes: its "ownership.json at the base" arrow also carries scope.json, and structural.json for a level drop, and its chip line no longer claims the check's tolerance. `model-seam.md` changes on the chip's tolerance and on where a parameter is read. `threat-model.md` row T03 changes. `models-folder.md` and `dependency.md` are unchanged. Both ways in share `drifter.check`, so `/system/analyze` gives the new lists too, for a range that changes `scope.json` only; the models page's chip keeps previewing one commit against the one before.
 
 ## Premises, verified
 
