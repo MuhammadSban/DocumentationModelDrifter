@@ -168,7 +168,8 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | EP5.4 | — | Environment variables and Railway settings | TL8 | TB7 | `Source/GitHub_Connector/settings.py:18-70`, `Source/GitHub_Connector/fetch.py:160-166` |
 | EP5.6 | — | A push to `main`, which Railway deploys once CI is green | TL8, and any PR author once their PR is merged | TB7 | `CLAUDE.md` R3; `.github/workflows/ci.yml:5-7` |
 | EP5.5 | — | `Frontend/ui.py`, the local console proxy on 127.0.0.1 | TL7 | TB5 | `Source/Frontend/ui.py:52-54` |
-| EP6 | — | `drifter.yml`, its cache and its token: not built yet. Each gets its own row, and the threats are re-run, when it lands | TL6 | TB5 | — |
+| EP6.1 | `.github/workflows/drifter.yml` | The reusable workflow an adopter calls with one `uses:` line: checks out the caller and drifter at `job.workflow_sha`, installs hash-locked, runs `drifter check` and `drifter report`, uploads the answer file. Read-only token, no secrets, no cache | TL6 | TB5 | `.github/workflows/drifter.yml:8-30` |
+| EP6.2 | `python -m drifter.action` | Picks the base and the head from the GitHub event and the `ref` and `base` inputs; run only by `drifter.yml` | TL6 | TB5 | `Source/drifter/action.py:22` |
 
 ### Exit points
 
