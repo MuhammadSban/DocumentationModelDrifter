@@ -4,7 +4,7 @@ Epic: `docs/epics/E24-reusable-workflow/EPIC.md`
 
 ## Intended structure
 
-The GitHub Action, one of the spec's three ways to run the check (`docs/base/specifications.md:661-672`), built as the CLI's way in on a runner: no new core, no new route.
+The GitHub Action, one of the spec's three ways to run the check (`docs/base/specifications.md:666-672`), built as the CLI's way in on a runner: no new core, no new route.
 
 - **The adopter's caller workflow** holds one job with `uses: MuhammadSban/DocumentationModelDrifter/.github/workflows/drifter.yml@` and a tag or a SHA and, optionally, `with: advisory: false`. It is the adopter's file; nothing here writes it (INIT-1 moves that to `drifter init`, after the tag).
 - **`drifter.yml`** (`on: workflow_call`, `permissions: contents: read`, no secrets, one job, `timeout-minutes: 10`) is wiring only. Its steps, in order:
