@@ -735,7 +735,8 @@ Postmortems use precision and recall on planted changes.
 - Golden tests per generator: small code snippets, each with its exact expected JSON.
 - The labelled cases in 4.2, run locally, in CI and by the tester against the deployed service.
 - A determinism test: the same commit gives byte-identical /models on Linux, Windows and macOS. CI
-  runs the golden tests on all three, against the same fixed-byte golden files.
+  runs the golden tests on Linux and the Cross-OS workflow on Windows and macOS, against the same
+  fixed-byte golden files.
 - The pod's drift tests T-24 to T-33, including generate at the fixture baseline matching the
   committed structural.json, behavioral.json and scope.json byte for byte (T-33).
 - A test that runs all 10 cases of the pod's golden-outputs.json against the system.

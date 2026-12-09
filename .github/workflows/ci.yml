@@ -14,32 +14,18 @@ permissions:
 
 jobs:
   test:
-    # runs the tests on three OSes, so the fixed-byte golden files show the output is the same on each (REQ-07, AC-10)
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # matches the Dockerfile, python:3.12.16
-          - os: ubuntu-latest
-            python-version: "3.12.16"
-          # 3.12.10 is the newest 3.12 setup-python builds for Windows and macOS
-          - os: windows-latest
-            python-version: "3.12.10"
-          - os: macos-latest
-            python-version: "3.12.10"
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       # pins each action by commit SHA (threat T24), the release tag in the comment
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # takes the matrix's version, see above
+      # matches the Dockerfile, python:3.12.16
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.12.16"
       - run: pip install -r requirements.txt -r requirements-dev.txt
       # audits the three locks for known vulnerabilities, the Action's too (step 7.7), reports on push and pull request, fails the job only on the weekly run
       - name: pip-audit
-        if: runner.os == 'Linux'
         continue-on-error: ${{ github.event_name != 'schedule' }}
         run: |
           status=0
@@ -67,12 +53,9 @@ jobs:
           EOF
           exit $status
       - run: pytest
-      # lints once, on Linux, since neither lint depends on the OS
       - run: ruff check
-        if: runner.os == 'Linux'
       # checks imports against .importlinter, the module map in docs/diagrams/dependency.md
       - run: lint-imports
-        if: runner.os == 'Linux'
         env:
           PYTHONPATH: Source
 

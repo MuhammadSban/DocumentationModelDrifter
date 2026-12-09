@@ -1,0 +1,37 @@
+# runs the tests on Windows and macOS, so the fixed-byte golden files show the output is the same on each OS (REQ-07, AC-10);
+# a workflow of its own, since Railway's Wait for CI judges whole runs of ci.yml and these runners are slow or short
+
+name: Cross-OS
+
+on:
+  pull_request:
+  # skips main, so a push to main never waits on these runners
+  push:
+    branches-ignore: [main]
+  # runs weekly on main
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      # pins each action by commit SHA (threat T24), the release tag in the comment; fetches full history for tests that read it
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # 3.12.10 is the newest 3.12 setup-python builds for Windows and macOS; ci.yml runs the Dockerfile's 3.12.16 on Linux
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: pytest
