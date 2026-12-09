@@ -160,8 +160,9 @@ def tolerance_of(scope: dict) -> int:
 def within_tolerance(drift: dict, sources: Sources) -> bool:
     # says whether an answer's differences fit scope.json's volatility: no violation, and no model
     # past the level's tolerance. Never part of the contract's answer, only drifter check shows it
-    # (VOL-1). Takes the sources so that which scope decides stays here (W0-7, D8.2).
-    tolerance = tolerance_of(sources.models["scope.json"])
+    # (VOL-1). Takes the sources so that which scope decides stays here: the stricter of the base's
+    # and the head's level, so a push cannot raise the tolerance it is judged by (W0-7, D8.2 = a).
+    tolerance = min(tolerance_of(sources.models["scope.json"]), tolerance_of(sources.base_models["scope.json"]))
     return not drift["ownership"] and all(len(drift[name]) <= tolerance for name in ("structural", "behavioral"))
 
 

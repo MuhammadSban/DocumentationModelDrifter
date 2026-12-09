@@ -668,6 +668,39 @@ def test_a_base_without_scope_json_judges_with_the_heads_scope(tmp_path, monkeyp
     assert json.loads(out)["aligned"] is True
 
 
+FIVE_MORE = "".join(f"\n\ndef extra_{i}():\n    return {i}\n" for i in range(5))
+
+
+def test_raising_volatility_in_the_same_push_as_the_drift_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for volatility: commit 1 raises the tolerance, commit 2 drifts under it. Judged from the
+    # push's base, the stricter of the two levels decides (W0-7, D8.2 = a)
+    repo = _repo(tmp_path, CODE)
+    base = _sha(repo)
+    (repo / "models/scope.json").write_bytes(write_model({**SCOPE, "volatility": 4}).encode())
+    _commit(repo, "raise volatility")
+    (repo / "src/app.py").write_bytes((CODE["src/app.py"] + FIVE_MORE).encode())
+    _commit(repo, "drift")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    answer = json.loads(out)
+    assert code == 1
+    assert answer["within_tolerance"] is False
+    assert len(answer["structural"]) == 5
+
+
+def test_a_commit_that_only_raises_volatility_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # raising the tolerance hides nothing on its own: no model changes. A guard: green before and after.
+    repo = _repo(tmp_path, CODE)
+    (repo / "models/scope.json").write_bytes(write_model({**SCOPE, "volatility": 4}).encode())
+    _commit(repo, "raise volatility")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert json.loads(out)["within_tolerance"] is True
+
+
 # ------------------------------------------------- who may change ownership.json (OWN-4, OWN-6, OWN-7)
 
 # the base rules most tests below start from: the admin rule names ana as the rules admin, and
