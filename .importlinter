@@ -13,7 +13,7 @@ root_packages =
 name = Entry points, services, core, generators
 type = layers
 layers =
-    GitHub_Connector.api | Tester | drifter.cli
+    GitHub_Connector.api | Tester | drifter.cli | drifter.action
     GitHub_Connector.analysis : GitHub_Connector.course : GitHub_Connector.fetch : GitHub_Connector.rules : GitHub_Connector.runs : GitHub_Connector.schemas : GitHub_Connector.settings : Frontend
     drifter.check | drifter.report
     models
