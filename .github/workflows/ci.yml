@@ -19,6 +19,9 @@ jobs:
     steps:
       # pins each action by commit SHA (threat T24), the release tag in the comment
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # fetches the whole history, so tests/test_repo_guards.py can compare the rulings with the push's base
+        with:
+          fetch-depth: 0
       # matches the Dockerfile, python:3.12.16
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
