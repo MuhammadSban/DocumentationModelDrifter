@@ -39,3 +39,11 @@ Detail for each: `decisions/contract-contradictions.md`, by ticket number.
 | Ticket 4 | Will Team 16 fix their OpenAPI wording for `unmapped`? | Ask Team 16 to match their SPEC §6.1. | none yet | nothing yet | 2026-10-31 |
 | Ticket 5 | Our `issues` is always `[]`, so our answers differ from Team 16's goldens. Is that acceptable to a grader? | 1: implement the v1.1 prose detector. 2: keep deviation 1 and add the grader line to contract §8. Recommended: 2 (W0-3, skipped for now). | none yet | W0-3 | 2026-10-31 |
 | Ticket 11 | Should a test send `c5-docs-only`? | Ask Team 16 whether their tester sends it; if yes, add T-34. | none yet | nothing yet | 2026-10-31 |
+
+## Epic E22
+
+Detail: `epics/E22-load-test-baseline/EPIC.md`, Open questions.
+
+| ID | Question | Options + recommendation | Epic | Blocks | Since |
+|---|---|---|---|---|---|
+| E22-a | Which `psf/requests` release does the load test pin? The human accepted "the latest 2.32.x" (grilling Q15, 2026-12-08), but the latest release is `v2.34.2` (`6e83187b8feb273ed4c6cdab5efd8d54901dfab3`, checked with `gh api repos/psf/requests/releases/latest` on 2026-12-08). | a: the latest 2.32.x, as answered. b: `v2.34.2`, the latest release. The drafter recommends b, since the point of Q15 was the latest release at a pinned SHA. | E22 | E22 step 5/6 (the fixture build) | 2026-12-08 |
