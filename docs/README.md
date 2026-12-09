@@ -65,6 +65,12 @@ Where the work stands.
 - `state/WORK-ITEMS.md` — the one queue: every Phase 5 item (W0 to W5, N1 to N6) with its tier, what it depends on, what it touches and when it is done. Read it before starting work, and trust it over memory. A plan: the spec and the contract win over it.
 - `state/tracker-gaps.md` — open work: what the wired drift check still owes, and what one check still needs to become a tracker that watches a repository on its own. Each row has a fix and a check that closes it. `base/phase4.md` owns the schedule; this file owns the detail.
 
+## operations/
+
+What to do when the hosted service fails.
+
+- `operations/runbook.md` — the runbook, one page: when the hosted service stops serving, roll back in Railway, what a rollback costs, and the incident notes appended after each one. Read it when `/system/health` does not answer or checks keep timing out.
+
 ## decisions/
 
 Calls that are not an agent's to make.
