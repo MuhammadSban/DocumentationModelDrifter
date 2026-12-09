@@ -1,6 +1,6 @@
 # E25: Cap what /models/view reads
 
-Status: draft · Owner: Kaan
+Status: ratified · Owner: Kaan
 
 W-row: W7-17 in `docs/state/WORK-ITEMS.md` · Branch: `E25-models-view-cap`
 
@@ -136,3 +136,46 @@ Holding, checked at ffe60b8 against `origin/main` 21839c1:
 Not blocking: DESIGN premise row 7 cites `fetch.py:280-286` for `_clone`, but `_clone` is `:282-293` (the filter is at `:285`). The W7-17 row's file list leaves out `docs/diagrams/dependency.md`; Step 3's update of the row can add it.
 
 Revised at the next `Step: plan` commit for the second review's findings: test (5) asserts the untrimmed Ownership panel and the default scope's level; Step 3 adds a sentence to the 7.11 note at `threat-model.md:400`; Done 8 names the deadline test that must pass and excuses the others only against `origin/main`; the `_clone` citation and the W7-17 Touches are fixed. A new reviewer runs.
+
+RATIFY · design-reviewer at 1c35289 · 2026-12-09
+
+- No blocking finding. All three findings of the second review are resolved. (1) Test (5) now asserts the chosen behavior. The Ownership panel is untrimmed, shown by a rule for `README.md`: the default scope trims that path, since with no JavaScript in the tree `default_scope` is `DEFAULT_SCOPE`, `include` `**/*.py` (`check.py:37`, `:306-312`; `model_viewer.py:699-706`). The levels note names `verbosity_of` of the default scope (`api.py:206-211`). (`EPIC.md:41`) (2) Step 3 names `threat-model.md:400` and adds one sentence there that holds under both D7.3 options (`OPEN-DECISIONS.md:17`). (`EPIC.md:47`) (3) Done 8 names `test_the_models_view_stops_at_the_deadline` (`test_deadline.py:185`), which must pass. It excuses the file's other five tests and `test_glob_cost` only against a failing `origin/main` run on the same machine. The file has six tests (`grep -n "^def test_" tests/connector/test_deadline.py`). (`EPIC.md:67`)
+
+Holding, checked at 1c35289 against `origin/main` 21839c1 (`git diff --stat` shows only the two Epic files, `docs/README.md` and `docs/state/WORK-ITEMS.md`):
+- **Filled-copy check:** `git grep --untracked -n "<[^>]*>"` prints nothing for `EPIC.md` or `DESIGN.md`.
+- **Cited lines in `Source/`:**
+  - `check.py:37`, `:40`, `:216-219`, `:306-312`
+  - `model_drift.py:17-26`, `:33-35`, `:49-65`, `:86-100`, `:103-112`
+  - `api.py:193-228`
+  - `model_viewer.py:144-151`, `:699-706`, `:838-842`
+  - `fetch.py:89-135`; `_clone` at `:282-293`, filter at `:285`
+- **Cited lines in `docs/`:**
+  - `data-flow.md:105`, `:139`
+  - `dependency.md:95`, `:97`; neither `MAX_FILE_BYTES` nor `FileTooLarge` is there today
+  - `behavior.md:147`
+  - `threat-model.md:274`, `:323`, `:369-370`, `:400`
+  - `specifications.md:143`, `:569`, `:709`: none is made untrue, since they describe the check or the deadline
+- **Other readers and fakes:** `committed`'s new return shape has one caller, `api.py:195`. The only fake reader that reaches the page is `test_javascript_analysis.py:20-37`, which Step 2 lists. `test_slots.py` replaces `api.fetch` with fakes that never yield a reader, so it needs no `sizes`.
+- **Step 3's check and Done 13:** at HEAD they print exactly `data-flow.md:105` and `:139`, plus `threat-model.md:274` for Step 3. They do not match T12 at `:282`.
+- **Other Done lines:** Done 3 prints nothing today. In Done 12, `^| T04` matches only `:274` and `:323`.
+- **Git premises, re-probed** on git 2.50.0.windows.2, in a blobless clone of a local bare repository:
+  - before the batch fetch, `--batch-check` answers `missing`
+  - after it, `blob 1048577` and `blob 2`, and `missing` for an absent id
+  - a repeated batch fetch sends 0 `fetch> want` lines
+- **Checks run at HEAD:**
+  - Done 6's `diff` prints nothing
+  - `ruff check`: `All checks passed!`
+  - `lint-imports`: `Contracts: 5 kept, 0 broken.`
+  - `git diff --stat origin/main...HEAD -- Source/ .importlinter docs/contract/ docs/base/` prints nothing
+  - `pytest -q` on `test_fetch.py`, `test_models_view.py`, `test_javascript_analysis.py` and `test_deadline.py`: 71 passed
+- **Steps:** each names its files, one check with its done output, and its trailer.
+- **Done lines:** each is a command with its expected output, except line 4, the human's acceptance.
+- **`DESIGN.md`:** it exists, as needed, because the Epic changes `data-flow.md` and `dependency.md`.
+- **Open questions:** both end with a sourced answer (RULED PAGE-1; `api.py:193-197`, `:219-220`), and I checked both again. No question needs a row in `OPEN-DECISIONS.md`.
+- **The human's two decisions of 2026-12-09:** Epic work, and no PR in place of R7's one PR. Both are the human's word and contradict no higher level.
+
+Not blocking:
+- **Deadline margin.** `test_the_models_view_stops_at_the_deadline` passed at HEAD in 1.75 s, against a 2.6 s bound. Its premise is that all git work ends within 1 s. The page will add a fetch and a `--batch-check` before each of its five reads (three at head, two at the base), so Step 2 should run this test on Windows before committing. Done 8 then holds it.
+- **W7-17 Touches.** The last revision note says the Touches are fixed, but `WORK-ITEMS.md:285` still leaves out `dependency.md`. Step 3 adds it, as planned.
+- **Earlier PAGE-1 note.** As the Epic itself flags (`EPIC.md:13`), the silent drop of a committed `/models` file that is invalid JSON (`model_drift.py:96-99`) is still foreclosed by PAGE-1 and is left for the human.
+- **`test_glob_cost`.** Done 8 calls it a test, but it is the file `tests/drifter/test_glob_cost.py`.
