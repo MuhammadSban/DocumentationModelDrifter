@@ -33,7 +33,7 @@ A model parameter that changes what a generator emits, rather than which files i
 _Avoid_: setting, option, config (those suggest something a reader or a deployment chooses)
 
 **Check parameter**:
-A model parameter that changes how the check judges the differences it finds, never which differences it finds or what a generator emits. Volatility is the only one. The check reads it from committed `/models` at the commit being judged; a preview on the models page changes nothing in the repository.
+A model parameter that changes how the check judges the differences it finds, never which differences it finds or what a generator emits. Volatility is the only one. The check reads it from committed `/models` at the base and at the head of the range being judged, and the stricter of the two decides; a preview on the models page changes nothing in the repository.
 _Avoid_: threshold, sensitivity
 
 **Verbosity**:

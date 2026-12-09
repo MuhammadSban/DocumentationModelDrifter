@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     check_cmd = commands.add_parser("check", help="check the code at a commit against the committed /models")
     check_cmd.add_argument("commit", nargs="?", default="HEAD")
-    check_cmd.add_argument("--base", help="the commit to judge ownership from; defaults to the commit's first parent")
+    check_cmd.add_argument("--base", help="the commit to judge ownership and the scope from; defaults to the commit's first parent")
     check_cmd.add_argument("--repo", default=".", help="the checkout to check; defaults to the current folder")
     init_cmd = commands.add_parser("init", help="write the first /models from the code at a commit")
     init_cmd.add_argument("commit", nargs="?", default="HEAD")
@@ -62,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     update_cmd.add_argument(
         "--verbosity", type=int, choices=sorted(KEPT_KINDS), default=None,
         help="change the level and regenerate at it in one step, writing it into scope.json; "
-             "without this flag the committed level decides and scope.json is left alone",
+             "without this flag the committed level decides and scope.json is left alone; "
+             "lower the level in its own pull request, since a push is also judged at its base's level",
     )
     report_cmd = commands.add_parser("report", help="turn a saved answer of check into GitHub annotations and a job summary")
     report_cmd.add_argument("answer", help="the file holding the JSON that drifter check printed")

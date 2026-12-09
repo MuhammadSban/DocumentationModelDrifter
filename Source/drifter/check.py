@@ -79,8 +79,9 @@ class Reader(Protocol):
         ...
 
 
-# names the rule files a push is judged by as they were at the base, before the push (W0-7, S1)
-BASE_FILES = ("ownership.json",)
+# names the rule files a push is judged by as they were at the base, before the push: the
+# ownership rules (W0-7, S1) and the scope, judged per key (W0-7, D8.2 and D8.3; E21)
+BASE_FILES = ("ownership.json", "scope.json")
 
 # names the admin rule's pattern: the owners of the first rule with exactly this pattern, at the
 # base, are the rules admins, who may make any change to the rule list (OWN-4, OWN-6)
@@ -94,6 +95,12 @@ class Sources:
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
     base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
+    # the files in scope at the base or at the head, read only when the base's and the head's include
+    # or exclude differ, so a narrowed scope cannot hide drift in the same push (W0-7, D8.2 = a)
+    wide_files: dict[str, str] | None = None
+    # structural.json at the base, read only when the push lowers the level, so a lowered level
+    # cannot hide drift in the same push (W0-7, D8.2 = a; E21-a)
+    base_structural: dict | None = None
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -159,8 +166,9 @@ def tolerance_of(scope: dict) -> int:
 def within_tolerance(drift: dict, sources: Sources) -> bool:
     # says whether an answer's differences fit scope.json's volatility: no violation, and no model
     # past the level's tolerance. Never part of the contract's answer, only drifter check shows it
-    # (VOL-1). Takes the sources so that which scope decides stays here (W0-7, D8.2).
-    tolerance = tolerance_of(sources.models["scope.json"])
+    # (VOL-1). Takes the sources so that which scope decides stays here: the stricter of the base's
+    # and the head's level, so a push cannot raise the tolerance it is judged by (W0-7, D8.2 = a).
+    tolerance = min(tolerance_of(sources.models["scope.json"]), tolerance_of(sources.base_models["scope.json"]))
     return not drift["ownership"] and all(len(drift[name]) <= tolerance for name in ("structural", "behavioral"))
 
 
@@ -206,10 +214,28 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
     try:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing
-        fresh = generate_one(name, sources.files, verbosity_of(sources.models["scope.json"]))
+        level = verbosity_of(sources.models["scope.json"])
+        found = differences(generate_one(name, sources.files, level), sources.models[f"{name}.json"])
+        wide = sources.files if sources.wide_files is None else sources.wide_files
+        if sources.wide_files is not None:
+            # the code under the wider scope too, against the same models; the head's own scope
+            # above still catches a scope narrowed without regenerating (E21-d)
+            found += differences(generate_one(name, wide, level), sources.models[f"{name}.json"])
+        if name == "structural" and sources.base_structural is not None:
+            # the code at the base's higher level against the base's model; the head's level above
+            # still catches a level lowered without regenerating (E21-c)
+            base_level = verbosity_of(sources.base_models["scope.json"])
+            found += differences(generate_one(name, wide, base_level), sources.base_structural)
     except ParseFailed as exc:
         raise DriftError(exc.code, str(exc)) from None
-    return differences(fresh, sources.models[f"{name}.json"])
+    return merged(found)
+
+
+def merged(found: list[dict]) -> list[dict]:
+    # joins the differences of two comparisons: an identical one kept once, sorted by id, then
+    # change, file and kind, so the answer stays byte-identical run to run (INV-1)
+    unique = {(d["id"], d["change"], d["file"], d["kind"]): d for d in found}
+    return [unique[key] for key in sorted(unique)]
 
 
 def differences(fresh: dict, committed: dict) -> list[dict]:
@@ -370,8 +396,35 @@ def read_sources(reader: Reader) -> Sources:
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
     base_models = _base_models(reader, tree, models)
-    files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
-    return Sources(files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models)
+    paths = in_scope(sorted(tree), models["scope.json"])
+    wide = sorted(set(paths) | set(in_scope(sorted(tree), base_models["scope.json"])))
+    if _patterns(base_models["scope.json"]) == _patterns(models["scope.json"]) or wide == paths:
+        files, wide_files = _read_files(reader, paths), None
+    else:
+        # one read of the wider set: a file only the base's scope keeps must parse too (spec 3.2)
+        wide_files = _read_files(reader, wide)
+        files = {path: wide_files[path] for path in paths}
+    return Sources(
+        files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models,
+        wide_files=wide_files, base_structural=_base_structural(reader, tree, models, base_models),
+    )
+
+
+def _base_structural(reader: Reader, tree: dict[str, str], models: dict, base_models: dict) -> dict | None:
+    # reads structural.json at the base when the push lowers the level, None otherwise. A base
+    # without it, or with the head's own copy, uses the head's: a stated limit (E21, Scope).
+    if verbosity_of(models["scope.json"]) >= verbosity_of(base_models["scope.json"]):
+        return None
+    path = "models/structural.json"
+    blob = (reader.tree(reader.base) if reader.base else {}).get(path, tree[path])
+    if blob == tree[path]:
+        return models["structural.json"]
+    return _base_model("structural.json", reader.read([path], reader.base)[path], reader.base)
+
+
+def _patterns(scope: dict) -> tuple:
+    # the include and exclude a scope declares, each falling back to the default as in_scope does
+    return (scope.get("include", DEFAULT_SCOPE["include"]), scope.get("exclude", DEFAULT_SCOPE["exclude"]))
 
 
 def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) -> dict[str, dict]:
@@ -387,11 +440,15 @@ def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) 
 
 
 def _base_model(name: str, raw: bytes, base: str | None) -> dict:
-    # parses and validates one rule file at the base as the head's copy is, naming the base commit
+    # parses and validates one file at the base as the head's copy is, naming the base commit
     # when it is broken: no verdict, never a quiet fall back to the head's rules (OWN-1)
     try:
         model = _model(f"models/{name}", raw)
         _schema_rule(name, model)
+        if name == "scope.json":
+            _scope_rule(model)
+        if name == "structural.json":
+            _element_rule(f"models/{name}", model)
     except DriftError as exc:
         raise DriftError(exc.code, f"models/{name} at the base {base}: {exc.message}") from None
     return model

@@ -153,8 +153,9 @@ Given a Git repository, a commit and an optional base commit, the system shall r
 /models at that commit, read-only. A short SHA is expanded to the full one; a SHA that cannot be
 fetched or is ambiguous gives COMMIT_NOT_FOUND, asking for the full SHA. The base defaults to the
 commit's first parent and decides which commits the ownership check judges, and against which
-rules: the ownership.json at the base (§3.2, "Comparison"); for a root commit it is null and only
-that commit is judged, with its own ownership.json. A base given in the request is used as given.
+rules: the ownership.json at the base (§3.2, "Comparison"); it also decides which scope.json
+judges the code, per key (§3.2, Scope); for a root commit it is null and only that commit is
+judged, with its own ownership.json and scope.json. A base given in the request is used as given.
 
 #### REQ-02 - Flag drift between the code and its models
 
@@ -228,7 +229,8 @@ subset the existing generators consume. That representation is never compiled or
   - Contents: modules, classes, functions and methods as nodes; imports and inheritance between
     them as edges (calls are not modelled in schema_version 1). The format, kinds and id scheme are in docs/base/structure.md; where it
     disagrees with this file, this file wins.
-  - Comparison: regenerate at the commit, then set difference by element id.
+  - Comparison: regenerate at the commit, then set difference by element id; the files and the
+    level are judged from scope.json at the base as well as at the commit (Scope).
 - **Behavioral**
   - Question: What may happen, and in what order?
   - Contents: states and the transitions between them. The format, kinds, id scheme and mining
@@ -326,7 +328,21 @@ widened silently. Hosted generation also preserves its committed verbosity; the 
 overrides that level. Ownership rules apply to every path, whatever the scope says. Editing the scope without
 regenerating the models shows up as differences by itself: aligned is false at every level, and
 drifter check exits 1 at volatility 1 and above 1 once a model carries more differences than the
-level tolerates. scope.json and hand-written ownership rules
+level tolerates.
+A range is judged with scope.json at the base as well as at the head, per key, so a push cannot
+loosen the scope it is judged by. volatility: the stricter, lower level of the two decides
+within_tolerance. include and exclude: when they differ, every file in scope at the base or at the
+head is checked against the head's models, as well as the files in scope at the head alone, so a
+narrowed scope hides nothing in its own push; a file the push newly excludes must still parse, or
+the range has no verdict (PARSE_FAILED). verbosity: when the head's level is lower, the code is also
+compared at the base's level with structural.json at the base, as well as at the head's level with
+the head's models, so a lowered level hides nothing in its own push; a change only to function
+bodies, which no model describes, stays green. Where two comparisons run, a model's list holds every
+difference either finds, once each. A broken scope.json at the base, or a broken structural.json at
+the base when the level drops, is INVALID_MODELS naming the base commit; a base without scope.json
+judges with the head's. A base whose scope.json has a higher level but which has no
+structural.json is compared at that level with the head's lower-level model, so that push is red:
+lower the level in its own push. scope.json and hand-written ownership rules
 use the glob syntax of mapping-v1.1.yaml, with one matcher for all three: `**/` matches zero or
 more folders, `**` anything, `*` within one path segment, `?` one character of a segment, and
 `\` makes the next character literal. A pattern is at most 4096 characters: a longer one in
@@ -547,7 +563,7 @@ drift is null and drift_error says why:
 | Code | Meaning |
 | --- | --- |
 | MODELS_NOT_FOUND | the commit has no /models, or a file in it is missing |
-| INVALID_MODELS | a file in /models fails its schema, or the ownership.json at the base does; the message names the file, and the base commit for the second |
+| INVALID_MODELS | a file in /models fails its schema, or the ownership.json or scope.json at the base does, or the structural.json at the base when the push lowers the level; the message names the file, and the base commit for a file at the base |
 | PARSE_FAILED | an in-scope file cannot be parsed, or is binary or not UTF-8; the message names the file and, for a syntax error, the line |
 | FILE_TOO_LARGE | an in-scope file is over 1 MB; the message names it |
 

@@ -628,6 +628,134 @@ def test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base(
         assert error["message"].startswith(f"models/ownership.json at the base {base}: models/ownership.json ")
 
 
+# ------------------------------------------------------- scope.json judged from the base (W0-7, E21)
+
+
+def test_a_broken_scope_json_at_the_base_is_invalid_models_naming_the_base(tmp_path, monkeypatch, capsysbinary):
+    # gives no verdict for the push that repairs scope.json, naming the broken base commit, as OWN-1
+    # rules for ownership.json: neither text that is not JSON nor a value the build does not allow
+    # falls back to the head's scope (E21-b)
+    for name, broken in (("text", "{not json"), ("value", write_model({**SCOPE, "volatility": 7}))):
+        repo = _repo(tmp_path / name, CODE)
+        (repo / "models/scope.json").write_bytes(broken.encode())
+        _commit(repo, "break the scope")
+        base = _sha(repo)
+        (repo / "models/scope.json").write_bytes(write_model(SCOPE).encode())
+        _commit(repo, "repair the scope")
+
+        code, out = _check(repo, monkeypatch, capsysbinary)
+
+        error = json.loads(out)["drift_error"]
+        assert (code, error["code"]) == (2, "INVALID_MODELS")
+        assert error["message"].startswith(f"models/scope.json at the base {base}: models/scope.json")
+
+
+def test_a_base_without_scope_json_judges_with_the_heads_scope(tmp_path, monkeypatch, capsysbinary):
+    # the L0 bootstrap (G1): the push that first adds /models is judged by the scope it adds. A guard:
+    # green before and after.
+    repo = _code_repo(tmp_path, CODE)
+    base = _sha(repo)
+    for name, model in {"behavioral.json": {"schema_version": 1, "states": [], "transitions": []},
+                        "ownership.json": NO_RULES, "scope.json": SCOPE,
+                        "structural.json": generate_structural(CODE)}.items():
+        (repo / "models").mkdir(exist_ok=True)
+        (repo / "models" / name).write_bytes(write_model(model).encode())
+    _commit(repo, "models")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+    assert json.loads(out)["aligned"] is True
+
+
+FIVE_MORE = "".join(f"\n\ndef extra_{i}():\n    return {i}\n" for i in range(5))
+
+
+def test_raising_volatility_in_the_same_push_as_the_drift_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for volatility: commit 1 raises the tolerance, commit 2 drifts under it. Judged from the
+    # push's base, the stricter of the two levels decides (W0-7, D8.2 = a)
+    repo = _repo(tmp_path, CODE)
+    base = _sha(repo)
+    (repo / "models/scope.json").write_bytes(write_model({**SCOPE, "volatility": 4}).encode())
+    _commit(repo, "raise volatility")
+    (repo / "src/app.py").write_bytes((CODE["src/app.py"] + FIVE_MORE).encode())
+    _commit(repo, "drift")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    answer = json.loads(out)
+    assert code == 1
+    assert answer["within_tolerance"] is False
+    assert len(answer["structural"]) == 5
+
+
+def test_a_commit_that_only_raises_volatility_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # raising the tolerance hides nothing on its own: no model changes. A guard: green before and after.
+    repo = _repo(tmp_path, CODE)
+    (repo / "models/scope.json").write_bytes(write_model({**SCOPE, "volatility": 4}).encode())
+    _commit(repo, "raise volatility")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    assert code == 0
+    assert json.loads(out)["within_tolerance"] is True
+
+
+VENDORED = {**CODE, "vendor/lib.py": "def helper():\n    return 1\n"}
+NARROWED = {**SCOPE, "exclude": ["tests/**", "vendor/**"]}
+
+
+def test_narrowing_the_scope_without_update_is_red(tmp_path, monkeypatch, capsysbinary):
+    # editing the scope without regenerating the models is drift by itself (spec, Scope): the head's
+    # code under the head's own scope is still compared with the head's models (E21-d). A guard:
+    # green before and after.
+    repo = _repo(tmp_path, VENDORED)
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "exclude vendor")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert structural and all(d["change"] == "REMOVED" and d["file"] == "vendor/lib.py" for d in structural)
+
+
+def test_excluding_a_folder_in_the_same_push_as_drift_there_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for exclude: the push excludes a folder, regenerates, then drifts in it. Judged from the
+    # push's base, every file in scope at the base or at the head is checked (W0-7, D8.2 = a)
+    repo = _repo(tmp_path, VENDORED)
+    base = _sha(repo)
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "exclude vendor")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate")
+    (repo / "vendor/lib.py").write_bytes((VENDORED["vendor/lib.py"] + "\n\ndef hidden():\n    return 2\n").encode())
+    _commit(repo, "drift where the check no longer looks")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert any(d["change"] == "ADDED" and d["file"] == "vendor/lib.py" for d in structural)
+
+
+def test_excluding_an_unparseable_file_in_the_push_is_no_verdict(tmp_path, monkeypatch, capsysbinary):
+    # a file the push adds and excludes is still in scope at the base, so it must parse: no verdict
+    # otherwise, as for any in-scope file (spec 3.2; W0-7, D8.2 = a)
+    repo = _repo(tmp_path, CODE)
+    base = _sha(repo)
+    (repo / "vendor").mkdir()
+    (repo / "vendor/bad.py").write_bytes(b"def (:\n")
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "add and exclude vendor")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert (code, json.loads(out)["drift_error"]["code"]) == (2, "PARSE_FAILED")
+
+
 # ------------------------------------------------- who may change ownership.json (OWN-4, OWN-6, OWN-7)
 
 # the base rules most tests below start from: the admin rule names ana as the rules admin, and
@@ -1471,6 +1599,78 @@ def test_update_at_a_changed_level_redefines_the_baseline(tmp_path, monkeypatch,
     assert json.loads(out)["aligned"] is True
     kinds = {n["kind"] for n in json.loads((repo / "models" / "structural.json").read_bytes())["nodes"]}
     assert kinds == {"module"}
+
+
+def _lower_and_update(repo, monkeypatch, capsysbinary, code=None):
+    # pushes an optional change to the code, the level lowered to 1 and the models update writes
+    # from them, and returns the push's base: update reads the committed tree, so two commits
+    base = _sha(repo)
+    for name, text in (code or {}).items():
+        (repo / name).write_bytes(text.encode())
+    (repo / "models" / "scope.json").write_bytes(write_model({**SCOPE, "verbosity": 1}).encode())
+    _commit(repo, "lower the level")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate at the new level")
+    return base
+
+
+def test_adding_a_function_and_lowering_the_level_in_one_commit_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for verbosity: the push is also judged at the base's level, so the level it lowers does
+    # not hide the function it adds (W0-7, D8.2 = a; E21-a)
+    repo = _level_repo(tmp_path, 4)
+    models_py = LADDER_CODE["src/shop/models.py"] + "\n\ndef helper():\n    return 1\n"
+    base = _lower_and_update(repo, monkeypatch, capsysbinary, {"src/shop/models.py": models_py})
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert [d["change"] for d in structural] == ["ADDED"]
+    assert structural[0]["file"] == "src/shop/models.py"
+
+
+def test_lowering_the_level_alone_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # lowering the level in its own push hides nothing: the code matches the base's model at the
+    # base's level. A guard: green before and after.
+    repo = _level_repo(tmp_path, 4)
+    base = _lower_and_update(repo, monkeypatch, capsysbinary)
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+    assert json.loads(out)["aligned"] is True
+
+
+def test_lowering_the_level_with_a_body_only_change_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # a level drop is red only when a model changes, never for a body the models do not describe
+    # (E21-a). A guard: green before and after.
+    repo = _level_repo(tmp_path, 4)
+    models_py = LADDER_CODE["src/shop/models.py"].replace("pass", "return 1")
+    base = _lower_and_update(repo, monkeypatch, capsysbinary, {"src/shop/models.py": models_py})
+
+    code, _ = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+
+
+def test_a_broken_structural_json_at_the_base_when_lowering_the_level_is_invalid_models(
+    tmp_path, monkeypatch, capsysbinary,
+):
+    # the base's structural model is read only when the level drops, and a broken one gives no
+    # verdict naming the base, as OWN-1 and E21-b rule for the other base files
+    repo = _level_repo(tmp_path, 4)
+    (repo / "models" / "structural.json").write_bytes(b"{not json")
+    _commit(repo, "break the model")
+    base = _sha(repo)
+    (repo / "models" / "structural.json").write_bytes(write_model(generate_structural(LADDER_CODE, 1)).encode())
+    (repo / "models" / "scope.json").write_bytes(write_model({**SCOPE, "verbosity": 1}).encode())
+    _commit(repo, "lower the level and repair the model")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    error = json.loads(out)["drift_error"]
+    assert (code, error["code"]) == (2, "INVALID_MODELS")
+    assert error["message"].startswith(f"models/structural.json at the base {base}: models/structural.json")
 
 
 def _crash(path, monkeypatch, capsysbinary, *args):
