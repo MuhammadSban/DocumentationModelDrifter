@@ -1,6 +1,6 @@
 # E24: A reusable workflow that runs the check in an adopter's CI
 
-Status: draft · Owner: Kaan
+Status: ratified · Owner: Kaan
 
 W-row: W4-2, W7-6 and W7-7 in `docs/state/WORK-ITEMS.md` · Branch: `E24-reusable-workflow`
 
@@ -112,6 +112,48 @@ This Epic's own:
 
 ## Review
 
+RATIFY · design-reviewer at 8372679 · 2026-12-09
+
+- The a541b7a finding is answered. Step 5 now names `threat-model-cli.md:10` (the `accDescr`) and `:26` (the PyPI box), and its grep is case-insensitive (`git grep -n -i`). At 8372679 that grep prints only lines that step 3 or step 5 names: spec :133; `README.md:7`; `dependency.md` :5, :10, :17, :70, :72; `threat-model-cli.md` :5, :10, :23, :27, :45, :55, :56; `threat-model.md` :35, :66, :96, :130, :171 (step 3), :227, :255, :291, :302, :306, :309, :351, :435. `README.md:7` can go because no dashed box is left after step 5. The `-.->` arrows that remain at `data-flow.md:64-66` mark writes, not something unbuilt. The a541b7a polish is taken up too: test (6) clones with `--no-local`, a tag push is ruled, `threat-model.md` :116, :163 and :423 are in step 5, and DESIGN.md:7 cites spec :666-672.
+- Held, re-run at 8372679 in Git Bash, every DESIGN.md premise as written:
+  - P1 prints `ci.yml loadtest.yml`, exit 0.
+  - `parents[0]` gives `1`, and `--base` is at `cli.py:48`.
+  - The LocalReader premise gives `1`, then `7`. `check.py:573` resolves the head with `^{commit}`, so an annotated tag's SHA as head is peeled.
+  - `test_report.py` has 29 tests and 53 passed.
+  - `-k exits_2` gives 6 passed and 1 failed, the Windows closed-stdout case.
+  - The Python grep gives `Dockerfile:2` and `ci.yml:2`.
+  - `pyproject.toml` has :4 and :11.
+  - The four tag SHAs match `git ls-remote`.
+  - The fixture parents assert, from a `mktemp -d` clone. L2 prints `audit:forget` ADDED with `within_tolerance` false and exits 1; L0 is aligned and exits 0.
+  - The threat-model and pin tests give 6 passed. `WORKFLOWS.glob` counts 1. `real_workflows()` globs `*.y*ml` (`tests/test_threat_model.py:44-46`), so `drifter.yml` turns it red until EP6.1 names `.github/workflows/drifter.yml`.
+  - TM-3 greps `0` and `:13`.
+  - `CODES` is at `report.py:33`; `COMMIT_NOT_FOUND` counts 0 there and is at `api.py:36`.
+  - The :272-273 grep and the :676-678 grep each print `1`.
+  - The OWN-2 root-commit test selects and passes.
+  - `.importlinter:16` holds line 1 of `layers`, and there is one `exhaustive`.
+  - Health shows `1.1.0+8bbe3ca`.
+  - The filled-copy check prints nothing for either file.
+- Only EPIC.md and DESIGN.md changed since c0ff277, so the code citations checked then still hold. I re-read `dependency.md` :5-105, `data-flow.md` :5 and :12, `behavior.md:114-126` and `threat-model.md` at every line that step 5 names. Each says what it is cited for.
+- The Done lines hold against the code:
+  - Done 17's `1 None MODELS_NOT_FOUND` matches the body that `cli.py` prints on a `DriftError` (`{"drift": None, "drift_error": ...}`) and `check.py:413`.
+  - Done 16's warning comes from `report.py`'s advisory level.
+  - Done 10 matches PyYAML reading `on:` as `True`.
+- Spec coverage: the Action lines of `docs/base/specifications.md` (:83, :88, :92, :182-183, :426, :583, :631-641, :671-672, :680-683, :749-752) stay true. Only :133 and :676-678 become untrue, and step 5 names both. `docs/base/structure.md` names nothing this change touches.
+- Nothing contradicts ACT-1, ACT-2, ACT-3, OWN-2, CLI-1, TM-3, D9.4, INIT-1, REL-1, REL-2, W0-7, or the human's answers to rows E24-a and E24-b. E24-a's row already names a deleted branch as a no-base ending, which step 1 gives. Done 3 needs the human to file both rows under `RULED/` and remove the section at `OPEN-DECISIONS.md:19-21`. That filing does not block RATIFY.
+- Not verified, all proven by step 6's runs or failing safe:
+  - a zero-byte upload (run (g), Done 18);
+  - whether workflow commands written to stderr are parsed;
+  - whether `gh run view --log` and `--log-failed` include a called workflow's jobs (Done 13 and 14 print `0` if not, never a false pass);
+  - checking out by SHA a pull request's merge-commit `job.workflow_sha`;
+  - `repository.default_branch` in the push payload;
+  - whether an annotated tag push gives the tag object's SHA as `after`, which the peel above makes harmless.
+- Optional polish, not a reason for REVISE:
+  - Done 16 can pass for the wrong reason. If run (c) were aligned, an unrelated runner `##[warning]` would still satisfy the grep. Reading the artifact is sharper: `gh run download ... $RUN_C -D c` and print `within_tolerance` (expect `1 False`) next to the `success`.
+  - Step 1 rules a new tag beside a new branch, but no test names a tag push. Add a `refs/tags/` case to test (4).
+  - Done 12 could name the jobs exactly as `gh` prints them, the matrix legs included.
+
+Earlier reviews, kept for the record:
+
 REVISE · design-reviewer at a541b7a · 2026-12-09
 
 - Two level-8 lines the change makes untrue are not named in step 5, and step 5's check cannot catch them. `docs/diagrams/threat-model-cli.md:10`, the diagram's `accDescr`, says "Not built yet, and dashed: the Action drifter.yml, which installs drifter from PyPI". `:26`, the PyPI box labelled "drifter and its dependencies", says the same. After steps 2 and 3, drifter is installed from the workflow's own commit (`drifter-src/` at `job.workflow_sha`, `--no-deps`), and only its locked dependencies come from PyPI. Step 5 names :5, :23, :27, :36-39, :41-42, :45, :55 and :56 of that page, but not :10 or :26. Its `git grep` is case-sensitive, so "Not built yet" at :10 does not match "not built". Add :10 and :26 to step 5's `threat-model-cli.md` list, and make the grep case-insensitive (`git grep -n -i ...`) or add `-e "Not built"`. Today `git grep -n -i "not built"` prints only lines step 5 already names, apart from :10.
@@ -149,8 +191,6 @@ REVISE · design-reviewer at a541b7a · 2026-12-09
   - Done 12 could name the jobs exactly as `gh` prints them, the matrix legs included.
   - `threat-model.md:116` (ED4 names only `requirements.txt` as hash-locked), `:163` (EP4.1 does not mention the self-test) and `:423` ("1 workflow") go stale and could be restated in step 5.
   - DESIGN.md:7 cites spec :661-672; the passage on the "three ways" is :666-672.
-
-Earlier reviews, kept for the record:
 
 REVISE · design-reviewer at c0ff277 · 2026-12-09
 
