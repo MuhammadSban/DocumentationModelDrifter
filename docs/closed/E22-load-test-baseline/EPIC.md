@@ -1,6 +1,6 @@
 # E22: A local load test and a baseline, before changing anything
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W6-2 in `docs/state/WORK-ITEMS.md` (a new row, written in step 6/6; see "Coordination with Epic E21" below) · Branch: `E22-load-test-baseline`
 
