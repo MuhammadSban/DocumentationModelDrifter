@@ -1601,6 +1601,78 @@ def test_update_at_a_changed_level_redefines_the_baseline(tmp_path, monkeypatch,
     assert kinds == {"module"}
 
 
+def _lower_and_update(repo, monkeypatch, capsysbinary, code=None):
+    # pushes an optional change to the code, the level lowered to 1 and the models update writes
+    # from them, and returns the push's base: update reads the committed tree, so two commits
+    base = _sha(repo)
+    for name, text in (code or {}).items():
+        (repo / name).write_bytes(text.encode())
+    (repo / "models" / "scope.json").write_bytes(write_model({**SCOPE, "verbosity": 1}).encode())
+    _commit(repo, "lower the level")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate at the new level")
+    return base
+
+
+def test_adding_a_function_and_lowering_the_level_in_one_commit_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for verbosity: the push is also judged at the base's level, so the level it lowers does
+    # not hide the function it adds (W0-7, D8.2 = a; E21-a)
+    repo = _level_repo(tmp_path, 4)
+    models_py = LADDER_CODE["src/shop/models.py"] + "\n\ndef helper():\n    return 1\n"
+    base = _lower_and_update(repo, monkeypatch, capsysbinary, {"src/shop/models.py": models_py})
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert [d["change"] for d in structural] == ["ADDED"]
+    assert structural[0]["file"] == "src/shop/models.py"
+
+
+def test_lowering_the_level_alone_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # lowering the level in its own push hides nothing: the code matches the base's model at the
+    # base's level. A guard: green before and after.
+    repo = _level_repo(tmp_path, 4)
+    base = _lower_and_update(repo, monkeypatch, capsysbinary)
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+    assert json.loads(out)["aligned"] is True
+
+
+def test_lowering_the_level_with_a_body_only_change_exits_0(tmp_path, monkeypatch, capsysbinary):
+    # a level drop is red only when a model changes, never for a body the models do not describe
+    # (E21-a). A guard: green before and after.
+    repo = _level_repo(tmp_path, 4)
+    models_py = LADDER_CODE["src/shop/models.py"].replace("pass", "return 1")
+    base = _lower_and_update(repo, monkeypatch, capsysbinary, {"src/shop/models.py": models_py})
+
+    code, _ = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+
+
+def test_a_broken_structural_json_at_the_base_when_lowering_the_level_is_invalid_models(
+    tmp_path, monkeypatch, capsysbinary,
+):
+    # the base's structural model is read only when the level drops, and a broken one gives no
+    # verdict naming the base, as OWN-1 and E21-b rule for the other base files
+    repo = _level_repo(tmp_path, 4)
+    (repo / "models" / "structural.json").write_bytes(b"{not json")
+    _commit(repo, "break the model")
+    base = _sha(repo)
+    (repo / "models" / "structural.json").write_bytes(write_model(generate_structural(LADDER_CODE, 1)).encode())
+    (repo / "models" / "scope.json").write_bytes(write_model({**SCOPE, "verbosity": 1}).encode())
+    _commit(repo, "lower the level and repair the model")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    error = json.loads(out)["drift_error"]
+    assert (code, error["code"]) == (2, "INVALID_MODELS")
+    assert error["message"].startswith(f"models/structural.json at the base {base}: models/structural.json")
+
+
 def _crash(path, monkeypatch, capsysbinary, *args):
     # runs one drifter command in path and returns its exit code, stdout and stderr bytes
     monkeypatch.chdir(path)

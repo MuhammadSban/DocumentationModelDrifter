@@ -98,6 +98,9 @@ class Sources:
     # the files in scope at the base or at the head, read only when the base's and the head's include
     # or exclude differ, so a narrowed scope cannot hide drift in the same push (W0-7, D8.2 = a)
     wide_files: dict[str, str] | None = None
+    # structural.json at the base, read only when the push lowers the level, so a lowered level
+    # cannot hide drift in the same push (W0-7, D8.2 = a; E21-a)
+    base_structural: dict | None = None
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -213,11 +216,16 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
         # same level and a level the repository lowered is not read as every element disappearing
         level = verbosity_of(sources.models["scope.json"])
         found = differences(generate_one(name, sources.files, level), sources.models[f"{name}.json"])
-        if sources.wide_files is None:
-            return found
-        # the code under the wider scope too, against the same models; the head's own scope above
-        # still catches a scope narrowed without regenerating (E21-d)
-        found += differences(generate_one(name, sources.wide_files, level), sources.models[f"{name}.json"])
+        wide = sources.files if sources.wide_files is None else sources.wide_files
+        if sources.wide_files is not None:
+            # the code under the wider scope too, against the same models; the head's own scope
+            # above still catches a scope narrowed without regenerating (E21-d)
+            found += differences(generate_one(name, wide, level), sources.models[f"{name}.json"])
+        if name == "structural" and sources.base_structural is not None:
+            # the code at the base's higher level against the base's model; the head's level above
+            # still catches a level lowered without regenerating (E21-c)
+            base_level = verbosity_of(sources.base_models["scope.json"])
+            found += differences(generate_one(name, wide, base_level), sources.base_structural)
     except ParseFailed as exc:
         raise DriftError(exc.code, str(exc)) from None
     return merged(found)
@@ -398,8 +406,20 @@ def read_sources(reader: Reader) -> Sources:
         files = {path: wide_files[path] for path in paths}
     return Sources(
         files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models,
-        wide_files=wide_files,
+        wide_files=wide_files, base_structural=_base_structural(reader, tree, models, base_models),
     )
+
+
+def _base_structural(reader: Reader, tree: dict[str, str], models: dict, base_models: dict) -> dict | None:
+    # reads structural.json at the base when the push lowers the level, None otherwise. A base
+    # without it, or with the head's own copy, uses the head's: a stated limit (E21, Scope).
+    if verbosity_of(models["scope.json"]) >= verbosity_of(base_models["scope.json"]):
+        return None
+    path = "models/structural.json"
+    blob = (reader.tree(reader.base) if reader.base else {}).get(path, tree[path])
+    if blob == tree[path]:
+        return models["structural.json"]
+    return _base_model("structural.json", reader.read([path], reader.base)[path], reader.base)
 
 
 def _patterns(scope: dict) -> tuple:
@@ -420,13 +440,15 @@ def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) 
 
 
 def _base_model(name: str, raw: bytes, base: str | None) -> dict:
-    # parses and validates one rule file at the base as the head's copy is, naming the base commit
+    # parses and validates one file at the base as the head's copy is, naming the base commit
     # when it is broken: no verdict, never a quiet fall back to the head's rules (OWN-1)
     try:
         model = _model(f"models/{name}", raw)
         _schema_rule(name, model)
         if name == "scope.json":
             _scope_rule(model)
+        if name == "structural.json":
+            _element_rule(f"models/{name}", model)
     except DriftError as exc:
         raise DriftError(exc.code, f"models/{name} at the base {base}: {exc.message}") from None
     return model
