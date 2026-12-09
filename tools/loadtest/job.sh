@@ -65,7 +65,6 @@ start_container() {
   docker run -d --name "$name" --network "$NET" --tmpfs /app/runs \
     --mount "type=bind,src=$WORK/remotes,dst=/remotes,readonly" \
     -e DRIFTER_REMOTE_BASE_URL=file:///remotes/ \
-    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
     "$IMAGE" >/dev/null
   local ip
   ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$name")"
@@ -118,6 +117,9 @@ cleanup() {
 
 build_fixtures
 if [ "$FIXTURES_ONLY" = 1 ]; then exit 0; fi
+
+# hands the bare repositories to the image's uid 10001, since git refuses to serve a repository another user owns
+sudo chown -R 10001:10001 "$WORK/remotes"
 
 RESULTS="$WORK/results"
 rm -rf "$RESULTS"

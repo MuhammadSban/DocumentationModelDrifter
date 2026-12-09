@@ -138,7 +138,7 @@ Precondition: E21 has merged to `main`. The workflow file cannot land before its
 
 - The Sampler (one user) and the Tester (two users) are fixed-count locust users on top of the 40, so the job runs S1 and S2 with `-u 41 -r 10`, S3 with `-u 43 -r 10` and S4 with `-u 61 -r 61` (`tools/loadtest/job.sh`); the 40 checking users and the burst of 60 are as above.
 - A check sends only `commit_id`, so its base is the head's first parent, as in the laptop script (`../loadtest-5.2/loadtest.py:133`).
-- Beside Q12's two settings the container also gets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=safe.directory` and `GIT_CONFIG_VALUE_0=*`: the bare repositories under `/remotes` belong to the runner's user, not uid 10001, and git refuses a repository another user owns. It changes no setting of the service.
+- The job gives the bare repositories under `/remotes` to uid 10001 (`sudo chown` on the runner) before the first container starts: git refuses to serve a repository another user owns, and a `safe.directory` override in the container's environment did not reach the git process that serves a local repository (the PR's second run, 48211378938, failed with `REPOSITORY_NOT_FOUND`). The container's settings stay Q12's two.
 - locust exits 1 when any request failed; the job reads that as a number, and fails only on a higher exit code, a failed first check (it prints the answer and the container's log) or a container that died (Q10).
 
 ## Done criteria
