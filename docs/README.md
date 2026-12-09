@@ -90,8 +90,6 @@ Blank forms. Copy one into place and fill only the copy.
 
 - `epics/E08-javascript-extraction/EPIC.md` and `DESIGN.md` - the user-authorized Python behavioral improvements and standalone JavaScript adapter on the current team code; local verification and review are tracked here.
 
-- `epics/E25-models-view-cap/EPIC.md` and `DESIGN.md` — Phase 6 build order step 7.17 (W7-17): the console's `/models/view` refuses a file over the check's 1 MB limit, judged from git's size before the read, and names it on the page. Closes T04's path 2.
-
 Live Epics, one folder each. Finished ones move to `closed/`; never build from one.
 
 - `epics/README.md` — how an Epic is named, how it and its W-row name each other, its branch, its lifecycle from draft to closed, and when a change needs no Epic. Read it before drafting, reviewing, building or closing an Epic.
@@ -107,6 +105,7 @@ Finished Epics and dated records: history. Read one only when the task asks for 
 - `closed/E02-model-parameters/DESIGN.md` — that Epic's design: the four-level ladder, why a generation parameter lives in committed `/models`, the three generation sites the level reaches, why the panel needs no script to work, and what a complete solution would add.
 - `closed/E02-system-models/EPIC.md` — the closed Epic for build order step 0.6b: add `diagrams/data-flow.md`, rename and extend `diagrams/behavior.md`, write the folder's README, review the kept models and delete the other diagram files. Read it for how the two models came about; the standing models are in `diagrams/`.
 - `closed/E02-system-models/DESIGN.md` — that Epic's design: what each model holds, where the content of each deleted file went, and where the code and the build order disagreed.
+- `closed/E25-models-view-cap/EPIC.md` and `DESIGN.md` — the closed Epic for W7-17 (Phase 6 build order step 7.17): the console's `/models/view` refuses a file over the check's 1 MB limit, judged from git's size before the read, and names it on the page (ruling PAGE-1). Closes T04's path 2; path 1 stays with step 7.11. Merged without a PR, by the human's decision.
 - `closed/history/phase2-changes.md` — what changed from Phase 2 and v1. Read it only for course reports.
 - `closed/history/deviations-review-2026-11-05.md` — the review of the former `docs/deviations/` folder, document by document: verdicts, repeats and contradictions. It was the queue's appendix; read it for why an item in `state/WORK-ITEMS.md` exists.
 - `closed/history/contract-2.4.0-changes.md` — what changed from contract 2.3.0 to 2.4.0, what it means for each team's system and tester, and the matching spec changes. The contract wins where they differ.

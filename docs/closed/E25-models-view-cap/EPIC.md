@@ -1,6 +1,6 @@
 # E25: Cap what /models/view reads
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W7-17 in `docs/state/WORK-ITEMS.md` · Branch: `E25-models-view-cap`
 
