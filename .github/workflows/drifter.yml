@@ -1,0 +1,103 @@
+# checks the caller's repository against its committed /models on every push and pull request, for one
+# uses: line (build order step 4.2); drifter report's exit code decides the check, advisory by default
+# (ACT-3), and no verdict is never green. Hardened by step 7.6 and installed hash-locked by step 7.7.
+
+name: drifter
+
+on:
+  workflow_call:
+    inputs:
+      advisory:
+        description: Report drift as warnings without failing the check. No verdict still fails.
+        type: boolean
+        default: true
+      repository:
+        description: The repository to check, as owner/name. Defaults to the caller's; drifter's own self-test sets it.
+        type: string
+        default: ""
+      ref:
+        description: The commit to check. Given together with base; defaults to the event's.
+        type: string
+        default: ""
+      base:
+        description: The commit to judge from. Given together with ref; defaults to the event's.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  drifter:
+    runs-on: ubuntu-latest
+    # stops a hang well before it burns an adopter's minutes (step 7.6)
+    timeout-minutes: 10
+    steps:
+      # checks out the commit to check with full history, since ownership reads base..head; the pull request's last commit, not GitHub's merge commit (ACT-1)
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: repo
+      # checks out drifter at this workflow's own commit, so the tool and the workflow are one version, by tag or by SHA
+      - name: Check out drifter
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: drifter-src
+      # fails unless drifter-src is the workflow's own commit; job.workflow_sha is empty on GitHub Enterprise Server
+      - name: Check drifter is the workflow's own commit
+        env:
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
+        run: |
+          at=$(git -C drifter-src rev-parse HEAD)
+          test -n "$WORKFLOW_SHA" && test "$at" = "$WORKFLOW_SHA"
+          echo "drifter-src at $at is job.workflow_sha"
+      # matches the Dockerfile, python:3.12.16
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      # installs every package hash-checked, then the tool from its own commit with nothing unlocked (step 7.7)
+      - name: Install drifter, hash-checked
+        id: install
+        run: |
+          pip install --require-hashes -r drifter-src/requirements-cli.txt
+          pip install --no-deps --no-build-isolation ./drifter-src
+      # picks the base and the head (ACT-1, ACT-2); with no base it writes an empty answer and fails (E24-a)
+      - name: Pick the base and the head
+        id: base
+        env:
+          DRIFTER_REF: ${{ inputs.ref }}
+          DRIFTER_BASE: ${{ inputs.base }}
+        run: python -m drifter.action repo "$RUNNER_TEMP/drifter-answer.json"
+      # writes the answer; its own exit code is set aside, since 1 is drift and a crash prints nothing (CLI-1)
+      - name: Check the code against /models
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          HEAD: ${{ steps.base.outputs.head }}
+        run: drifter check "$HEAD" ${BASE:+--base "$BASE"} --repo repo > "$RUNNER_TEMP/drifter-answer.json" || true
+      # turns the answer into annotations, a job summary and the job's exit code; kept on failure once drifter is installed
+      - name: Report the answer
+        if: always() && steps.install.outcome == 'success'
+        env:
+          ADVISORY: ${{ inputs.advisory }}
+        run: |
+          if [ "$ADVISORY" = "true" ]; then
+            drifter report "$RUNNER_TEMP/drifter-answer.json" --advisory
+          else
+            drifter report "$RUNNER_TEMP/drifter-answer.json"
+          fi
+      # keeps the answer file alone, never the checkout or .git, also when the check is red (REQ-04, AC-06)
+      - name: Upload the answer
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drifter-answer-${{ inputs.ref || github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/drifter-answer.json
+          overwrite: true
+          if-no-files-found: warn

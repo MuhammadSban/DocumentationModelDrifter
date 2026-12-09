@@ -130,8 +130,9 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
 
 - Intended users are engineering and compliance teams at general-purpose AI model providers.
   Authorized reviewers remain responsible for compliance judgments.
-- The hosted service supports public GitHub repositories. The CLI and the Action work on any
-  checkout. Code and /models live in the same repository.
+- The hosted service supports public GitHub repositories. The CLI works on any checkout. The
+  Action runs on github.com: it needs the job.workflow_repository and job.workflow_sha context,
+  which GitHub Enterprise Server lacks. Code and /models live in the same repository.
 - The tool supports Python and standalone JavaScript (.js, .mjs, .cjs and .jsx). Files are read as text and parsed, never
   imported or executed. This specification names no parser: each team chooses its own, and each
   release pins its parser and Python version.
@@ -675,7 +676,8 @@ One codebase, three ways to run it, all through the orchestrator:
 
 Generators are pure functions (files in, JSON out): no git, network, clock or randomness. Only the
 git readers run git: the GitHub integration's clone for the hosted service, and the core's
-LocalReader for the CLI on a local checkout.
+LocalReader for the CLI on a local checkout, and in the Action, the base step (drifter.action),
+which picks the base and the head on the runner's checkout before LocalReader reads them.
 
 Adoption. A repository installs drifter with pip from the DocumentationModelDrifter GitHub
 repository at a release tag, and adopts the check with one uses: line pointing at the reusable

@@ -37,14 +37,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      # audits both locks for known vulnerabilities, reports on push and pull request, fails the job only on the weekly run
+      # audits the three locks for known vulnerabilities, the Action's too (step 7.7), reports on push and pull request, fails the job only on the weekly run
       - name: pip-audit
         if: runner.os == 'Linux'
         continue-on-error: ${{ github.event_name != 'schedule' }}
         run: |
           status=0
           pip-audit --disable-pip --progress-spinner off -f json -o pip-audit.json \
-            -r requirements.txt -r requirements-dev.txt || status=$?
+            -r requirements.txt -r requirements-dev.txt -r requirements-cli.txt || status=$?
           python - <<'EOF'
           # writes each finding to the run's summary page
           import json, os
@@ -60,7 +60,7 @@ jobs:
           if rows:
               lines = ["## Warning: a pinned package has a known vulnerability", "",
                        "| Package | Pinned | Fixed in | Advisory |", "|---|---|---|---|", *rows]
-              lines += ["", "To fix: raise the pin in `requirements.in` or `requirements-dev.in`, "
+              lines += ["", "To fix: raise the pin in `requirements.in`, `requirements-dev.in` or `requirements-cli.in`, "
                         "regenerate the lock with the `uv` command at the top of that file, and push."]
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                   summary.write("\n".join(lines) + "\n")
@@ -75,3 +75,37 @@ jobs:
         if: runner.os == 'Linux'
         env:
           PYTHONPATH: Source
+
+  # calls drifter.yml as adopters do, on the public fixture at L0 (aligned) and L2 (drift, so green in advisory mode); step 4.2's self-test
+  self-test:
+    strategy:
+      matrix:
+        include:
+          - case: L0
+            ref: 9f79b3abadd445010e876177ed42745079397d47
+            base: 871c9b156d87040346ef667ace936bf72a6a9c1e
+          - case: L2
+            ref: 081f2584d21b20ef7a0b2ee36779e69ee5ff9572
+            base: d243a81f82e8294cdba081c76c9daa7916ee3d3b
+    uses: ./.github/workflows/drifter.yml
+    with:
+      repository: kaan-kanadasi/doc-tracker-model-fixtures
+      ref: ${{ matrix.ref }}
+      base: ${{ matrix.base }}
+
+  # checks each answer artifact: one file, the four fields and within_tolerance, the golden drift and no token (AC-06, AC-09)
+  self-test-artifacts:
+    needs: self-test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drifter-answer-*
+          path: artifacts
+      - name: Check the answer artifacts
+        run: python3 tests/workflow/answer_artifact.py artifacts

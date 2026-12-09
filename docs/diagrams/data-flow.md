@@ -2,14 +2,14 @@
 
 Question: if I change this step, what sees it downstream?
 
-One check has two ways in. The hosted `POST /system/analyze` reads the repository from GitHub through a fresh clone; `drifter check` reads a local checkout. Both hand a git reader to `drifter.check`, which is where they meet: from `read_sources` to `answer` the steps are the same code. A check regenerates `structural.json` and `behavioral.json` in memory and compares them with the committed ones; it only reads `ownership.json` and `scope.json`, which a person edits by hand. A check writes nothing into the repository. Only the hosted way adds change detection and saves the result.
+One check has two ways in. The hosted `POST /system/analyze` reads the repository from GitHub through a fresh clone; `drifter check` reads a local checkout. The GitHub Action, `drifter.yml`, is the CLI way in on a runner's checkout: its base step, `drifter.action`, first picks the base and the head from the push or pull request, then `drifter check` runs, and `drifter report` turns the saved answer into the job's result and an uploaded file. Both hand a git reader to `drifter.check`, which is where they meet: from `read_sources` to `answer` the steps are the same code. A check regenerates `structural.json` and `behavioral.json` in memory and compares them with the committed ones; it only reads `ownership.json` and `scope.json`, which a person edits by hand. A check writes nothing into the repository. Only the hosted way adds change detection and saves the result.
 
 The boxes are those of `dependency.md`: the CLI, the hosted `/system`, the git readers, the generators, the ownership check, the comparison, change detection and the result store. This page draws what flows between them, not who may import whom.
 
 ```mermaid
 flowchart TB
     accTitle: Data flow of one check
-    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against the ownership.json at the base. The scope.json at the base judges too, per key, and the structural.json at the base when the push lowers the level. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes only structural and behavioral, and a person edits ownership and scope by hand.
+    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code; in the GitHub Action, drifter.yml, a base step first picks base and head from the event, and drifter check runs on the runner's checkout. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against the ownership.json at the base. The scope.json at the base judges too, per key, and the structural.json at the base when the push lowers the level. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes only structural and behavioral, and a person edits ownership and scope by hand.
 
     subgraph HOSTED[Hosted way in]
         Req(["POST /system/analyze<br/>repository, commit, base"])
@@ -19,9 +19,11 @@ flowchart TB
     end
 
     subgraph LOCAL[CLI way in]
+        Act(["GitHub Action, drifter.yml<br/>push or pull request"])
+        BaseStep["Base step, drifter.action<br/>picks base and head with git"]
         Cmd(["drifter check<br/>commit, base"])
         Local["Git reader: local checkout<br/>read with git, nothing downloaded"]
-        Cmd --> Local
+        Act --> BaseStep --> Cmd --> Local
     end
 
     Regen[("/models, regenerated<br/>structural.json, behavioral.json")]
@@ -49,11 +51,13 @@ flowchart TB
     Hand -- read --> Read
 
     Out1(["CLI: the answer as JSON, exit 0, 1 or 2<br/>nothing saved"])
+    Out3(["Action: drifter report gives the job's result<br/>the answer file uploaded as an artifact"])
     Result["AnalysisResult<br/>drift or drift_error, plus change detection"]
     Store[("Result store<br/>one file per run, hosted only")]
     Out2(["HTTP 200: the saved bytes<br/>GET /system/analysis/id serves them again"])
 
     Ans -- CLI --> Out1
+    Out1 -- in the Action --> Out3
     Ans -- hosted --> Result
     Chg --> Result
     Result -- saved once --> Store --> Out2
