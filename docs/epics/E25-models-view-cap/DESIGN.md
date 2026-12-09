@@ -27,7 +27,7 @@ Every fact the structure rests on, checked against the disk before it is written
 | `committed` drops a file it cannot parse without a word, and `_scope` falls back to `DEFAULT_SCOPE`. | `Source/Frontend/model_drift.py:96-99`, `:110-112` | yes |
 | `models_view` turns `SnapshotFailed` into the page's note, and draws a 200 page. | `Source/GitHub_Connector/api.py:215-228`; `Source/Frontend/model_viewer.py:144-151` (`_compared`) | yes |
 | `models_view` uses only `ownership.json` and `scope.json` from `committed`, and mines ownership when `ownership.json` is absent from what `committed` returned. | `Source/GitHub_Connector/api.py:193-203` | yes |
-| The clone is blobless, and git gives no size before the download. | `Source/GitHub_Connector/fetch.py:280-286` (`_clone`, `--filter=blob:none`), `:64-68` | yes |
+| The clone is blobless, and git gives no size before the download. | `Source/GitHub_Connector/fetch.py:280-293` (`_clone`, `--filter=blob:none`), `:64-68` | yes |
 | After the batch fetch, `git cat-file --batch-check` gives each blob's size without its bytes, and answers `missing` for an object the clone lacks. | Probe on git 2.50.0.windows.2, 2026-12-09, a blobless clone of a local bare repository: `c7116e0… blob 1048577`; `0000…0001 missing` | yes |
 | A second batch fetch of blobs the clone already holds contacts the server for nothing. | The same probe, with `GIT_TRACE_PACKET=1` on the second fetch: 0 `fetch> want` lines | yes |
 | `Frontend` may not import `GitHub_Connector`; `Frontend.model_drift -> drifter.check` is ignored by name, so another name from `drifter.check` adds no broken import. | `.importlinter:36-47` | yes |
