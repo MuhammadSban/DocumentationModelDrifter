@@ -32,7 +32,7 @@ They stay in the model because the routes are public, need no login, and share a
 ```mermaid
 flowchart TB
     accTitle: Threat model, layer 0: the context and its trust boundaries
-    accDescr: Six trust boundaries around one tool. TB1 is the internet with no login: any caller or web page, Team 16's tester and a visitor's browser reach the hosted service through Railway's edge proxy. TB2 is the Railway container, one uvicorn process running as uid 10001, holding the hosted routes, the drifter core, the result store and the log lines. TB4 is GitHub: the service clones the analysed repository, whose content an attacker controls, and the browser polls api.github.com. TB6 is third-party origins: the browser loads a script from cdn.jsdelivr.net and fonts from Google Fonts, and the tester calls any public system URL. TB5 is the adopter's runner or developer machine, where a PR author pushes to a checkout that the CLI reads and writes; the GitHub Action is not built yet. TB7 is the operator plane: a maintainer sets Railway and GitHub settings, and a push to main is deployed once CI is green.
+    accDescr: Six trust boundaries around one tool. TB1 is the internet with no login: any caller or web page, Team 16's tester and a visitor's browser reach the hosted service through Railway's edge proxy. TB2 is the Railway container, one uvicorn process running as uid 10001, holding the hosted routes, the drifter core, the result store and the log lines. TB4 is GitHub: the service clones the analysed repository, whose content an attacker controls, and the browser polls api.github.com. TB6 is third-party origins: the browser loads a script from cdn.jsdelivr.net and fonts from Google Fonts, and the tester calls any public system URL. TB5 is the adopter's runner or developer machine, where a PR author pushes to a checkout that the CLI reads and writes; the GitHub Action is not built yet. TB7 is the operator plane: a maintainer sets Railway and GitHub settings, and a push to main is deployed once CI is green; the load job tests the image on an internal Docker network on GitHub's runner.
 
     subgraph TB1["TB1: the internet, no login"]
         Caller(["Any caller or web page<br/>TL1"])
@@ -70,6 +70,7 @@ flowchart TB
         Op(["Maintainer<br/>TL8"])
         Settings["Railway and GitHub settings<br/>env, volume, tags, branch protection"]
         Main["A push to main<br/>deployed once CI is green"]
+        Load["The load job, loadtest.yml<br/>the image on an internal network"]
     end
 
     Caller & T16 & Browser -- HTTP --> Edge --> Hosted
@@ -85,6 +86,7 @@ flowchart TB
     Action --> CLI
     Op --> Settings
     Op --> Main
+    Op --> Load
     Settings -- env and volume --> Hosted
     Main -- a new image --> Hosted
 
@@ -109,12 +111,12 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | ID | Dependency | What the tool relies on it for | Seen in |
 |---|---|---|---|
 | ED1 | Railway | The edge proxy, the container runtime, the volume, env vars, log storage | `Dockerfile:34`, `Source/GitHub_Connector/settings.py:57-71` |
-| ED2 | GitHub | git over HTTPS for clones; `api.github.com` from the browser; Actions runners for CI | `Source/GitHub_Connector/settings.py:27`, `Source/Frontend/index.html:377`, `.github/workflows/ci.yml` |
+| ED2 | GitHub | git over HTTPS for clones; `api.github.com` from the browser; Actions runners for CI and the load test | `Source/GitHub_Connector/settings.py:27`, `Source/Frontend/index.html:377`, `.github/workflows/ci.yml`, `.github/workflows/loadtest.yml` |
 | ED3 | The Docker base image and Debian packages | `python:3.12.16-slim-trixie`, pinned by the digest of its multi-platform index, plus `git` and `ca-certificates` from apt, unpinned | `Dockerfile:4-9` |
 | ED4 | PyPI | `requirements.txt`, hash-locked in the image; `pyproject.toml` leaves `jsonschema` unpinned | `Dockerfile:24`, `pyproject.toml` |
 | ED5 | cdn.jsdelivr.net | mermaid 11.4.1, loaded by the models page | `Source/Frontend/model_viewer.py:63` |
 | ED6 | Google Fonts | The fonts of the tester page | `Source/Tester/page.html:8-10` |
-| ED7 | Third-party Actions | `actions/checkout` v7.0.1 and `actions/setup-python` v7.1.0, pinned by commit SHA | `.github/workflows/ci.yml:21-23` |
+| ED7 | Third-party Actions | `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0 and `actions/upload-artifact` v7.0.2, pinned by commit SHA | `.github/workflows/ci.yml:21-23`, `.github/workflows/loadtest.yml:32-34`, `:56` |
 
 ### Trust levels
 
@@ -159,6 +161,7 @@ A rounded box is a party, a cylinder is a store, a dashed box is not built yet. 
 | EP3.3 | `drifter update` | Rewrites `structural.json` and `behavioral.json` | TL7 | TB5 | `Source/drifter/cli.py:59` |
 | EP3.4 | `drifter report` | Turns a saved answer into annotations and a job summary | TL7; TL6 once `drifter.yml` exists | TB5 | `Source/drifter/cli.py:67` |
 | EP4.1 | `.github/workflows/ci.yml` | Runs pip-audit, pytest, ruff and the import check on every pull request and every push, and weekly on `main` | TL8, and any PR author | TB7 | `.github/workflows/ci.yml:5-10` |
+| EP4.2 | `.github/workflows/loadtest.yml` | Builds the image and load-tests it on an internal Docker network, manually, weekly and on a pull request that touches the load test | TL8, and any PR author | TB7 | `.github/workflows/loadtest.yml` |
 | EP5.1 | — | Repository content the check reads: source files, the four `/models` files, commit metadata | TL3, TL4 | TB4, TB5 | `Source/GitHub_Connector/fetch.py:266-277`, `Source/drifter/check.py:641` |
 | EP5.2 | — | Replies from a tester target URL | TL1: anyone can host one | TB6 | `Source/Tester/client.py:77-87` |
 | EP5.3 | — | `message` events posted to the console window | TL1: any window | TB1 | `Source/Frontend/index.html:874` |
@@ -250,7 +253,7 @@ Each element of the three diagrams, with the STRIDE letters that apply to its ty
 | CLI | process | T: T20, T33. R: T32. D: T05, T31, T32 | S: it runs as the developer and takes no identity. I: it prints only what it read from the developer's own checkout. E: it runs with the developer's own rights; a write outside the checkout through a link is T20, refused since 7.5 |
 | Reporter | process | T: T21 | S, R, I, D, E: it reads one saved answer and prints; it holds no identity, record, secret or privilege |
 | The Action, `drifter.yml`, not built yet | process | S: T01. T: T23, T40. I: T22, T37. E: T22, T40 | R, D: judged when the workflow lands (EP6) |
-| CI and the deploy, `ci.yml` and a push to `main` | process | T: T24. E: T43 | S, R, I, D: the human judges the path to `main` secure enough, by R3 and R4; T42 was proposed for it and not recorded |
+| CI, the load test and the deploy: `ci.yml`, `loadtest.yml` and a push to `main` | process | T: T24. E: T43 | S, R, I, D: the human judges the path to `main` secure enough, by R3 and R4; T42 was proposed for it and not recorded |
 | Result store | store | T: T17, T18. R: T29. I: T18. D: T35 | — |
 | Log lines | store | R: T29. I: T15, T16 | T: only Railway access can edit them. D: they go to stdout, and their storage is Railway's |
 | Sessions | store | I: T39. D: T08, T09, T39 | T: a session holds only an id and a time, both set by setup. R: T29 covers the missing record of callers |
@@ -287,7 +290,7 @@ Each element of the three diagrams, with the STRIDE letters that apply to its ty
 | T21 | A file name or a message forges workflow commands in the reporter's output, by ending the line and starting a command of its own | T | EP5.1, through EP3.4 | `drifter/report.py:214-222`, `_command`, which escapes `%`, CR and LF, and `:` and `,` in a property | `data-flow.md`: the row `answer`, "saved to a file, the input of `drifter report`" |
 | T22 | `drifter.yml` misused: called from `pull_request_target`, an input pasted into a shell line, or a token that checkout leaves on disk for later steps | E, I | EP6 | `drifter.yml`, which step 4.2 adds; not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T23 | The Action resolves `jsonschema` and its dependencies unpinned at every run, so a compromised or broken release reaches every adopter at once | T | EP6; ED: PyPI | `pyproject.toml:11`, `dependencies`, where `jsonschema` has no version | no model draws packaging |
-| T24 | A moved action tag, a re-pushed image tag or a dependency with a known CVE | T | EP4.1; ED: GitHub Actions, Docker Hub, PyPI | `.github/workflows/ci.yml:21`, `actions/checkout`, and `:23`, `actions/setup-python`, each pinned by commit SHA; `Dockerfile:4`, the base image pinned by the digest of its index; `.github/workflows/ci.yml:28-54`, the `pip-audit` step over both requirements files; `Dockerfile:7-9`, the apt packages, unpinned and not audited | no model draws the supply chain |
+| T24 | A moved action tag, a re-pushed image tag or a dependency with a known CVE | T | EP4.1, EP4.2; ED: GitHub Actions, Docker Hub, PyPI | `.github/workflows/ci.yml:21`, `actions/checkout`, and `:23`, `actions/setup-python`, each pinned by commit SHA, as are the same two and `actions/upload-artifact` in `.github/workflows/loadtest.yml:32-34`, `:56`; `requirements-load.txt`, hash-locked and installed with `--require-hashes` on the runner only (`loadtest.yml:39`), audited warning-only (`:42-48`); `Dockerfile:4`, the base image pinned by the digest of its index; `.github/workflows/ci.yml:28-54`, the `pip-audit` step over both requirements files; `Dockerfile:7-9`, the apt packages, unpinned and not audited | no model draws the supply chain |
 | T25 | A compromised file on a third-party origin runs script on our origin. Second where: the tester page loads a stylesheet from Google Fonts, which can restyle the page but cannot run script | T | XP10 | `Frontend/model_viewer.py:63`, `MERMAID`, a module from cdn.jsdelivr.net with the version pinned and no integrity check. Second where: `Tester/page.html:8-10` | no model draws what the browser loads from other origins |
 | T26 | Any window posts a `level` message to the console, which does not check where it came from | T | EP5.3 | `Frontend/index.html:874-880`, the `message` listener | `data-flow.md`: "the console, which frames the page"; the messages are not drawn |
 | T27 | Stored XSS on the models page through an id, a path or an email taken from the repository | T | EP5.1, through EP1.11 | `Frontend/model_viewer.py`, `render`, which escapes values, and `:817`, mermaid's `securityLevel: "strict"` | `dependency.md` layer 2: `Frontend`, "the pages" |
@@ -305,7 +308,7 @@ Each element of the three diagrams, with the STRIDE letters that apply to its ty
 | T39 | Anyone who knows the active session id reads the session's report, which also releases the session for the next setup | I, D | EP1.8 | `GitHub_Connector/course.py:182-190`, `Sessions.report` | `dependency.md` layer 2: `GitHub_Connector.course`, "sessions" |
 | T40 | A pull request edits the adopter's caller workflow so drifter never runs, and keeps a job of the same name, so the required check still passes | T, E | EP6 | the adopter's repository, its caller workflow; nothing in our code can stop it, and `drifter.yml` is not built yet | `dependency.md`: the box "GitHub Action", marked "Phase 5, not built yet" |
 | T41 | A change to `ownership.json` hidden in a merge commit passes when an author allowed to make it changed the same file in the range: the rules judge reads no merge commit's own changes | T | EP5.1, through EP3.1, EP1.1 | `drifter/check.py:296-311`, `check_rules`, where `:305` judges the merge commits only when no other commit touches the file; `:277-279`, in `check_ownership`, "a merge is never judged" | `data-flow.md`: the box "Ownership check", with "a change to the rules: the rules judge" |
-| T43 | A pull request from a fork runs its own code in our CI | E | EP4.1 | `.github/workflows/ci.yml:5-13`: the trigger is `pull_request`, not `pull_request_target`, and `permissions` is `contents: read`; the workflow uses no secret | no model draws CI |
+| T43 | A pull request from a fork runs its own code in our CI | E | EP4.1, EP4.2 | `.github/workflows/ci.yml:5-13`: the trigger is `pull_request`, not `pull_request_target`, and `permissions` is `contents: read`; the workflow uses no secret. `.github/workflows/loadtest.yml:7-19` is the same: `pull_request`, `contents: read`, no secret; a fork PR that touches the load test runs Docker on GitHub's runner for up to 75 minutes | no model draws CI |
 
 ## 3. Countermeasures
 
@@ -336,7 +339,7 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 | T21 | Medium | mitigate | — | 4.1, merged | fully mitigated | `tests/drifter/test_report.py::test_a_path_holding_a_forged_command_gives_exactly_the_escaped_annotations`; `::test_a_no_verdict_message_is_escaped_and_its_code_is_not` |
 | T22 | Medium | mitigate | — | 7.6, in the same PR as 4.2, a release gate | not mitigated; there is nothing to attack until 4.2 lands | — |
 | T23 | Medium | mitigate | — | 7.7, a release gate | not mitigated for the CLI; the service image is hash-locked (`Dockerfile:24`) | — |
-| T24 | Medium | mitigate | — | 7.4, not on the release path | partly mitigated, since 7.4 (W7-4): both actions are pinned by commit SHA and the base image by digest, so a moved tag changes nothing; both requirements files are hash-locked and the image installs with `--require-hashes` (`Dockerfile:24`); `pip-audit` reports a known vulnerability in either file. Still open: on a push or a pull request the audit only reports, so a pin with a known advisory still deploys (the human's decision, 2026-12-07), and the weekly run fails only after the fact, and GitHub turns a public repository's schedule off after 60 days with no activity; the apt packages are unpinned, and nothing audits them or the base image's own OS packages | `tests/test_supply_chain_pins.py`, which fails on an action by tag or a base image without a digest; CI run 47954053052, green with the pins; CI run 47954628440, a scratch pin of `idna==3.6` whose `pip-audit` step failed while the job stayed green. The weekly run's failing job is not yet seen |
+| T24 | Medium | mitigate | — | 7.4, not on the release path | partly mitigated, since 7.4 (W7-4): every action, in both workflows, is pinned by commit SHA and the base image by digest, so a moved tag changes nothing; the three requirements files are hash-locked, the image installs with `--require-hashes` (`Dockerfile:24`) and so does the load job (`requirements-load.txt`, runner only); `pip-audit` reports a known vulnerability in either of CI's two files, and in `requirements-load.txt` only as the load job's warning. Still open: on a push or a pull request the audit only reports, so a pin with a known advisory still deploys (the human's decision, 2026-12-07), and the weekly run fails only after the fact, and GitHub turns a public repository's schedule off after 60 days with no activity; the apt packages are unpinned, and nothing audits them or the base image's own OS packages | `tests/test_supply_chain_pins.py`, which fails on an action by tag or a base image without a digest; CI run 47954053052, green with the pins; CI run 47954628440, a scratch pin of `idna==3.6` whose `pip-audit` step failed while the job stayed green. The weekly run's failing job is not yet seen |
 | T25 | Low | accept, for now (D7.5 option a). Looked at again if the console or the tester ever gets a session or a token | Kaan Kanadasi, 2026-12-06 (D7.5) | none | partly mitigated: mermaid's version is pinned; there is no integrity check | — |
 | T26 | Low | accept | Kaan Kanadasi, 2026-12-06 (TM-2) | none | partly mitigated: only two numbers are read, and they move a slider | — |
 | T27 | Low | mitigate | — | 7.10 | partly mitigated: values are escaped and mermaid runs strict; no test holds it | — |

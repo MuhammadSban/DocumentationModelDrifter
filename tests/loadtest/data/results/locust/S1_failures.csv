@@ -1,0 +1,3 @@
+Method,Name,Error,Occurrences
+POST,/system/analyze,"HTTPError('500 Server Error: Internal Server Error for url: /system/analyze')",8
+POST,/system/analyze,"ConnectionResetError(104, 'Connection reset by peer')",2

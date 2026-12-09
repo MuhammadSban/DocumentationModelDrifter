@@ -1,0 +1,61 @@
+# load-tests the service image on an internal Docker network, which it cannot leave: the open-loop rate grid, then
+# four locust scenarios; manually, weekly, and on a pull request that touches the load test. The numbers never fail
+# the job; they go to the run's summary and an artifact (Epic E22, W6-2)
+
+name: Load test
+
+on:
+  workflow_dispatch:
+  # runs weekly, apart from CI's Monday 06:17 run
+  schedule:
+    - cron: "41 4 * * 3"
+  pull_request:
+    paths:
+      - "tools/loadtest/**"
+      - "requirements-load.txt"
+      - ".github/workflows/loadtest.yml"
+
+permissions:
+  contents: read
+
+# keeps two runs from sharing one runner's Docker network name
+concurrency:
+  group: loadtest
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      # pins each action by commit SHA (threat T24), the release tag in the comment
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # matches the Dockerfile, python:3.12.16
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.16"
+      # installs locust from its hash lock, then drifter for drifter init on the requests fixture
+      - run: |
+          pip install --require-hashes -r requirements-load.txt
+          pip install -e .
+      # audits the load lock in its own venv, warning only: the job measures and gates nothing
+      - name: pip-audit, warning only
+        continue-on-error: true
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/pip" install -q --require-hashes -r requirements-dev.txt
+          "$RUNNER_TEMP/audit/bin/pip-audit" --disable-pip --progress-spinner off -r requirements-load.txt \
+            || echo "::warning::pip-audit reports a known vulnerability in requirements-load.txt"
+      - run: bash tools/loadtest/job.sh "$RUNNER_TEMP/loadtest"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/loadtest/results/summary.md" ]; then
+            cat "$RUNNER_TEMP/loadtest/results/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: loadtest-results
+          path: ${{ runner.temp }}/loadtest/results
+          if-no-files-found: warn

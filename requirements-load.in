@@ -1,0 +1,3 @@
+# names the load job's one tool, installed on the runner only, never in the image; requirements-load.txt is locked from it by:
+# uv pip compile requirements-load.in --universal --python-version 3.12 --generate-hashes -o requirements-load.txt
+locust
