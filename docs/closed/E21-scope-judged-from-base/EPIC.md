@@ -1,6 +1,6 @@
 # E21: scope.json is judged from the base: stricter volatility, wider scope, base verbosity
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W0-7 in `docs/state/WORK-ITEMS.md` · Branch: `E21-scope-judged-from-base`
 

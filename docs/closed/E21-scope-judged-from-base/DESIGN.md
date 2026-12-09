@@ -1,6 +1,6 @@
 # scope.json is judged from the base
 
-Epic: `docs/epics/E21-scope-judged-from-base/EPIC.md`
+Epic: `docs/closed/E21-scope-judged-from-base/EPIC.md`
 
 ## Intended structure
 
