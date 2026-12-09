@@ -24,13 +24,13 @@ jobs:
         with:
           python-version: "3.12.16"
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      # audits both locks for known vulnerabilities, reports on push and pull request, fails the job only on the weekly run
+      # audits the three locks for known vulnerabilities, the Action's too (step 7.7), reports on push and pull request, fails the job only on the weekly run
       - name: pip-audit
         continue-on-error: ${{ github.event_name != 'schedule' }}
         run: |
           status=0
           pip-audit --disable-pip --progress-spinner off -f json -o pip-audit.json \
-            -r requirements.txt -r requirements-dev.txt || status=$?
+            -r requirements.txt -r requirements-dev.txt -r requirements-cli.txt || status=$?
           python - <<'EOF'
           # writes each finding to the run's summary page
           import json, os
