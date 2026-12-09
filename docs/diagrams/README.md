@@ -4,7 +4,7 @@ Five models of the system, each a Markdown page that answers one question. Find 
 
 | Model | The question it answers | How to read it |
 |---|---|---|
-| `dependency.md` | Who reaches the drifter core, through which entry point, and which module may import which? | A flowchart of the callers, the entry points and the parts of the core. Below it, the module map: four layers, and an import points down. A dashed box is not built yet. |
+| `dependency.md` | Who reaches the drifter core, through which entry point, and which module may import which? | A flowchart of the callers, the entry points and the parts of the core. Below it, the module map: four layers, and an import points down. |
 | `data-flow.md` | If I change this step, what sees it downstream? | A flowchart of one check, from its two ways in to the answer. A solid arrow is data flowing during a check, a dotted arrow is a write into `/models`, a cylinder is something stored. The table "What sees a change" has one row per step. |
 | `behavior.md` | What can happen to a request, and what does the user see? | A state diagram. The outer states are the lifecycle of a repository; the box inside is one `POST /system/analyze` run. The table "Every ending" gives the status code, what tells the ending apart and whether a run file is saved. |
 | `models-folder.md` | Which four files does `/models` hold, and what does each contain? | A class diagram used as a file listing: one box per file, one line per field or rule. |

@@ -46,7 +46,7 @@ jobs:
           if rows:
               lines = ["## Warning: a pinned package has a known vulnerability", "",
                        "| Package | Pinned | Fixed in | Advisory |", "|---|---|---|---|", *rows]
-              lines += ["", "To fix: raise the pin in `requirements.in` or `requirements-dev.in`, "
+              lines += ["", "To fix: raise the pin in `requirements.in`, `requirements-dev.in` or `requirements-cli.in`, "
                         "regenerate the lock with the `uv` command at the top of that file, and push."]
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                   summary.write("\n".join(lines) + "\n")

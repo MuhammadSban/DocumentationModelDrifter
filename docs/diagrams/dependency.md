@@ -2,24 +2,25 @@
 
 Question: who reaches the drifter core, through which entry point, and what does each one read or write?
 
-The developer, GitHub and a tester reach one drifter core through three entry points. The analysed repository is only read; the one write into it is a person committing `/models`. The GitHub Action is Phase 5 and not built yet. Change detection and the result store run only in the hosted service.
+The developer, GitHub and a tester reach one drifter core through three entry points. The analysed repository is only read; the one write into it is a person committing `/models`. The GitHub Action is the reusable workflow `.github/workflows/drifter.yml`: it runs the CLI on the runner's checkout, after a base step that picks the commits to compare. Change detection and the result store run only in the hosted service.
 
 ```mermaid
 flowchart LR
     accTitle: Who talks to what
-    accDescr: The developer runs the CLI, GitHub runs the Action on every push (Phase 5, not built yet), and a tester calls the hosted /system routes. All three call one drifter core, whose git readers read the analysed repository at one commit: a blobless GitHub clone for the hosted service, the local checkout for the CLI. The only writes into the repository are the developer committing /models and the CODEOWNERS line drifter init wrote.
+    accDescr: The developer runs the CLI, GitHub runs the Action, drifter.yml, on every push and pull request of a repository that calls it, and a tester calls the hosted /system routes. All three call one drifter core, whose git readers read the analysed repository at one commit: a blobless GitHub clone for the hosted service, the local checkout for the CLI and the Action. Before the Action calls the core, its base step, drifter.action, picks the base and the head with git on the same checkout. The only writes into the repository are the developer committing /models and the CODEOWNERS line drifter init wrote.
 
     Dev([Developer<br/>decides on drift])
     GH([GitHub<br/>push, pull request])
     Tester([Tester<br/>ours or Team 16's])
 
     CLI[drifter CLI<br/>init, update, check, report<br/>exit 0, 1, 2]
-    Action[GitHub Action<br/>drifter check on push<br/>Phase 5, not built yet]
+    Action[GitHub Action, drifter.yml<br/>drifter check, then drifter report<br/>on push and pull request]
+    Base[Base step, drifter.action<br/>picks base and head with git]
     Hosted[Hosted /system<br/>analyze, analysis/id,<br/>generate, health]
 
     subgraph Core[The system behind the entry points]
         Orch[Orchestrator]
-        Git[Git readers<br/>GitHub clone for hosted,<br/>local checkout for the CLI<br/>the only parts that run git]
+        Git[Git readers<br/>GitHub clone for hosted,<br/>local checkout for the CLI and the Action<br/>with the base step, the only parts that run git]
         Gen[Structural and behavioral generators]
         Own[Ownership check]
         Cmp[Comparison]
@@ -33,13 +34,12 @@ flowchart LR
     GH -- on push or PR --> Action
     Tester -- POST /analyze --> Hosted
     CLI --> Orch
-    Action --> Orch
+    Action --> Base --> Orch
+    Base -- reads history --> Repo
     Hosted --> Orch
     Orch --- Git & Gen & Own & Cmp & Chg & Store
     Git -- reads --> Repo
     Dev == reviews, then commits /models<br/>and init's CODEOWNERS line:<br/>the only writes into the repo ==> Repo
-
-    style Action stroke-dasharray: 6 4
 ```
 
 Epic: none. This is a standing model. `docs/closed/E01-module-map/` added the module map below.
@@ -56,6 +56,7 @@ An import points down: a module imports from its own layer or a lower one, never
 |---|---|---|
 | 1. Entry points | `GitHub_Connector.api` | the hosted app: the `/system` routes, the console and the pages |
 | | `drifter.cli` | the `drifter` command |
+| | `drifter.action` | the base step of `drifter.yml`: picks the base and the head from the GitHub event, with git; imports nothing of the project |
 | | `Tester` (the whole package) | the tester: its routes, its HTTP client and its tests |
 | 2. Services | `GitHub_Connector.analysis`, `.course`, `.fetch`, `.rules`, `.runs`, `.schemas`, `.settings` | what the hosted app adds around one check: the clone, change detection, the result store, sessions, settings |
 | | `Frontend` | the pages: loading, comparing and drawing models |
@@ -67,16 +68,16 @@ An import points down: a module imports from its own layer or a lower one, never
 | | `models.ownership_model` | the ownership proposal, `CommitRecord` and its schema |
 | | `models.javascript_model` | pinned JavaScript parsing and internal AST normalization, reached through `common.parse_files` |
 
-The GitHub Action (Phase 5, not built) calls `drifter.cli` and adds no Python package.
+The GitHub Action, `.github/workflows/drifter.yml`, runs `python -m drifter.action` and then the `drifter` command; it adds no Python package.
 
-`Source/Frontend/ui.py` can also be started on its own for local work (`python Source/Frontend/ui.py`, `Source/Frontend/README.md`). It imports none of the five packages, so it stays under `Frontend` in the services layer and is not a fourth entry point of the map.
+`Source/Frontend/ui.py` can also be started on its own for local work (`python Source/Frontend/ui.py`, `Source/Frontend/README.md`). It imports none of the five packages, so it stays under `Frontend` in the services layer and is not an entry point of the map.
 
 ### The allowed calls
 
 | Rule | In words | Contract in `.importlinter` |
 |---|---|---|
 | A1 | Imports point down through the four layers. | `layers` |
-| A2 | The three entry points do not import each other. One exception, for as long as one container serves both: `GitHub_Connector.api` imports `Tester.api` to mount the tester's routes. | `layers` (the entry points are independent siblings), with one ignore line that stays |
+| A2 | The four entry points do not import each other. One exception, for as long as one container serves both: `GitHub_Connector.api` imports `Tester.api` to mount the tester's routes. | `layers` (the entry points are independent siblings), with one ignore line that stays |
 | A3 | Services may import each other, except that `Frontend` imports no `GitHub_Connector` module. | `layers` and `frontend` |
 | A4 | `Tester` reaches the system over HTTP only: it imports none of `GitHub_Connector`, `Frontend` and `drifter`. | `tester` |
 | A5 | `Frontend` imports neither `Tester` nor `drifter.check`. The hosted app asks the core and hands `Frontend` the result. | `frontend` |
@@ -91,7 +92,7 @@ What a module in another package may use. `import-linter` checks modules, not na
 | Package | Public names |
 |---|---|
 | `models` | `common`: `parse_files`, `write_model`, `glob`, `Glob`, `ParseFailed`. `structural_model`: `generate_structural`. `behavioral_model`: `generate_behavioral`. `ownership_model`: `propose_ownership`, `CommitRecord`, `PathTouch`, `WINDOW`. |
-| `drifter` | `check`: `answer`, `read_sources`, `local_sources`, `generate_models`, `regenerate_models`, `proposed_ownership`, `LocalReader`, `DriftError`, `DEADLINE`, `DeadlinePassed`, `stop_at_deadline`, `MODEL_FILES`, `DEFAULT_SCOPE`, `GENERATORS`, `in_scope`, `LOG_ARGS`, `REGULAR`. `report`: `report`. `cli`: `main`. |
+| `drifter` | `check`: `answer`, `read_sources`, `local_sources`, `generate_models`, `regenerate_models`, `proposed_ownership`, `LocalReader`, `DriftError`, `DEADLINE`, `DeadlinePassed`, `stop_at_deadline`, `MODEL_FILES`, `DEFAULT_SCOPE`, `GENERATORS`, `in_scope`, `LOG_ARGS`, `REGULAR`. `report`: `report`. `cli`: `main`. `action`: `main`, run by `drifter.yml` as `python -m drifter.action`. |
 | `GitHub_Connector` | `api`: `app`, the object `uvicorn` serves. Nothing else: no other package imports it. |
 | `Frontend` | `model_drift`: `committed`, `snapshot`, `drifted`, `SnapshotFailed`, `Verdict`. `model_loader`: `OWNERSHIP_FILE`, `SCOPE_FILE`, `models_from_dicts`. `model_viewer`: `render`. |
 | `Tester` | `api`: `router`, for the one exception of A2. |
@@ -102,7 +103,7 @@ One file, `.importlinter`, with `root_packages` naming the five packages and fiv
 
 | Contract id | Type | What it lists |
 |---|---|---|
-| `layers` | layers | line 1: `GitHub_Connector.api \| Tester \| drifter.cli`; line 2: the seven `GitHub_Connector` service modules and `Frontend`, joined by `:`; line 3: `drifter.check \| drifter.report`; line 4: `models` |
+| `layers` | layers | line 1: `GitHub_Connector.api \| Tester \| drifter.cli \| drifter.action`; line 2: the seven `GitHub_Connector` service modules and `Frontend`, joined by `:`; line 3: `drifter.check \| drifter.report`; line 4: `models` |
 | `tester` | forbidden | source `Tester`; forbidden `GitHub_Connector`, `Frontend`, `drifter` |
 | `frontend` | forbidden | source `Frontend`; forbidden `GitHub_Connector`, `Tester`, `drifter.check` |
 | `core` | forbidden | sources `drifter`, `models`; forbidden `GitHub_Connector`, `Frontend`, `Tester` |
