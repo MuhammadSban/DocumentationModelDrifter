@@ -102,17 +102,17 @@ Each row is one step. "Sees it" lists what is downstream of that step, so what t
 
 ## Premises, verified
 
-Every arrow, store and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand. Paths are under `Source/`.
+Every arrow, store and limit above, checked against the code on 2026-11-21 at `21e7921`, and re-cited on 2026-11-22 after E05 moved the slot and the deadline. Re-cited again on 2026-11-22 at `0829935`, after PR #54 to #64 moved `api.py`, `check.py` and `cli.py`; rows that cite only other files are as E05 left them, since those files have not changed. The `cli.py` line numbers were re-cited on 2026-12-06, after Epic E13 added the `report` subcommand, and the `analysis.py` ones on 2026-12-08, after Epic E23 put the deadline in `slot_until` and before the save. Paths are under `Source/`.
 
 | Premise | Source | Holds? |
 |---|---|---|
 | `POST /system/analyze` calls `analyze` and returns the bytes that were saved. | `GitHub_Connector/api.py:106-109` | yes |
-| `analyze` takes its deadline at arrival, validates, waits for a slot until that deadline, then clones through `fetch` under the same deadline. | `GitHub_Connector/analysis.py:65-90`, `:95` | yes |
+| `analyze` takes its deadline at arrival, validates, waits for a slot until that deadline, then clones through `fetch` under the same deadline. | `GitHub_Connector/analysis.py:65-98`, `:103` | yes |
 | The clone is blobless and without a checkout: commits and folder listings, no file contents. | `GitHub_Connector/fetch.py:280-286` | yes |
 | The clone is deleted when the request ends, whatever its ending. | `GitHub_Connector/fetch.py:265-277` | yes |
 | With no base given, the base is the head's first parent, on both ways in; a root commit has none. A base given to the CLI is resolved to its full SHA, as the hosted way resolves it. | `GitHub_Connector/fetch.py:269`, `:322-325`; `drifter/check.py:LocalReader.__init__` | yes |
 | Change detection is the clone's diff, classified by the mapping file; it does not call `drifter.check`. | `GitHub_Connector/fetch.py:272-274`, `:338-340`, `:371-373`; `GitHub_Connector/analysis.py:96-113`; `GitHub_Connector/rules.py:62-86`; `GitHub_Connector/settings.py:36` | yes |
-| The hosted way calls `read_sources`, then `answer`, with the clone as reader. | `GitHub_Connector/analysis.py:167` | yes |
+| The hosted way calls `read_sources`, then `answer`, with the clone as reader. | `GitHub_Connector/analysis.py:178` | yes |
 | The CLI calls `local_sources`, which is `read_sources` on a `LocalReader`, then `answer`. | `drifter/cli.py:96`; `drifter/check.py:350-352` | yes |
 | `drifter` imports nothing from `GitHub_Connector`, so the CLI has no change detection and no result store. | `drifter/cli.py:21-39`; `drifter/check.py:24-27`; the `core` contract of `.importlinter` | yes |
 | `read_sources` reads the 4 files in `/models` first, validates them, then reads the in-scope files that `scope.json` picks: two reads. | `drifter/check.py:292-309` | yes |
@@ -125,12 +125,12 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | The commits judged are base..head, or the head alone for a root commit, on both ways in. They are judged against the ownership.json at the base, read through the same reader at the base commit, or the head's when the base has none or for a root commit. The code is judged with scope.json at the base as well as at the head, per key, and for a level drop at the base's level against structural.json at the base. | `GitHub_Connector/fetch.py:Comparison.log`, `Comparison.tree`, `Comparison.read`; `drifter/check.py:LocalReader.log`, `read_sources`, `_base_models`, `_base_structural`, `model_differences`, `within_tolerance`, `answer` | yes |
 | The answer has four fields: `aligned`, `behavioral`, `ownership`, `structural`. The CLI prints a fifth, `within_tolerance`, which never reaches `/analyze`. | `drifter/check.py:answer`; `drifter/cli.py:main` | yes |
 | The CLI prints the answer and exits 0, 1 or 2; it saves nothing. | `drifter/cli.py:main`, `_print` | yes |
-| The hosted result joins the drift answer, or a drift error, with change detection. | `GitHub_Connector/analysis.py:123-139`, `:162-169` | yes |
-| A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |
+| The hosted result joins the drift answer, or a drift error, with change detection. | `GitHub_Connector/analysis.py:131-147`, `:173-180` | yes |
+| A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:150-151`; `GitHub_Connector/runs.py:27-44` | yes |
 | The result store is `runs_dir`: the Railway volume when one is mounted, otherwise a local `runs` folder. On Railway the app does not start without a volume. | `GitHub_Connector/settings.py:30`, `:50-54`, `:68-71` | yes |
 | The POST response and a later GET are the same bytes: one serialiser, and GET returns the file unchanged. | `GitHub_Connector/runs.py:17-24`, `:47-52`; `GitHub_Connector/api.py:118-126` | yes |
 | `drifter init` writes four files, refuses with exit 1 when a path it would write is a symbolic link or a Windows junction, when one exists and `--force` is absent or when no git `user.email` is set, builds all four before writing any, and then writes the `/models/` CODEOWNERS line. | `drifter/cli.py:125-141`, `:150-166`, `:175-182`; `drifter/check.py:425-449` | yes |
 | `drifter update` writes structural and behavioral from the committed `scope.json`; with `--verbosity` it also writes `scope.json` with the new level and regenerates at it; when `models` or one of its four files is a symbolic link or a Windows junction it writes nothing and exits 1. | `drifter/cli.py:89-95`; `drifter/check.py:458-477` | yes |
-| `POST /system/generate` runs `generate_models` on a clone and saves nothing. | `GitHub_Connector/api.py:112-115`; `GitHub_Connector/analysis.py:147-159` | yes |
+| `POST /system/generate` runs `generate_models` on a clone and saves nothing. | `GitHub_Connector/api.py:112-115`; `GitHub_Connector/analysis.py:157-169` | yes |
 | `/models/view` reads through `Frontend.model_drift`, with its own decoding and no size limit. | `GitHub_Connector/api.py:170-243`; `Frontend/model_drift.py:48-64` | yes |
-| `/models/view` waits for a check slot under its own deadline, through the same code as `analyze` and `generate`, before it clones. | `GitHub_Connector/api.py:192`; `GitHub_Connector/analysis.py:65-82` | yes |
+| `/models/view` waits for a check slot under its own deadline, through the same code as `analyze` and `generate`, before it clones. | `GitHub_Connector/api.py:192`; `GitHub_Connector/analysis.py:65-90` | yes |

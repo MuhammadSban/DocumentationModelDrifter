@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -57,6 +59,25 @@ class DriftError(Exception):
     def body(self) -> dict:
         # renders the contract's DriftError object
         return {"code": self.code, "message": self.message}
+
+
+# holds the hosted check's deadline as a time.monotonic() value, set by the service for as long as it
+# holds a slot; None, the default, means no deadline, so the CLI runs as it always has (spec 7.3)
+DEADLINE: ContextVar[float | None] = ContextVar("DEADLINE", default=None)
+
+
+class DeadlinePassed(Exception):
+    # stops a check past its deadline. Not a DriftError, which the service would save as a 200 with
+    # no verdict; the service words it, since only it knows the deadline's length
+    pass
+
+
+def stop_at_deadline() -> None:
+    # raises DeadlinePassed when a deadline is set and has passed. Checked between units of CPU work,
+    # each file parsed and each generator call: one that has started runs to its end (E23, a stated limit)
+    deadline = DEADLINE.get()
+    if deadline is not None and time.monotonic() >= deadline:
+        raise DeadlinePassed()
 
 
 class Reader(Protocol):
@@ -202,7 +223,9 @@ def generate_one(name: str, files: dict[str, str], verbosity: int = FULL) -> dic
     # runs one model's generator at the given level. Only structural has a ladder: behavioral keeps
     # every element at every level while N2 is unruled, so it is called with the files alone. This
     # is the one place that knows which generator takes a level; the three generation sites
-    # (_regenerate, model_differences and the page's snapshot) all call through here.
+    # (_regenerate, model_differences and the page's snapshot) all call through here, so the
+    # deadline is checked here, and never inside a generator, which reads no clock (spec 7.1).
+    stop_at_deadline()
     generate = GENERATORS[name]
     return generate(files, verbosity) if name == "structural" else generate(files)
 
@@ -461,6 +484,7 @@ def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:
     raw = reader.read(paths)
     files = {}
     for path in sorted(raw):
+        stop_at_deadline()
         if len(raw[path]) > MAX_FILE_BYTES:
             raise DriftError("FILE_TOO_LARGE", f"{path} is {len(raw[path])} bytes, over 1 MB")
         files[path] = _decode(path, raw[path])

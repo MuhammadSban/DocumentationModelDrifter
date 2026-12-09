@@ -69,16 +69,24 @@ def arrival_deadline() -> float:
 
 @contextmanager
 def slot_until(deadline: float) -> Iterator[None]:
-    # holds a slot, waiting for one only until the deadline; a wait past it is ANALYSIS_FAILED
+    # holds a slot, waiting for one only until the deadline; a wait past it is ANALYSIS_FAILED. While
+    # it holds the slot, the core checks the same deadline between files and generator calls (E23)
     sem = slot()
     if not sem.acquire(timeout=max(0.0, deadline - time.monotonic())):
         raise AnalysisError(
             ErrorCode.ANALYSIS_FAILED,
             f"No check slot came free within {get_settings().analysis_deadline:g} s",
         )
+    token = check.DEADLINE.set(deadline)
     try:
         yield
+    except check.DeadlinePassed:
+        raise AnalysisError(
+            ErrorCode.ANALYSIS_FAILED,
+            f"The analysis took longer than {get_settings().analysis_deadline:g} s",
+        ) from None
     finally:
+        check.DEADLINE.reset(token)
         sem.release()
 
 
@@ -137,6 +145,8 @@ def _analyze(request: AnalysisRequest, deadline: float) -> AnalysisResult:
         unmapped=sorted(unmapped),
         created_at=_now(),
     )
+    # stops a run whose last generator overran, so it is never saved as a late 200
+    check.stop_at_deadline()
     try:
         runs.save(result.analysis_id, runs.dump(result))
     except OSError as exc:
