@@ -86,6 +86,45 @@ class Comparison:
                 tree[path] = sha
         return tree
 
+    def sizes(self, paths: list[str], commit: str | None = None) -> dict[str, int]:
+        # returns each path's size in bytes at head, or at another commit, without reading its bytes:
+        # the same one-batch download as read, then git's size of each blob, so a caller can refuse
+        # a file over its limit before read brings it into memory (T04, path 2). A later read of the
+        # same blobs downloads nothing again, git skipping a fetch whose objects are all present.
+        at = commit or self.head
+        tree = self.tree() if at == self.head else self.tree_at(at)
+        unknown = [path for path in paths if path not in tree]
+        if unknown:
+            raise AnalysisError(ErrorCode.ANALYSIS_FAILED, f"{unknown[0]} is not a file at {at}")
+        if not paths:
+            return {}
+        shas = sorted({tree[path] for path in paths})
+        # sends no "have" lines, as read does
+        proc = self._git.run(
+            "-c", "fetch.negotiationAlgorithm=noop",
+            "fetch", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin",
+            input=_lines(shas), check=False,
+        )
+        if proc.returncode != 0:
+            raise AnalysisError(ErrorCode.ANALYSIS_FAILED, f"{len(shas)} files could not be downloaded")
+        # asks with lazy fetching off, as _blobs does, so a missing object is the batch having failed
+        self._git.env["GIT_NO_LAZY_FETCH"] = "1"
+        try:
+            raw = self._git.run("cat-file", "--batch-check", input=_lines(shas)).stdout
+        finally:
+            del self._git.env["GIT_NO_LAZY_FETCH"]
+        sizes: dict[str, int] = {}
+        for line in raw.decode().splitlines():
+            # reads "<sha> blob <size>", or "<sha> missing"
+            header = line.split(" ")
+            if len(header) != 3:
+                raise AnalysisError(
+                    ErrorCode.ANALYSIS_FAILED,
+                    f"the download did not bring {header[0]}, so the batch failed",
+                )
+            sizes[header[0]] = int(header[2])
+        return {path: sizes[tree[path]] for path in paths}
+
     def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
         # returns each path's bytes at head, or at another commit of the same clone, downloading
         # every blob in one fetch so a check never crawls file by file; a batch that does not

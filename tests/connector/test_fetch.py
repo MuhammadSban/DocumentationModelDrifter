@@ -112,6 +112,29 @@ def test_an_unchanged_ownership_json_is_not_downloaded_again(served, monkeypatch
     assert len(batches) == 2
 
 
+def test_sizes_come_from_git_without_reading_the_bytes(served, monkeypatch):
+    # asks git for each blob's size after the batch fetch, at head and at the base, and never
+    # runs cat-file --batch, which is the call that brings a blob's bytes into memory
+    _, head, _ = served
+    run, batches = fetch_module._Git.run, []
+
+    def counted(self, *args, **kwargs):
+        # records each cat-file --batch call before running it
+        if "--batch" in args:
+            batches.append(kwargs.get("input"))
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_module._Git, "run", counted)
+
+    with fetch("owner/repo", head) as cmp:
+        at_head = cmp.sizes(["src/app.py", "src/util.py"])
+        at_base = cmp.sizes(["src/util.py"], cmp.base)
+
+    assert at_head == {"src/app.py": len(CODE["src/app.py"]), "src/util.py": len(b"X = 2\n")}
+    assert at_base == {"src/util.py": len(b"X = 1\n")}
+    assert batches == []
+
+
 def test_a_skipped_batch_fails_at_once_instead_of_fetching_lazily(served, monkeypatch):
     _, head, _ = served
     run = fetch_module._Git.run
