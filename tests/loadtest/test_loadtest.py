@@ -37,3 +37,10 @@ def test_a_level_the_generator_could_not_keep_up_with_exits_3(changes, capsys):
 def test_a_level_the_generator_kept_up_with_exits_0(capsys):
     assert loadtest.finish(level_row()) == 0
     assert "LEVEL plain 100/s done" in capsys.readouterr().out
+
+
+def test_a_malformed_allowed_net_exits_2(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(asyncio, "open_connection", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
+    args = [a if a != "172.30.0.0/16" else "not-a-cidr" for a in ARGS]
+    assert loadtest.main(["--host", "172.30.0.2", "--out", str(tmp_path), *args]) == 2
+    assert "not-a-cidr" in capsys.readouterr().err

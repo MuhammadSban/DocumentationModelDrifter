@@ -70,7 +70,7 @@ start_container() {
   local ip
   ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" "$name")"
   for _ in $(seq 1 60); do
-    if curl -s -o /dev/null --max-time 2 "http://$ip:8000/system/health"; then echo "$ip"; return 0; fi
+    if curl -sf -o /dev/null --max-time 2 "http://$ip:8000/system/health"; then echo "$ip"; return 0; fi
     sleep 1
   done
   echo "container $name did not answer health" >&2
@@ -79,10 +79,25 @@ start_container() {
 }
 
 saved_run() {
-  # makes one check and prints its analysis id, for the probes of GET /system/analysis/{id}
-  curl -s --max-time 90 -H "Content-Type: application/json" \
-    -d "{\"repository\": \"$2\", \"commit_id\": \"$3\"}" "http://$1:8000/system/analyze" \
-    | python -c "import json, sys; print(json.load(sys.stdin)['analysis_id'])"
+  # makes one check on container $1 at $2 and prints its analysis id, for the probes of GET /system/analysis/{id};
+  # a failed check here is a setup failure, so it prints the answer and the container's log and ends the job
+  local body
+  body="$(curl -s --max-time 90 -H "Content-Type: application/json" \
+    -d "{\"repository\": \"$3\", \"commit_id\": \"$4\"}" "http://$2:8000/system/analyze")"
+  if ! python -c "import json, sys; print(json.loads(sys.argv[1])['analysis_id'])" "$body" 2>/dev/null; then
+    echo "the first check on $1 failed: $body" >&2
+    docker logs "$1" 2>&1 | tail -40 >&2
+    return 1
+  fi
+}
+
+alive() {
+  # ends the job when the container died during its run: a dead container is a failure, not a number
+  if [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" != "true" ]; then
+    echo "container $1 died during its run" >&2
+    docker logs "$1" 2>&1 | tail -40 >&2
+    exit 1
+  fi
 }
 
 sample_stats() {
@@ -91,10 +106,12 @@ sample_stats() {
 }
 
 stop_container() {
+  # removes the container, running or not
   docker rm -f "$1" >/dev/null 2>&1 || true
 }
 
 cleanup() {
+  # removes every load-test container and the network, on any exit
   docker ps -aq --filter "name=^lt-" | xargs -r docker rm -f >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
@@ -117,18 +134,19 @@ fi
 CIDR="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$NET")"
 echo "NETWORK internal=true $CIDR"
 
-# the open-loop rate grid, a fresh container per level; a GENERATOR LIMIT (exit 3) ends that fixture's ramp
+# runs the open-loop rate grid, a fresh container per level; a GENERATOR LIMIT (exit 3) ends that fixture's ramp
 for fixture in plain models; do
   commit="$PLAIN_COMMIT"; [ "$fixture" = models ] && commit="$MODELS_COMMIT"
   for rate in $RATES; do
     name="lt-grid-$fixture-$rate"
     ip="$(start_container "$name")"
-    run_id="$(saved_run "$ip" "$MODEL_FIXTURES" "$commit")"
+    run_id="$(saved_run "$name" "$ip" "$MODEL_FIXTURES" "$commit")"
     sample_stats "$name" "$RESULTS/raw/stats-$fixture-$rate.txt" &
     status=0
     python "$HERE/loadtest.py" --host "$ip" --allowed-net "$CIDR" --repository "$MODEL_FIXTURES" \
       --commit "$commit" --fixture "$fixture" --rate "$rate" --saved-run "$run_id" \
       --duration "$DURATION" --warmup "$WARMUP" --out "$RESULTS" || status=$?
+    alive "$name"
     stop_container "$name"
     wait
     if [ "$status" = 3 ]; then break; fi
@@ -136,7 +154,7 @@ for fixture in plain models; do
   done
 done
 
-# the closed-loop scenarios, a fresh container each; the Sampler and Tester users come on top of the 40
+# runs the closed-loop scenarios, a fresh container each; the Sampler and Tester users come on top of the 40
 head="$(cat "$WORK/requests.head")"
 for scenario in S1 S2 S3 S4; do
   case "$scenario" in
@@ -147,12 +165,16 @@ for scenario in S1 S2 S3 S4; do
   esac
   name="lt-locust-$scenario"
   ip="$(start_container "$name")"
-  run_id="$(saved_run "$ip" lt/requests "$head")"
+  run_id="$(saved_run "$name" "$ip" lt/requests "$head")"
   sample_stats "$name" "$RESULTS/locust/stats-$scenario.txt" &
+  # accepts locust's exit 1, failed requests, as a number; 2 is a refused target and ends the job
+  status=0
   # shellcheck disable=SC2086  # classes is a list of User class names
   LOADTEST_ALLOWED_NET="$CIDR" LOADTEST_HEAD="$head" LOADTEST_ANALYSIS_ID="$run_id" \
     locust -f "$HERE/locustfile.py" --headless -u "$users" -r "$rate" -t "$LOCUST_TIME" \
-    --host "http://$ip:8000" --csv "$RESULTS/locust/$scenario" --only-summary $classes
+    --host "http://$ip:8000" --csv "$RESULTS/locust/$scenario" --only-summary $classes || status=$?
+  if [ "$status" -gt 1 ]; then echo "locust exited $status in $scenario" >&2; exit 1; fi
+  alive "$name"
   stop_container "$name"
   wait
   echo "SCENARIO $scenario done"

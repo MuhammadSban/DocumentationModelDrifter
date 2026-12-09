@@ -233,8 +233,8 @@ def main(argv: list[str]) -> int:
     a = parse(argv)
     try:
         a.host = check(a.host, a.allowed_net)
-    except TargetRefused as exc:
-        print(exc, file=sys.stderr)
+    except (TargetRefused, ValueError) as exc:
+        print(f"target refused: {exc}", file=sys.stderr)
         return 2
     out = Path(a.out)
     (out / "raw").mkdir(parents=True, exist_ok=True)

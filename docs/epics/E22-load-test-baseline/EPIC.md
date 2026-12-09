@@ -134,6 +134,13 @@ Precondition: E21 has merged to `main`. The workflow file cannot land before its
 - Check: `pytest tests/test_threat_model.py tests/test_supply_chain_pins.py -q && gh run list --workflow loadtest.yml --branch E22-load-test-baseline --limit 1 --json conclusion --jq ".[0].conclusion"` → every test passed, then `success`
 - Trailer: `Step: 6/6`
 
+### Recorded during the build
+
+- The Sampler (one user) and the Tester (two users) are fixed-count locust users on top of the 40, so the job runs S1 and S2 with `-u 41 -r 10`, S3 with `-u 43 -r 10` and S4 with `-u 61 -r 61` (`tools/loadtest/job.sh`); the 40 checking users and the burst of 60 are as above.
+- A check sends only `commit_id`, so its base is the head's first parent, as in the laptop script (`../loadtest-5.2/loadtest.py:133`).
+- Beside Q12's two settings the container also gets `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=safe.directory` and `GIT_CONFIG_VALUE_0=*`: the bare repositories under `/remotes` belong to the runner's user, not uid 10001, and git refuses a repository another user owns. It changes no setting of the service.
+- locust exits 1 when any request failed; the job reads that as a number, and fails only on a higher exit code, a failed first check (it prints the answer and the container's log) or a container that died (Q10).
+
 ## Done criteria
 
 Each line is a command and the output that means done. The auditor re-runs every line at HEAD.
