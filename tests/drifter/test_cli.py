@@ -628,6 +628,46 @@ def test_a_broken_ownership_json_at_the_base_is_invalid_models_naming_the_base(
         assert error["message"].startswith(f"models/ownership.json at the base {base}: models/ownership.json ")
 
 
+# ------------------------------------------------------- scope.json judged from the base (W0-7, E21)
+
+
+def test_a_broken_scope_json_at_the_base_is_invalid_models_naming_the_base(tmp_path, monkeypatch, capsysbinary):
+    # gives no verdict for the push that repairs scope.json, naming the broken base commit, as OWN-1
+    # rules for ownership.json: neither text that is not JSON nor a value the build does not allow
+    # falls back to the head's scope (E21-b)
+    for name, broken in (("text", "{not json"), ("value", write_model({**SCOPE, "volatility": 7}))):
+        repo = _repo(tmp_path / name, CODE)
+        (repo / "models/scope.json").write_bytes(broken.encode())
+        _commit(repo, "break the scope")
+        base = _sha(repo)
+        (repo / "models/scope.json").write_bytes(write_model(SCOPE).encode())
+        _commit(repo, "repair the scope")
+
+        code, out = _check(repo, monkeypatch, capsysbinary)
+
+        error = json.loads(out)["drift_error"]
+        assert (code, error["code"]) == (2, "INVALID_MODELS")
+        assert error["message"].startswith(f"models/scope.json at the base {base}: models/scope.json")
+
+
+def test_a_base_without_scope_json_judges_with_the_heads_scope(tmp_path, monkeypatch, capsysbinary):
+    # the L0 bootstrap (G1): the push that first adds /models is judged by the scope it adds. A guard:
+    # green before and after.
+    repo = _code_repo(tmp_path, CODE)
+    base = _sha(repo)
+    for name, model in {"behavioral.json": {"schema_version": 1, "states": [], "transitions": []},
+                        "ownership.json": NO_RULES, "scope.json": SCOPE,
+                        "structural.json": generate_structural(CODE)}.items():
+        (repo / "models").mkdir(exist_ok=True)
+        (repo / "models" / name).write_bytes(write_model(model).encode())
+    _commit(repo, "models")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert code == 0
+    assert json.loads(out)["aligned"] is True
+
+
 # ------------------------------------------------- who may change ownership.json (OWN-4, OWN-6, OWN-7)
 
 # the base rules most tests below start from: the admin rule names ana as the rules admin, and

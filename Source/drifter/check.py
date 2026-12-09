@@ -79,8 +79,9 @@ class Reader(Protocol):
         ...
 
 
-# names the rule files a push is judged by as they were at the base, before the push (W0-7, S1)
-BASE_FILES = ("ownership.json",)
+# names the rule files a push is judged by as they were at the base, before the push: the
+# ownership rules (W0-7, S1) and the scope, judged per key (W0-7, D8.2 and D8.3; E21)
+BASE_FILES = ("ownership.json", "scope.json")
 
 # names the admin rule's pattern: the owners of the first rule with exactly this pattern, at the
 # base, are the rules admins, who may make any change to the rule list (OWN-4, OWN-6)
@@ -392,6 +393,8 @@ def _base_model(name: str, raw: bytes, base: str | None) -> dict:
     try:
         model = _model(f"models/{name}", raw)
         _schema_rule(name, model)
+        if name == "scope.json":
+            _scope_rule(model)
     except DriftError as exc:
         raise DriftError(exc.code, f"models/{name} at the base {base}: {exc.message}") from None
     return model
