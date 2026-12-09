@@ -1,6 +1,6 @@
 # E24: A reusable workflow that runs the check in an adopter's CI
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W4-2, W7-6 and W7-7 in `docs/state/WORK-ITEMS.md` · Branch: `E24-reusable-workflow`
 
