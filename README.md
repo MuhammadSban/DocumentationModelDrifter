@@ -2,6 +2,32 @@
 
 Keeps a repository's architecture models (`/models`) in step with its code. `docs/README.md` maps every doc.
 
+## Adopt the check
+
+Version 1.2.0, tag `v1.2.0`. The full adopter docs follow the tag; `docs/releases/v1.2.0.md` holds the release notes.
+
+1. Install the tool and commit `/models`: `pip install git+https://github.com/MuhammadSban/DocumentationModelDrifter@v1.2.0`, then `drifter init` in your repository.
+2. Add one workflow file, for example `.github/workflows/drifter.yml`:
+
+   ```yaml
+   name: drifter
+   on: [push, pull_request]
+   permissions:
+     contents: read
+   jobs:
+     drifter:
+       uses: MuhammadSban/DocumentationModelDrifter/.github/workflows/drifter.yml@v1.2.0
+   ```
+
+3. Drift only warns until you set `advisory: false` under `with:` on that job. A check that could not run is red either way.
+4. To make the check required, add `drifter / drifter` to the required status checks of your default branch, in a branch protection rule or a ruleset.
+
+Three warnings:
+
+- **An author email is a claim, not proof.** Anyone can set `user.email` to an owner's address, and the ownership check accepts the commit. For who really made a change, rely on GitHub review: CODEOWNERS with required review.
+- **Always give the base.** The workflow does. By hand, run `drifter check <head> --base <base>`; on the hosted service, send `base_commit`. Without a base the check compares with the first parent only, so in a push of two commits the first can loosen a rule and the second can use it unseen.
+- **Protect the caller workflow file.** A pull request can edit it so drifter never runs while a job of the same name still passes. Put the file under CODEOWNERS with required review.
+
 ## Deployed
 
 - **URL:** https://documentationmodeldrifter-production.up.railway.app (console at `/`, tester at `/tester`, API under `/system`, health at `/system/health`)
