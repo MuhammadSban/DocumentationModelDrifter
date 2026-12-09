@@ -33,6 +33,9 @@ class Reader:
     def tree_at(self, commit):
         return self.tree()
 
+    def sizes(self, paths, commit=None):
+        return {path: len(self.files[path]) for path in paths}
+
     def read(self, paths, commit=None):
         return {path: self.files[path] for path in paths}
 

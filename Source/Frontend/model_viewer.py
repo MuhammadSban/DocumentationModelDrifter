@@ -80,6 +80,7 @@ def render(
     panel: bool = True,
     drawn_volatility: int = 1,
     committed_volatility: int = 1,
+    errors: dict[str, str] | None = None,
 ) -> str:
     # renders the standalone page: the shell, the models, and the script that draws them.
     # route is where the parameters panel submits to, which only a served page has: rendered to a
@@ -105,6 +106,7 @@ def render(
             repository=repository,
             commit_id=commit_id,
             panel=panel,
+            errors=errors,
         )
         + "\n</main>\n"
         + _script()
@@ -125,13 +127,19 @@ def fragment(
     repository: str | None = None,
     commit_id: str | None = None,
     panel: bool = True,
+    errors: dict[str, str] | None = None,
 ) -> str:
     # renders the models alone, without a page around them, so the console can put them inside
-    # its own shell: the parameters panel, then one panel per model, in the order a reader meets them
+    # its own shell: the parameters panel, then one panel per model, in the order a reader meets them.
+    # A model whose file is in errors is drawn as that error, where the model would be (PAGE-1).
+    errors = errors or {}
     sections = [
-        _structural(models.structural, verdict, drawn_level),
-        _behavioral(models.behavioral, verdict),
-        _ownership(models.ownership, models.scope, verdict, derived=derived),
+        _failed("Structural", errors[STRUCTURAL_FILE]) if STRUCTURAL_FILE in errors
+        else _structural(models.structural, verdict, drawn_level),
+        _failed("Behavioral", errors[BEHAVIORAL_FILE]) if BEHAVIORAL_FILE in errors
+        else _behavioral(models.behavioral, verdict),
+        _failed("Ownership", errors[OWNERSHIP_FILE]) if OWNERSHIP_FILE in errors
+        else _ownership(models.ownership, models.scope, verdict, derived=derived),
     ]
     return (
         f'<div class="top">\n<h1>Models</h1>\n<p class="mono">{escape(models.source)}</p>\n'
@@ -832,6 +840,14 @@ def _panel(title: str, meta: list[str], body: str, chip: str = "") -> str:
         f'<section class="panel">\n<h2>{escape(title)}{chip}</h2>\n'
         f'<div class="meta">{"".join(f"<span>{item}</span>" for item in meta)}</div>\n'
         f"{body}\n</section>"
+    )
+
+
+def _failed(title: str, error: str) -> str:
+    # says a model is present but was not drawn, naming the file and why (PAGE-1)
+    return (
+        f'<section class="panel">\n<h2>{escape(title)}</h2>\n'
+        f'<p class="note">Error: {escape(error)}</p>\n</section>'
     )
 
 
