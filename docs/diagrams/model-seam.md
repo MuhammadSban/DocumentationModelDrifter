@@ -52,7 +52,7 @@ Steps a model's own code does are marked **(generator)**; every other step is th
 ```mermaid
 flowchart TB
     accTitle: The model seam in one check
-    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against the ownership.json at the base, before the push, or the head's when the base has none. ownership.json itself is left to the rules judge, which compares the rules at the base with those at the head: an owners change is for that rule's owners at the base and the rules admins, a rule added after all the others is for anyone, and anything else is for the rules admins, the owners of the first rule whose pattern is exactly models/ownership.json.
+    accDescr: For structural and behavioral, the core parses the in-scope files, calls the model's generator, validates the committed model against the model's schema, flattens both to a map from id to element and diffs them by id. When a push changes include or exclude, the files in scope at the base or at the head are also diffed against the head's model, and when it lowers the level, the code is also generated at the base's level and diffed against structural.json at the base; the differences are merged, each once. For ownership, the core builds commit records, propose_ownership turns them into ownership.json at init, and the core's checker judges each commit against the ownership.json at the base, before the push, or the head's when the base has none. ownership.json itself is left to the rules judge, which compares the rules at the base with those at the head: an owners change is for that rule's owners at the base and the rules admins, a rule added after all the others is for anyone, and anything else is for the rules admins, the owners of the first rule whose pattern is exactly models/ownership.json.
 
     subgraph SB[Structural and behavioral]
         Files[in-scope files, path to text<br/>chosen by scope.json] --> Parse[shared language dispatch and validation<br/>no verdict: PARSE_FAILED, FILE_TOO_LARGE]
@@ -61,6 +61,8 @@ flowchart TB
         Committed["/models/name.json, committed"] --> Valid["validate against the model's schema<br/>and unique ids<br/>no verdict: MODELS_NOT_FOUND, INVALID_MODELS"]
         Valid --> Old[committed model<br/>flattened to id: element]
         Fresh & Old --> Diff[diff by id, sorted by id<br/>ADDED, REMOVED, MODIFIED<br/>each: change, file, id, kind]
+        Base["when the push loosens scope.json:<br/>the files in scope at the base or the head,<br/>against the head's model<br/>a lowered level: the code at the base's level,<br/>against structural.json at the base"] --> Diff
+        Diff --> Merged[the lists merged, each difference once<br/>sorted by id, change, file, kind]
     end
 
     subgraph OW[Ownership]
