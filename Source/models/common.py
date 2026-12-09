@@ -98,6 +98,8 @@ class Glob:
         # keeps the unescaped text of a pattern with no wildcard, which matches by string equality
         literal = all(kind == _LITERAL for kind, _ in tokens)
         self._literal = "".join(c for _, c in tokens) if literal else None
+        # names the characters match needs a mask for: the pattern's literals and "/"
+        self._chars = tuple({c for kind, c in tokens if kind == _LITERAL} | {"/"})
 
     def match(self, path: str) -> bool | None:
         # answers True or None, never False, as re's match did, since in_scope tests "is not None"
@@ -107,9 +109,14 @@ class Glob:
         # sets bits 0 to n, every position a row can hold
         full = (1 << (n + 1)) - 1
         at: dict[str, int] = {}
-        for j, c in enumerate(path):
-            # marks bit n - j in c's mask, the position where c stands
-            at[c] = at.get(c, 0) | (1 << (n - j))
+        for c in self._chars:
+            # marks bit n - j for each position j where c stands, found by str.find, so a match
+            # costs the occurrences of the pattern's characters, not a Python step per path character
+            mask, j = 0, path.find(c)
+            while j != -1:
+                mask |= 1 << (n - j)
+                j = path.find(c, j + 1)
+            at[c] = mask
         slash = at.get("/", 0)
         # keeps the bits of every character that is not "/", the end of the path excluded
         other = full & ~slash & ~1
