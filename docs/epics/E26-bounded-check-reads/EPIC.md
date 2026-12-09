@@ -39,38 +39,39 @@ One commit per step, made after the step's check passes.
 
 ### Step 2/3: Make the docs say the size comes first
 
-- Files: `docs/diagrams/data-flow.md` (:35, :122, :123 and :124, as Relies on gives them, re-cited to `_read_files` and `Comparison.sizes`, `LocalReader.sizes`; protected, so through the permission prompt, R4), `docs/diagrams/threat-model.md` (T04 at :275: both paths mitigated, path 1's evidence the step 1 tests and its citation re-cited from `:480-494` to `_read_files`' new lines; :324: mitigated; the profile at :369-371 moves T04 from partly mitigated to mitigated, with both counts; :401 gains one sentence: done by E26 under D7.3 option a, a per-file cap only; :387 drops T04 from the threats open at the tag; :434 says D7.3 is decided, option a, quoted in E26; T04's text says the oversized blob still reaches the clone on disk, only not memory), `docs/state/WORK-ITEMS.md` (the W7-11 row, added by the draft: the tracemalloc numbers from step 1; and the Next action line). `docs/base/specifications.md`: no line becomes untrue (:143 and :569 say a file over 1 MB fails, which still holds); if one is found, it is fixed here (R2).
+- Files: `docs/diagrams/data-flow.md` (:35, :122, :123 and :124, as Relies on gives them, re-cited to `_read_files` and `Comparison.sizes`, `LocalReader.sizes`; protected, so through the permission prompt, R4), `docs/diagrams/threat-model.md` (T04 at :275: both paths mitigated, path 1's evidence the step 1 tests and its citation re-cited from `:480-494` to `_read_files`' new lines; :324, the response row: its strategy loses "D7.3 stays open: option c is out; a or b is decided when 7.11 is planned" and says D7.3 is option a, decided by the human on 2026-12-09; its step column loses "so T04 is open at the tag"; its status becomes mitigated, dropping "Path 1, the check, still reads every in-scope blob before judging its size"; its evidence adds the step 1 tests; the profile at :369-371 moves T04 from Partly mitigated (19 to 18) to Fully mitigated (6 to 7); :401 gains one sentence: done by E26 under D7.3 option a, a per-file cap only; :387 drops T04 from the threats open at the tag; :434 says D7.3 is decided, option a, quoted in E26; T04's text says the oversized blob still reaches the clone on disk, only not memory), `docs/state/WORK-ITEMS.md` (the W7-11 row, added by the draft: the tracemalloc numbers from step 1; and the Next action line). `docs/base/specifications.md`: no line becomes untrue (:143 and :569 say a file over 1 MB fails, which still holds); if one is found, it is fixed here (R2).
 - Check: `python -m pytest -q tests/test_threat_model.py` → all passed; and `git grep -n "check.py:480-494" -- docs/diagrams/` → prints nothing
 - Trailer: `Step: 2/3`
 
 ### Step 3/3: Measure the image under a memory limit, before and after
 
 - Files: `docs/state/WORK-ITEMS.md` (the W7-11 row records both runs).
-  - In Git Bash, from the worktree. `$S` is a scratch folder outside the repository.
+  - In Git Bash, from the worktree, after `pip install -e .` there (for `drifter init`). `$S` is a scratch folder outside the repository.
     ```
     S=$(mktemp -d); git worktree add "$S/before" origin/main
     docker build -t drifter:before "$S/before"; docker build -t drifter:after .
     git init -q -b main "$S/work"; cd "$S/work"
+    git config user.email ana@x.com; git config user.name ana
     mkdir src; printf 'def charge(amount):\n    return amount\n' > src/app.py
-    git add -A; git -c user.email=ana@x.com -c user.name=ana commit -qm code
-    drifter init; git add -A; git -c user.email=ana@x.com -c user.name=ana commit -qm models
+    git add -A; git commit -qm code
+    drifter init; git add -A; git commit -qm models
     for i in 1 2 3; do python -c "import sys; sys.stdout.buffer.write(bytes([$i]) + bytes(50*1024*1024))" > src/big$i.py; done
-    git add -A; git -c user.email=ana@x.com -c user.name=ana commit -qm big; HEAD=$(git rev-parse HEAD); cd -
+    git add -A; git commit -qm big; HEAD=$(git rev-parse HEAD); cd -
     git clone -q --bare "$S/work" "$S/repos/owner/repo.git"
     git -C "$S/repos/owner/repo.git" config uploadpack.allowFilter true
     git -C "$S/repos/owner/repo.git" config uploadpack.allowAnySHA1InWant true
     for tag in before after; do
       MSYS_NO_PATHCONV=1 docker run -d --name e26-$tag --memory 512m -p 8000:8000 \
-        -v "$(cygpath -w "$S/repos"):/repos:ro" -e DRIFTER_REMOTE_BASE_URL=file:///repos/ \
-        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' drifter:$tag
+        -v "$(cygpath -w "$S/repos"):/repos:ro" -e DRIFTER_REMOTE_BASE_URL=file:///repos/ drifter:$tag
       until curl -sf localhost:8000/system/health >/dev/null; do sleep 1; done
       curl -s -w ' %{http_code}\n' -X POST localhost:8000/system/analyze -H 'Content-Type: application/json' \
         -d "{\"repository\":\"owner/repo\",\"commit_id\":\"$HEAD\"}"
       docker inspect e26-$tag --format '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}'
       docker rm -f e26-$tag
     done
+    git worktree remove --force "$S/before"
     ```
-    `safe.directory` is set because the service runs git as the `drifter` user (`Dockerfile:34`) on a mounted folder it does not own, and it passes its environment to git (`fetch.py:199-205`). Expected: before, the request gets no answer and the container is `exited exit=137 oom=true`; after, 200 with `drift_error.code` `FILE_TOO_LARGE` naming `src/big1.py`, the container still running. If before survives at 512m, that is recorded as measured and the run is repeated at `--memory 256m`. A first answer of `ANALYSIS_FAILED` means the fixture is wrong, not the memory, and is fixed before anything is recorded.
+    Expected: before, the request gets no answer and the container is `exited exit=137 oom=true`; after, 200 with `drift_error.code` `FILE_TOO_LARGE` naming `src/big1.py`, the container still running. If before survives at 512m, that is recorded as measured and the run is repeated at `--memory 256m`. A first answer of `ANALYSIS_FAILED` or `MODELS_NOT_FOUND` means the fixture is wrong, not the memory, and is fixed before anything is recorded. If the container's git refuses the mounted repository for its owner, the fix must reach the `upload-pack` that reads it (for example `git config --system safe.directory '*'` in a derived image, since `upload-pack` does not get the service's environment), and it is recorded with the run.
 - Check: `git grep -n "W7-11" -- docs/state/WORK-ITEMS.md` → the row names both runs' results
 - Trailer: `Step: 3/3`
 
@@ -95,9 +96,9 @@ This Epic's own:
 10. Lint: `ruff check` → `All checks passed!`
 11. Imports: `PYTHONPATH=Source lint-imports` → `Contracts: 5 kept, 0 broken.`; and `git diff --stat origin/main...HEAD -- .importlinter` → prints nothing
 12. No contract change: `git diff --stat origin/main...HEAD -- docs/contract/` → prints nothing
-13. T04 is mitigated on both paths: `git grep -n "^| T04" -- docs/diagrams/threat-model.md` → the threat row names the step 1 tests as path 1's evidence; the response row says mitigated
+13. T04 is mitigated on both paths: `git grep -n "^| T04" -- docs/diagrams/threat-model.md` → the threat row names the step 1 tests as path 1's evidence; the response row's status cell starts `mitigated` (not `partly mitigated`)
 14. The data-flow model says when size is judged: `git grep -n "before the bytes are read" -- docs/diagrams/data-flow.md` → the :124 premise row (and :105, already there); `git grep -n "sized by git before it is read" -- docs/diagrams/data-flow.md` → the :35 node; and `git grep -n -e "two reads\." -e "fetch.py:87-109" -- docs/diagrams/data-flow.md` → prints nothing
-15. T04 is no longer open at the tag and D7.3 is not pending: `git grep -n -e "Open at the tag, at rank High: T04" -e "the measurement of step 7.11" -- docs/diagrams/threat-model.md` → prints nothing
+15. T04 is no longer open at the tag and D7.3 is not pending: `git grep -n -e "Open at the tag, at rank High: T04" -e "the measurement of step 7.11" -e "D7.3 stays open" -e "so T04 is open at the tag" -e "Path 1, the check, still reads every in-scope blob" -- docs/diagrams/threat-model.md` → prints nothing; and `git grep -n -e "^| Partly mitigated | 18 |" -e "^| Fully mitigated | 7 |" -- docs/diagrams/threat-model.md` → two rows, T04 in the Fully mitigated row and not in the Partly mitigated row
 16. The measurements are recorded: `git grep -n "^| W7-11" -- docs/state/WORK-ITEMS.md` → the row gives both tracemalloc peaks and both Docker runs
 
 ## Open questions
