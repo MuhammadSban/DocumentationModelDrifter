@@ -91,9 +91,9 @@ def test_the_remote_reader_reads_a_file_at_a_given_commit(served):
 
 
 def test_an_unchanged_ownership_json_is_not_downloaded_again(served, monkeypatch):
-    # runs the two batches it ran before the base read, /models and the in-scope files, because
-    # ownership.json has the same blob at base and head. Counts batches, not packs: a read of a
-    # blob the clone already holds adds no pack. A guard of the skip.
+    # runs the three batches it ran before the base read, /models, then the in-scope files' sizes
+    # and their read, because ownership.json has the same blob at base and head. Counts batches,
+    # not packs: a read of a blob the clone already holds adds no pack. A guard of the skip.
     _, head, _ = served
     run, batches = fetch_module._Git.run, []
 
@@ -109,7 +109,7 @@ def test_an_unchanged_ownership_json_is_not_downloaded_again(served, monkeypatch
         assert cmp.tree(cmp.base)["models/ownership.json"] == cmp.tree()["models/ownership.json"]
         read_sources(cmp)
 
-    assert len(batches) == 2
+    assert len(batches) == 3
 
 
 def test_sizes_come_from_git_without_reading_the_bytes(served, monkeypatch):

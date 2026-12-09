@@ -1,13 +1,15 @@
 # checks the drift pair on /analyze against real clones: one verdict per outcome, one per
 # no-verdict code (spec 5.2, phase4.md v1.1)
 
+import hashlib
 import json
 import subprocess
+import tracemalloc
 
 import pytest
 
-from drifter.check import local_sources
-from GitHub_Connector import analysis, runs
+from drifter.check import MAX_FILE_BYTES, local_sources
+from GitHub_Connector import analysis, fetch, runs
 from GitHub_Connector.schemas import AnalysisRequest
 from GitHub_Connector.settings import get_settings
 from models.common import write_model
@@ -246,3 +248,69 @@ def test_a_pattern_of_4096_characters_is_read(tmp_path, monkeypatch):
 
     assert result.drift_error is None
     assert result.drift is not None
+
+
+# one byte over the check's limit: a file of exactly MAX_FILE_BYTES passes
+OVER = b"#" * MAX_FILE_BYTES + b"\n"
+
+
+def _batch_inputs(monkeypatch):
+    # records what each cat-file --batch is given, the call that brings a blob's bytes into memory
+    run, fed = fetch._Git.run, []
+
+    def spied(self, *args, **kwargs):
+        if args[:2] == ("cat-file", "--batch"):
+            fed.append(kwargs.get("input") or b"")
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch._Git, "run", spied)
+    return fed
+
+
+def test_no_blob_over_the_limit_reaches_cat_file_batch(tmp_path, monkeypatch):
+    fed = _batch_inputs(monkeypatch)
+    sha = hashlib.sha1(b"blob %d\0" % len(OVER) + OVER).hexdigest().encode()
+
+    result = _analyze(tmp_path, monkeypatch, {**CODE, "src/big.py": OVER, **_models(CODE)})
+
+    assert result.drift_error.code == "FILE_TOO_LARGE"
+    assert result.drift_error.message == "src/big.py is 1048577 bytes, over 1 MB"
+    assert fed and not any(sha in given for given in fed)
+
+
+def test_an_earlier_bad_encoding_is_reported_before_a_later_oversized_file(tmp_path, monkeypatch):
+    files = {"src/a.py": b"\xff\xfe\x00bin", "src/b.py": OVER, **_models(CODE)}
+
+    result = _analyze(tmp_path, monkeypatch, files)
+
+    assert result.drift_error.code == "PARSE_FAILED"
+    assert result.drift_error.message == "src/a.py is not UTF-8 text"
+
+
+def _peak(tmp_path, monkeypatch, files):
+    # builds the repository first, then traces only the analysis, and returns its answer and the
+    # peak of memory it allocated
+    repo, head, remotes = _repo(tmp_path, files)
+    monkeypatch.setenv("DRIFTER_REMOTE_BASE_URL", remotes.as_uri() + "/")
+    monkeypatch.setattr(runs, "save", lambda *args: None)
+    get_settings.cache_clear()
+    tracemalloc.start()
+    try:
+        result = analysis.analyze(AnalysisRequest(repository=repo, commit_id=head))
+        return result, tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+        get_settings.cache_clear()
+
+
+def test_three_50_mb_files_stay_bounded_in_memory(tmp_path, monkeypatch):
+    # three files of zeros, each after its own first byte so git keeps three blobs, not one
+    _, small = _peak(tmp_path / "small", monkeypatch, {**CODE, **_models(CODE)})
+    big = {f"src/big{i}.py": bytes([i]) + bytes(50 * 1024 * 1024) for i in (1, 2, 3)}
+
+    result, peak = _peak(tmp_path / "big", monkeypatch, {**CODE, **big, **_models(CODE)})
+
+    print(f"tracemalloc peak: small fixture {small} bytes, 3 x 50 MB fixture {peak} bytes")
+    assert result.drift_error.code == "FILE_TOO_LARGE"
+    assert result.drift_error.message == "src/big1.py is 52428801 bytes, over 1 MB"
+    assert peak < small + 2 * MAX_FILE_BYTES

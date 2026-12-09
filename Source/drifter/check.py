@@ -91,6 +91,10 @@ class Reader(Protocol):
         # maps every regular file at the commit, the head by default, to its blob
         ...
 
+    def sizes(self, paths: list[str], commit: str | None = None) -> dict[str, int]:
+        # returns each path's size in bytes at the commit, the head by default, from git, without its bytes
+        ...
+
     def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
         # returns each path's bytes at the commit, the head by default
         ...
@@ -479,19 +483,25 @@ def _base_model(name: str, raw: bytes, base: str | None) -> dict:
 
 def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:
     # judges each file in path order by size, then encoding, then syntax, so the first bad file
-    # is the one reported (phase4.md Q2). Size is judged on what arrived: a blobless clone cannot
-    # report it any earlier. Parsing every file here lets a generator assume each one parses (spec 3.2).
-    raw = reader.read(paths)
+    # is the one reported (phase4.md Q2). Size comes from git before any bytes are read, so the
+    # first file over the limit, and every file after it, never reaches memory (T04). Parsing
+    # every file here lets a generator assume each one parses (spec 3.2).
+    sizes = reader.sizes(paths)
+    order = sorted(paths)
+    over = next((path for path in order if sizes[path] > MAX_FILE_BYTES), None)
+    wanted = order[:order.index(over)] if over else order
+    raw = reader.read(wanted)
     files = {}
-    for path in sorted(raw):
+    for path in wanted:
         stop_at_deadline()
-        if len(raw[path]) > MAX_FILE_BYTES:
-            raise DriftError("FILE_TOO_LARGE", f"{path} is {len(raw[path])} bytes, over 1 MB")
         files[path] = _decode(path, raw[path])
         try:
             parse_files({path: files[path]})
         except ParseFailed as exc:
             raise DriftError(exc.code, str(exc)) from None
+    if over:
+        stop_at_deadline()
+        raise DriftError("FILE_TOO_LARGE", f"{over} is {sizes[over]} bytes, over 1 MB")
     return files
 
 
@@ -599,6 +609,18 @@ class LocalReader:
                 if mode in REGULAR:
                     tree[path] = sha
         return tree
+
+    def sizes(self, paths: list[str], commit: str | None = None) -> dict[str, int]:
+        # gives each path's size at the commit, the head by default, from git without its bytes
+        tree = self.tree(commit)
+        shas = sorted({tree[path] for path in paths})
+        raw = _run(self.repo, "cat-file", "--batch-check", input="".join(f"{sha}\n" for sha in shas).encode())
+        sizes = {}
+        for line in raw.decode().splitlines():
+            # reads "<sha> blob <size>"
+            sha, _, size = line.split(" ")
+            sizes[sha] = int(size)
+        return {path: sizes[tree[path]] for path in paths}
 
     def read(self, paths: list[str], commit: str | None = None) -> dict[str, bytes]:
         # reads each path's blob at the commit, the head by default, in one git call, so a large
