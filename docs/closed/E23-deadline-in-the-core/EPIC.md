@@ -1,6 +1,6 @@
 # E23: Stop the CPU part of a hosted check at its deadline
 
-Status: ratified · Owner: Kaan
+Status: closed · Owner: Kaan
 
 W-row: W6-1 in `docs/state/WORK-ITEMS.md` · Branch: `E23-deadline-in-the-core`
 
