@@ -1,9 +1,12 @@
-{ "permissions": {
+{ "disableAllHooks": false,
+  "permissions": {
   "deny": [
     "Edit(/docs/decisions/RULED/**)", "Edit(/docs/decisions/ruled/**)",
     "Edit(/docs/base/student-facing-spec.docx.pdf)",
     "Edit(/.claude/settings.json)",
-    "Bash(*.claude*settings.json*)", "PowerShell(*.claude*settings.json*)"
+    "Bash(*.claude*settings.json*)", "PowerShell(*.claude*settings.json*)",
+    "Edit(/.claude/settings.local.json)",
+    "Bash(*settings.local.json*)", "PowerShell(*settings.local.json*)"
   ],
   "ask": [
     "Edit(/CLAUDE.md)", "Edit(/AGENTS.md)", "Edit(/STRATEGY.md)",

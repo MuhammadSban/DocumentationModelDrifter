@@ -1,0 +1,3 @@
+# checks out the golden files and test inputs with LF on every OS, so a Windows runner reads the bytes Linux does (REQ-07)
+docs/contract/** text=auto eol=lf
+tests/** text=auto eol=lf

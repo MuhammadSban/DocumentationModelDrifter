@@ -116,7 +116,7 @@ A rounded box is a party, a cylinder is a store. TB3 is not used: the ids follow
 | ED4 | PyPI | `requirements.txt`, hash-locked in the image; `requirements-cli.txt`, hash-locked for the Action; `pyproject.toml` leaves `jsonschema` unpinned for `pip install -e .` | `Dockerfile:24`, `.github/workflows/drifter.yml:69`, `pyproject.toml` |
 | ED5 | cdn.jsdelivr.net | mermaid 11.4.1, loaded by the models page | `Source/Frontend/model_viewer.py:63` |
 | ED6 | Google Fonts | The fonts of the tester page | `Source/Tester/page.html:8-10` |
-| ED7 | Third-party Actions | `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2, pinned by commit SHA | `.github/workflows/ci.yml:21-23`, `:86-89`, `.github/workflows/loadtest.yml:32-34`, `:56`, `.github/workflows/drifter.yml:38`, `:47`, `:62`, `:98` |
+| ED7 | Third-party Actions | `actions/checkout` v7.0.1, `actions/setup-python` v7.1.0, `actions/upload-artifact` v7.0.2 and `actions/download-artifact` v8.0.2, pinned by commit SHA | `.github/workflows/ci.yml:21-23`, `:86-89`, `.github/workflows/loadtest.yml:32-34`, `:56`, `.github/workflows/drifter.yml:38`, `:47`, `:62`, `:98`, `.github/workflows/cross-os.yml:29`, `:33` |
 
 ### Trust levels
 
@@ -162,6 +162,7 @@ A rounded box is a party, a cylinder is a store. TB3 is not used: the ids follow
 | EP3.4 | `drifter report` | Turns a saved answer into annotations and a job summary | TL7; TL6 through `drifter.yml` | TB5 | `Source/drifter/cli.py:67` |
 | EP4.1 | `.github/workflows/ci.yml` | Runs pip-audit, pytest, ruff and the import check on every pull request and every push, and weekly on `main`; calls `drifter.yml` on the public fixture as its self-test | TL8, and any PR author | TB7 | `.github/workflows/ci.yml:5-10` |
 | EP4.2 | `.github/workflows/loadtest.yml` | Builds the image and load-tests it on an internal Docker network, manually, weekly and on a pull request that touches the load test | TL8, and any PR author | TB7 | `.github/workflows/loadtest.yml` |
+| EP4.3 | `.github/workflows/cross-os.yml` | Runs pytest on Windows and macOS on every pull request, every push to a branch other than `main`, weekly and on demand; does not gate Railway's deploy | TL8, and any PR author | TB7 | `.github/workflows/cross-os.yml:6-14` |
 | EP5.1 | — | Repository content the check reads: source files, the four `/models` files, commit metadata | TL3, TL4 | TB4, TB5 | `Source/GitHub_Connector/fetch.py:266-277`, `Source/drifter/check.py:641` |
 | EP5.2 | — | Replies from a tester target URL | TL1: anyone can host one | TB6 | `Source/Tester/client.py:77-87` |
 | EP5.3 | — | `message` events posted to the console window | TL1: any window | TB1 | `Source/Frontend/index.html:874` |

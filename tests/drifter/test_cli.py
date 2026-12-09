@@ -38,8 +38,10 @@ def _repo(path, files, behavioral=None, ownership=NO_RULES):
 
 
 def _git(path, author):
-    # builds a git command prefix that acts as one scripted author
-    return ["git", "-C", str(path), "-c", f"user.email={author}", "-c", f"user.name={author.split('@')[0]}"]
+    # builds a git command prefix that acts as one scripted author; turns off auto maintenance, whose
+    # background run on macOS writes .git/objects/maintenance.lock while a test compares the tree
+    return ["git", "-C", str(path), "-c", f"user.email={author}", "-c", f"user.name={author.split('@')[0]}",
+            "-c", "maintenance.auto=false"]
 
 
 def _commit(path, message, author="ana@x.com"):

@@ -39,6 +39,9 @@ COMPONENTS = tuple(f"C{i}" for i in range(1, 8))
 CRITERIA = tuple(f"AC-{i:02d}" for i in range(1, 11))
 
 LIMIT_REACHED = "tester run limit reached"
+# counts the run limit as reached this close to it, for clock rounding: on Windows before Python 3.13
+# time.monotonic ticks every 15.6 ms, so it can read a little time left after the limit has passed
+LIMIT_ALLOWANCE = 0.05
 PENDING = "expected answers not yet published"
 
 # tells a missing field apart from a null one when comparing answers
@@ -110,7 +113,7 @@ class Run:
                                 timeout=min(client.CALL_TIMEOUT, self.left()))
         except NoReply:
             # counts a timeout that ends at the run limit as the limit, allowing for clock rounding
-            if self.left() <= 0.05:
+            if self.left() <= LIMIT_ALLOWANCE:
                 raise LimitReached() from None
             raise
         if reply.status >= 500:
@@ -402,7 +405,7 @@ def run_suite(target_url: str, session_id: str, limit: float | None = None,
 
 def _run_one(test: PodTest, run: Run, features: list, health_failure: tuple | None) -> Result:
     # decides a test's outcome: limit, fixed skip, pending, missing feature, then its check or its fallback's
-    if run.left() <= 0:
+    if run.left() <= LIMIT_ALLOWANCE:
         return Result("skip", LIMIT_REACHED, answered=False)
     if test.skip:
         return Result("skip", test.skip, answered=False)

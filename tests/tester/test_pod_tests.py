@@ -1,6 +1,7 @@
 # tests the pod test runner against the fake target: outcomes, skips, errors, coverage and the run limit
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import jsonschema
 import yaml
@@ -161,6 +162,15 @@ def test_run_limit_ends_the_test_in_progress_and_skips_the_rest(fake):
     assert got["T-02"] == {"message": LIMIT_REACHED, "outcome": "error", "source": "tester", "test_id": "T-02"}
     assert {(got[t]["outcome"], got[t]["message"]) for t in ids("T-03", "T-33")} == {("skip", LIMIT_REACHED)}
     assert report["coverage"]["code"]["covered"] is None
+
+
+def test_a_test_that_starts_within_the_limit_allowance_is_skipped(fake, monkeypatch):
+    # a coarse clock (15.6 ms ticks on Windows before Python 3.13) can read 0.01 s left after the limit
+    # has passed; the next test is skipped as the limit, not started and ended as an error
+    monkeypatch.setattr(pod_tests, "time", SimpleNamespace(monotonic=lambda: 100.0))
+    run = pod_tests.Run(fake.url, 0.01)
+    result = pod_tests._run_one(TESTS[0], run, [], None)
+    assert (result.outcome, result.message) == ("skip", LIMIT_REACHED)
 
 
 def test_drift_tests_pass_when_every_case_gives_its_expected_drift(fake):

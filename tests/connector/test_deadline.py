@@ -146,13 +146,14 @@ def _stopped(response, seconds):
 def test_a_check_whose_generators_overrun_stops_at_the_deadline(monkeypatch, small, serve, git_ends):
     root, head = small
     runs = serve(root)
-    _deadline(monkeypatch, 1)
-    _slow_generators(monkeypatch, 0.6)
+    # gives 2 s, since a Windows runner's git calls alone can take 1 s
+    _deadline(monkeypatch, 2)
+    _slow_generators(monkeypatch, 1.2)
     response, start, took = _timed("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
     print(f"generators: {response.status_code} after {took:.2f} s")
-    assert git_ends and git_ends[-1] < start + 1, "premise: the git part must end before the deadline"
-    _stopped(response, 1)
-    assert took < 2.0
+    assert git_ends and git_ends[-1] < start + 2, "premise: the git part must end before the deadline"
+    _stopped(response, 2)
+    assert took < 4.0
     assert _saved(runs) == []
 
 
@@ -187,13 +188,14 @@ def test_the_models_view_stops_at_the_deadline(monkeypatch, small, serve, git_en
     # longer than the deadline, so once the first check passes the second fails on any machine
     root, head = small
     serve(root)
-    _deadline(monkeypatch, 1)
-    _slow_generators(monkeypatch, 1.2)
+    # gives 2 s, since a Windows runner's git calls alone can take 1 s
+    _deadline(monkeypatch, 2)
+    _slow_generators(monkeypatch, 2.4)
     response, start, took = _timed("GET", "/models/view", params={"repository": "owner/repo", "commit_id": head})
     print(f"models view: {response.status_code} after {took:.2f} s")
-    assert git_ends and git_ends[-1] < start + 1, "premise: the git part must end before the deadline"
-    _stopped(response, 1)
-    assert took < 2.6
+    assert git_ends and git_ends[-1] < start + 2, "premise: the git part must end before the deadline"
+    _stopped(response, 2)
+    assert took < 5.2
 
 
 def test_a_check_in_time_still_answers_200(monkeypatch, small, serve):
