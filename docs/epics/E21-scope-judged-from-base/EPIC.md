@@ -1,6 +1,6 @@
 # E21: scope.json is judged from the base: stricter volatility, wider scope, base verbosity
 
-Status: draft · Owner: Kaan
+Status: ratified · Owner: Kaan
 
 W-row: W0-7 in `docs/state/WORK-ITEMS.md` · Branch: `E21-scope-judged-from-base`
 
@@ -86,7 +86,19 @@ This Epic's own:
 
 ## Review
 
-Not reviewed again yet: the revision answers the fourth review's two findings; a new design reviewer writes RATIFY or REVISE here.
+Fifth review:
+
+RATIFY · design-reviewer at 6f81297 · 2026-12-08
+
+Method: `git diff e7b9d36 6f81297` changes only this EPIC.md (the paragraph above step 1, step 5's spec files, this section); DESIGN.md, the code, the tests and every cited doc are as the fourth review read them (local `main` = `da5f46e`). RULED/W0-7, E21-a, E21-b, E21-c and E21-d read again. The filled-copy check prints nothing for both files. Premises re-read: `check.py:83` (`BASE_FILES = ("ownership.json",)`), `:590` (`_scope_rule`'s message), `cli.py:48` (`--base` "to judge ownership from"), `test_cli.py:1456`, `specifications.md:154-157`, `:231`, `:326-327`, `:550`; INV-2 still holds "Still open for `scope.json`: steps 8.4 and 8.6" (`INVARIANTS.md:17`), so step 5's Check and Done 8 fail before the build, as they should. `--collect-only` at HEAD: steps 1 to 3 select nothing, step 4 selects only test 1456. Done 6 at HEAD: 43 passed, none skipped. `OPEN-DECISIONS.md` has no E21 row. Steps 1 to 4 were not prototyped again: their text and the code are unchanged since the fourth review's prototype (counts 2, 2, 3, 5; Done 5 11 passed).
+
+- The fourth review's first finding is answered: step 5 names the INVALID_MODELS row at about `:550`, which still reads "or the ownership.json at the base does" (`specifications.md:550`; RULED/E21-b).
+- The fourth review's second finding is answered: the paragraph above step 1 now lists three comparisons and their files, matching steps 3 and 4 and RULED/E21-c and E21-d: (1) the head's scope at the head's level against the head's models, (2) the union at the head's level against the head's models when `include` or `exclude` differ, (3) the union at the base's level against the base's `structural.json` when the level drops. Worked through for Q1's case (narrow `exclude`, lower the level, update): (3) finds nothing for the folder, since the base's model holds it; (2) lists it ADDED against the updated head model, so red, as Q1 and W0-7 require.
+- For the builder, not blocking: DESIGN.md's merge sentence says "sorted by id then change"; the EPIC's rule adds the file and kind tie-break, so follow the EPIC. A push that widens `include` and lowers the level in one push is red by comparison (3) even after `update`, since the base's model lacks the newly included files; that is E21-a read literally and fits step 4's help text ("lower the level in its own pull request"); the Scope paragraph in step 5 may say so. The fourth review's builder notes still apply (stage only T03's hunks of `threat-model.md` and only the W0-7 row of `WORK-ITEMS.md`, both of which carry uncommitted edits; `_base_model` runs `_scope_rule` and the element rule on the base copies).
+
+Needs a row in `docs/decisions/OPEN-DECISIONS.md`: none. Every open question has a sourced answer.
+
+Fifth review above; earlier reviews below.
 
 Fourth review:
 
