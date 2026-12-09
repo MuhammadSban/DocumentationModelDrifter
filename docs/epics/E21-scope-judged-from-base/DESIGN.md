@@ -6,7 +6,7 @@ Epic: `docs/epics/E21-scope-judged-from-base/EPIC.md`
 
 No part, module or import changes: everything stays inside `drifter.check`, which both ways in share (`docs/diagrams/data-flow.md`). `read_sources` reads `scope.json` at the base the way step 3.2 reads `ownership.json` there: one tree listing, and a blob only when the push changed the file (`_base_models`). The base copy is validated as the head's is, and a broken one is no verdict, naming the base (E21-b, as OWN-1). The base's scope then reaches three places, one per key of W0-7:
 
-- `include` and `exclude`: `read_sources` reads every file in scope at the base or at the head (D8.2 = a, the wider scope).
+- `include` and `exclude`: when they differ, `read_sources` also reads every file in scope at the base, and the code under the union of both scopes is compared with the head's models as well as the code under the head's own scope (D8.2 = a; E21-d). Where two comparisons run, their differences are merged, an identical one kept once, sorted by id then change (INV-1).
 - `volatility`: `within_tolerance` judges with the smaller tolerance of base and head (D8.2 = a). It decides only `drifter check`'s exit code; `aligned` stays strict (VOL-1).
 - `verbosity`: when the head's level is below the base's, the structural model is regenerated at the base's level and compared with `structural.json` at the base, read only then, as well as at the head's level against the head's (D8.3 = b as amended by E21-a; E21-c).
 
