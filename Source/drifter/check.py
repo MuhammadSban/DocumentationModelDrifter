@@ -95,6 +95,9 @@ class Sources:
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
     base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
+    # the files in scope at the base or at the head, read only when the base's and the head's include
+    # or exclude differ, so a narrowed scope cannot hide drift in the same push (W0-7, D8.2 = a)
+    wide_files: dict[str, str] | None = None
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -208,10 +211,23 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
     try:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing
-        fresh = generate_one(name, sources.files, verbosity_of(sources.models["scope.json"]))
+        level = verbosity_of(sources.models["scope.json"])
+        found = differences(generate_one(name, sources.files, level), sources.models[f"{name}.json"])
+        if sources.wide_files is None:
+            return found
+        # the code under the wider scope too, against the same models; the head's own scope above
+        # still catches a scope narrowed without regenerating (E21-d)
+        found += differences(generate_one(name, sources.wide_files, level), sources.models[f"{name}.json"])
     except ParseFailed as exc:
         raise DriftError(exc.code, str(exc)) from None
-    return differences(fresh, sources.models[f"{name}.json"])
+    return merged(found)
+
+
+def merged(found: list[dict]) -> list[dict]:
+    # joins the differences of two comparisons: an identical one kept once, sorted by id, then
+    # change, file and kind, so the answer stays byte-identical run to run (INV-1)
+    unique = {(d["id"], d["change"], d["file"], d["kind"]): d for d in found}
+    return [unique[key] for key in sorted(unique)]
 
 
 def differences(fresh: dict, committed: dict) -> list[dict]:
@@ -372,8 +388,23 @@ def read_sources(reader: Reader) -> Sources:
         _element_rule(f"models/{name}", models[name])
     _scope_rule(models["scope.json"])
     base_models = _base_models(reader, tree, models)
-    files = _read_files(reader, in_scope(sorted(tree), models["scope.json"]))
-    return Sources(files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models)
+    paths = in_scope(sorted(tree), models["scope.json"])
+    wide = sorted(set(paths) | set(in_scope(sorted(tree), base_models["scope.json"])))
+    if _patterns(base_models["scope.json"]) == _patterns(models["scope.json"]) or wide == paths:
+        files, wide_files = _read_files(reader, paths), None
+    else:
+        # one read of the wider set: a file only the base's scope keeps must parse too (spec 3.2)
+        wide_files = _read_files(reader, wide)
+        files = {path: wide_files[path] for path in paths}
+    return Sources(
+        files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models,
+        wide_files=wide_files,
+    )
+
+
+def _patterns(scope: dict) -> tuple:
+    # the include and exclude a scope declares, each falling back to the default as in_scope does
+    return (scope.get("include", DEFAULT_SCOPE["include"]), scope.get("exclude", DEFAULT_SCOPE["exclude"]))
 
 
 def _base_models(reader: Reader, tree: dict[str, str], models: dict[str, dict]) -> dict[str, dict]:

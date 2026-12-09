@@ -701,6 +701,61 @@ def test_a_commit_that_only_raises_volatility_exits_0(tmp_path, monkeypatch, cap
     assert json.loads(out)["within_tolerance"] is True
 
 
+VENDORED = {**CODE, "vendor/lib.py": "def helper():\n    return 1\n"}
+NARROWED = {**SCOPE, "exclude": ["tests/**", "vendor/**"]}
+
+
+def test_narrowing_the_scope_without_update_is_red(tmp_path, monkeypatch, capsysbinary):
+    # editing the scope without regenerating the models is drift by itself (spec, Scope): the head's
+    # code under the head's own scope is still compared with the head's models (E21-d). A guard:
+    # green before and after.
+    repo = _repo(tmp_path, VENDORED)
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "exclude vendor")
+
+    code, out = _check(repo, monkeypatch, capsysbinary)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert structural and all(d["change"] == "REMOVED" and d["file"] == "vendor/lib.py" for d in structural)
+
+
+def test_excluding_a_folder_in_the_same_push_as_drift_there_is_red(tmp_path, monkeypatch, capsysbinary):
+    # gap G4 for exclude: the push excludes a folder, regenerates, then drifts in it. Judged from the
+    # push's base, every file in scope at the base or at the head is checked (W0-7, D8.2 = a)
+    repo = _repo(tmp_path, VENDORED)
+    base = _sha(repo)
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "exclude vendor")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate")
+    (repo / "vendor/lib.py").write_bytes((VENDORED["vendor/lib.py"] + "\n\ndef hidden():\n    return 2\n").encode())
+    _commit(repo, "drift where the check no longer looks")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    structural = json.loads(out)["structural"]
+    assert code == 1
+    assert any(d["change"] == "ADDED" and d["file"] == "vendor/lib.py" for d in structural)
+
+
+def test_excluding_an_unparseable_file_in_the_push_is_no_verdict(tmp_path, monkeypatch, capsysbinary):
+    # a file the push adds and excludes is still in scope at the base, so it must parse: no verdict
+    # otherwise, as for any in-scope file (spec 3.2; W0-7, D8.2 = a)
+    repo = _repo(tmp_path, CODE)
+    base = _sha(repo)
+    (repo / "vendor").mkdir()
+    (repo / "vendor/bad.py").write_bytes(b"def (:\n")
+    (repo / "models/scope.json").write_bytes(write_model(NARROWED).encode())
+    _commit(repo, "add and exclude vendor")
+    _run(repo, monkeypatch, capsysbinary, "update")
+    _commit(repo, "regenerate")
+
+    code, out = _check(repo, monkeypatch, capsysbinary, "--base", base)
+
+    assert (code, json.loads(out)["drift_error"]["code"]) == (2, "PARSE_FAILED")
+
+
 # ------------------------------------------------- who may change ownership.json (OWN-4, OWN-6, OWN-7)
 
 # the base rules most tests below start from: the admin rule names ana as the rules admin, and
