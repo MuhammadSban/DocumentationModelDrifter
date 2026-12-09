@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import subprocess
 import sys
@@ -192,8 +193,14 @@ def _write(models: Path, texts: dict[str, str]) -> None:
 
 def _print(body: dict) -> None:
     # writes canonical JSON as UTF-8 bytes, so Windows adds no carriage returns
-    sys.stdout.buffer.write(write_model(body).encode("utf-8"))
-    sys.stdout.buffer.flush()
+    try:
+        sys.stdout.buffer.write(write_model(body).encode("utf-8"))
+        sys.stdout.buffer.flush()
+    except OSError as exc:
+        # raises BrokenPipeError for Windows' EINVAL on a pipe with no reader, as other systems do
+        if sys.platform == "win32" and exc.errno == errno.EINVAL:
+            raise BrokenPipeError(errno.EPIPE, "Broken pipe") from exc
+        raise
 
 
 if __name__ == "__main__":

@@ -14,7 +14,12 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # runs the tests on three OSes, so the fixed-byte golden files show the output is the same on each (REQ-07, AC-10)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       # pins each action by commit SHA (threat T24), the release tag in the comment
@@ -26,6 +31,7 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       # audits both locks for known vulnerabilities, reports on push and pull request, fails the job only on the weekly run
       - name: pip-audit
+        if: runner.os == 'Linux'
         continue-on-error: ${{ github.event_name != 'schedule' }}
         run: |
           status=0
@@ -53,8 +59,11 @@ jobs:
           EOF
           exit $status
       - run: pytest
+      # lints once, on Linux, since neither lint depends on the OS
       - run: ruff check
+        if: runner.os == 'Linux'
       # checks imports against .importlinter, the module map in docs/diagrams/dependency.md
       - run: lint-imports
+        if: runner.os == 'Linux'
         env:
           PYTHONPATH: Source
