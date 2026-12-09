@@ -71,6 +71,12 @@ What to do when the hosted service fails.
 
 - `operations/runbook.md` — the runbook, one page: when the hosted service stops serving, roll back in Railway, what a rollback costs, and the incident notes appended after each one. Read it when `/system/health` does not answer or checks keep timing out.
 
+## releases/
+
+One file per tagged release.
+
+- `releases/v1.2.0.md` — the release notes of v1.2.0, the first tagged release: how to install it, what it holds and its known limits. Read it before telling an adopter what the release does or does not promise. The root `README.md`, section "Adopt the check", holds the short adopter instructions (REL-2).
+
 ## decisions/
 
 Calls that are not an agent's to make.

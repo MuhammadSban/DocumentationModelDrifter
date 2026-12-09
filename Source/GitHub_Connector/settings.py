@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # anchors defaults to the repo, the app runs from Source/ so CWD cannot be trusted
 REPO_ROOT = Path(__file__).resolve().parents[2]
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def build_label() -> str:

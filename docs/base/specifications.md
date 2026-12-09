@@ -629,8 +629,10 @@ Requirement coverage: REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-07.
 
 Capability: the check runs on every push and pull request, and its answer can be found later.
 
-Artifacts: a tagged release that installs with pip and the reusable workflow at that tag; answers
-saved as workflow artifacts; the advisory-first rollout (REQ-03).
+Artifacts: the tagged release v1.2.0 (REL-1), which installs with pip, and the reusable workflow at
+that tag; answers saved as workflow artifacts; the advisory-first rollout (REQ-03), which the adopt
+section of the root README states (REL-2); the release notes, docs/releases/v1.2.0.md, with the
+release's known limits.
 
 Uncertainty reduced: the whole loop works end to end without the tool ever writing to a repository.
 
