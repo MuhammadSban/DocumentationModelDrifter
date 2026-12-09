@@ -62,7 +62,7 @@ build_fixtures() {
 start_container() {
   # starts a fresh container on the internal network, prints its address once health answers
   local name="$1"
-  docker run -d --name "$name" --network "$NET" --tmpfs /app/runs \
+  docker run -d --name "$name" --network "$NET" --tmpfs /app/runs:uid=10001,gid=10001,mode=0700 \
     --mount "type=bind,src=$WORK/remotes,dst=/remotes,readonly" \
     -e DRIFTER_REMOTE_BASE_URL=file:///remotes/ \
     "$IMAGE" >/dev/null
