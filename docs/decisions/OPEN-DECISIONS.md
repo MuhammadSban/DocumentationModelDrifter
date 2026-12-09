@@ -16,6 +16,15 @@ Found while committing the threat model (build order step 7.1). Detail: `diagram
 |---|---|---|---|---|---|
 | D7.3 | Which limits bound what a check reads into memory (T04), and which code does a refusal for the total carry? | a: a per-file cap only. b: also a cap on total in-scope bytes, reported as `FILE_TOO_LARGE` with a new message; this needs a wording note in `contract/pod-contract.md` §9, because `contract/pod-contract.openapi.yml` describes the code as "an in-scope file is over 1 MB". c, a new no-verdict code, is out: the human ruled it out on 2026-12-06. The human decides between a and b when step 7.11 is planned, after its measurement. | none yet | build order step 7.11 | 2026-12-06 |
 
+## The reusable workflow
+
+Found by the design review of Epic E24 (build order step 4.2) at `ed67aad`. Detail: `epics/E24-reusable-workflow/EPIC.md`, Review.
+
+| ID | Question | Options + recommendation | Epic | Blocks | Since |
+|---|---|---|---|---|---|
+| E24-a | When `drifter.yml` cannot get a base (ACT-2: the `before` commit cannot be fetched, or the push deleted the branch), no check runs and there is no answer. What does the run's artifact hold? The contract's four `drift_error` codes do not fit (`Source/drifter/report.py:33`), `COMMIT_NOT_FOUND` is the hosted 404 code, and CLI-1 forbids a new code. | a: an empty answer file, the same ending as a crash of `drifter check` (CLI-1, `diagrams/behavior.md:126`): the report gives no verdict, exit 2, and an empty artifact is kept; the reason is in the log and the job summary. b: no artifact in this ending; this narrows AC-06 ("each Action run also uploads its answer", `base/specifications.md:426`) for it. c: a file in a new shape holding the reason, which no reader knows. Recommended: a. The human answered a on 2026-12-09; it waits to be filed under `RULED/`. | E24 | E24 steps 1 and 3 | 2026-12-09 |
+| E24-b | What base does `drifter.yml` use for a push that creates the default branch itself, as a new repository's first push, where `before` is all zeros and there is no split point? ACT-2 rules only a branch that split from the default branch; OWN-2 says a root commit is judged with its own `ownership.json` and forecloses no verdict for it. Found by the review of `d68c719`. | a: base = head: no commit's ownership is judged on that push, the models are still compared. b: if the head is a root commit, no `--base`, so the CLI judges it with its own `ownership.json` (OWN-2); otherwise the base is the head's root commit, so every pushed commit but the root is judged. c: no verdict, red. Recommended: b. The human answered b on 2026-12-09; it waits to be filed under `RULED/`. | E24 | E24 step 1 | 2026-12-09 |
+
 ## Not yet in a wave
 
 Detail for each: `state/WORK-ITEMS.md`, "Not yet discussed".
