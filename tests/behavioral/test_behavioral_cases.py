@@ -1,4 +1,5 @@
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -106,3 +107,96 @@ def test_rebinding_the_dictionary_invalidates_its_guard():
 def test_rebinding_self_invalidates_its_guard():
     body = "if self.status == 'open':\n    self = None\n    self.status = 'paid'\n"
     assert mine(body, method=True)["transitions"] == []
+
+
+def state_changes(model):
+    values = {state["id"]: state["value"] for state in model["states"]}
+    return [(values[edge["source"]], values[edge["target"]]) for edge in model["transitions"]]
+
+
+def test_model_includes_both_steps_of_the_tester_session():
+    path = "Source/Tester/api.py"
+    source = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+    model = generate_behavioral({path: source})
+    assert set(state_changes(model)) == {("ready", "running"), ("running", "done")}
+    assert len(model["transitions"]) == 2
+    assert {state["value"] for state in model["states"]} == {"ready", "running", "done"}
+
+
+@pytest.mark.parametrize("call,expected", [
+    ("work(session['items'])", {("running", "failed"), ("running", "done")}),
+    ("work(session)", set()),
+])
+def test_try_paths_keep_a_state_only_when_its_slot_is_unexposed(call, expected):
+    model = mine(
+        "if session['state'] != 'ready':\n"
+        "    return\n"
+        "session['state'] = 'running'\n"
+        "try:\n"
+        f"    result = {call}\n"
+        "except ValueError:\n"
+        "    session['state'] = 'failed'\n"
+        "    return\n"
+        "session.update(result=result, state='done')\n"
+    )
+    assert set(state_changes(model)) == {("ready", "running")} | expected
+
+
+def test_hosted_analysis_enum_transition_keeps_the_limit_guard():
+    root = Path(__file__).resolve().parents[2]
+    paths = ("Source/GitHub_Connector/analysis.py", "Source/GitHub_Connector/schemas.py")
+    model = generate_behavioral({path: (root / path).read_text(encoding="utf-8") for path in paths})
+    assert state_changes(model) == [("SUCCESS", "ERROR")]
+    assert {state["variable"] for state in model["states"]} == {"status"}
+    edge, = model["transitions"]
+    assert edge["trigger"] == "Source.GitHub_Connector.analysis:_analyze"
+    assert edge["guard"] == "len(changes) > limit"
+
+
+ENUMS = """\
+from enum import Enum as Base
+
+class Status(str, Base):
+    READY = "ready"
+    DONE = "done"
+    COMPUTED = make()
+
+class Other(str, Base):
+    DONE = "done"
+"""
+
+
+@pytest.mark.parametrize("imports, enum_ref", [
+    ("from .enums import Status as Phase", "Phase"),
+    ("from . import enums as kinds", "kinds.Status"),
+    ("import pkg.enums", "pkg.enums.Status"),
+])
+def test_enum_initializers_resolve_imported_names(imports, enum_ref):
+    source = (
+        f"{imports}\n"
+        "def run(flag):\n"
+        f"    status: str = {enum_ref}.READY\n"
+        "    if flag:\n"
+        f"        status = {enum_ref}.DONE\n"
+    )
+    model = generate_behavioral({"src/pkg/enums.py": ENUMS, "src/pkg/flow.py": source})
+    assert state_changes(model) == [("ready", "done")]
+
+
+@pytest.mark.parametrize("parameters, between, guard, destination", [
+    ("flag", "", "flag", "Status.COMPUTED"),
+    ("flag", "", "flag", "Other.DONE"),
+    ("flag, Status", "", "flag", "Status.DONE"),
+    ("flag", "    status = fetch()\n", "flag", "Status.DONE"),
+    ("flag", "", "False", "Status.DONE"),
+])
+def test_enum_branch_rejects_uncertain_source_or_destination(parameters, between, guard, destination):
+    source = (
+        f"def run({parameters}):\n"
+        "    status = Status.READY\n"
+        f"{between}"
+        f"    if {guard}:\n"
+        f"        status = {destination}\n"
+    )
+    model = generate_behavioral({"flow.py": ENUMS + source})
+    assert model["states"] == model["transitions"] == []

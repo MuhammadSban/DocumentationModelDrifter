@@ -41,10 +41,10 @@ No other top-level keys. `states` and `transitions` are each sorted by `id`. [`S
 
 - `variable` is a local name (`status`), a direct `self` attribute (`self.status`), or a literal string-key access rooted in either (`session['state']`, `self.data['state']`). Dictionary keys are normalized with Python's `repr`, so changing quote style does not change an id.
 - `machine` groups states. For `self.<attr>` it is the class's structural id (`shop.orders:Order`), so every method of the class shares one machine. For a local name it is the function's structural id, so two functions never share states.
-- `value` is the string literal.
+- `value` is the literal string, including the underlying string of a recognized enum member.
 - `trigger` is the structural id of the function or method (`module:qualname`, as in `structure.md`).
 - `source` and `target` are state ids.
-- `guard` is `<variable> == <value>` with the value as Python's `repr` writes it, so `"paid" == self.status` reads `self.status == 'paid'`.
+- `guard` is the inferred state equality for a literal-state transition, such as `self.status == 'paid'`. A transition from an enum initializer uses the branch condition as normalized by Python's `ast.unparse`.
 - `file` is the path of the file the element comes from.
 
 ### Ids
@@ -54,7 +54,7 @@ The kind, a colon, then a compact JSON array of the identity parts (no spaces, n
 - state: `state:[file, machine, variable, value]`
 - transition: `transition:[file, trigger, source, target]`
 
-A value holding quotes or commas is escaped inside the array, so two different states never share an id. Ids hold no line numbers, so moving code or editing comments and whitespace changes nothing. The guard's value is the source state's value, so a changed guard changes the transition's id: it reads as one REMOVED and one ADDED transition, never MODIFIED.
+A value holding quotes or commas is escaped inside the array, so two different states never share an id. Ids hold no line numbers, so moving code or editing comments and whitespace changes nothing. Changing an endpoint gives a REMOVED and an ADDED transition. Changing only an enum branch's guard keeps the id and reports a MODIFIED transition.
 
 ### Mining rules
 
@@ -64,14 +64,16 @@ A value holding quotes or commas is escaped inside the array, so two different s
 4. In the branch's body, or after a recognized exit guard, find the first assignment (`=` with one target, or annotated `x: str = ...`) to the same variable, including one inside a `with` / `async with`. Skipped on the way: any constant on a line of its own (a docstring, `...`), `pass`, a bare annotation with no value (`x: str`), an unrelated local literal assignment, and a recognizable logging statement. Rebinding `self` or a dictionary containing the tracked key stops the search. Logging is recognized by conventional names: `print`, `log`, or logging methods on `logging`, `logger`, `log`, `self.logger`, or `self.log`; arguments containing a call, assignment expression, `await`, or `yield` stop the search. These names are an observational convention, not proof that a shadowed logger is pure. Other calls and statements stop the search. A string literal assigned gives the target state; any other value gives nothing.
 5. Each match gives one transition from the guard's value to the assigned value, and the two states it joins. A state exists only as the source or target of a transition.
 6. State rooted in `self` shares a class machine and gives nothing outside a class. Dictionary state rooted in a local belongs to that function; aliases between functions are not inferred.
+7. After a recognized exit guard and its first literal write, carry the known value forward through explicit writes and context-manager blocks. A simple `try` with exiting handlers can contribute handler transitions and a normal continuation for a local dictionary key. The `try` body may use other literal keys of the dictionary, while accessing the tracked key or passing the dictionary itself ends tracking. A call such as `session.update(report=report, state="done")` writes a tracked literal key when every keyword value is a plain name or literal. Equivalent transitions in the same function share one edge.
+8. Resolve explicitly imported Python `Enum` and `StrEnum` classes from in-scope source when their members have literal string values. Within one block, a local initialized with a known member, including through a flat tuple assignment, can supply the source of a direct `if` whose condition reads other values. A direct write to another member of the same enum supplies the target. Straight-line assignments to other locals preserve the initializer. Reassignment replaces or clears it, and the miner clears it at an unhandled statement or a block boundary. The initializer becomes a state when a transition uses it.
 
 ### Left out
 
 The miner does not see:
 
-- `else` branches (except an `else:` holding only an `if`, see rule 3), and conditions nested inside another condition, loop, or `try`;
+- `else` branches (except an `else:` holding only an `if`, see rule 3), conditions nested inside another condition or loop, and general exception handling beyond rule 7;
 - compound conditions (`and`, `or`, chained comparisons), `!=`, `in`, `match`;
-- Enum members and any value that is not a string literal (`State.PAID`, `make()`);
+- computed or unresolved state values such as `make()` and enum members declared with `auto()`;
 - aliases (`s = self.status`), computed dictionary keys, and attributes other than direct `self.<attr>`;
 - any function containing `global` or `nonlocal`;
 - a lone assignment with no recognized transition: its value is no state.
