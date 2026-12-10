@@ -363,6 +363,11 @@ class _Lower:
             if operator in ("===", "==", "!==", "!="):
                 return ast.Compare(left=self.expression(node.child_by_field_name("left")), ops=[ast.Eq() if operator in ("===", "==") else ast.NotEq()],
                                    comparators=[self.expression(node.child_by_field_name("right"))])
+            if operator == "&&":
+                return ast.BoolOp(op=ast.And(), values=[
+                    self.expression(node.child_by_field_name("left")),
+                    self.expression(node.child_by_field_name("right")),
+                ])
         if kind == "unary_expression" and _text(node.child_by_field_name("operator")) == "!":
             return ast.UnaryOp(op=ast.Not(), operand=self.expression(node.child_by_field_name("argument")))
         if kind == "call_expression":

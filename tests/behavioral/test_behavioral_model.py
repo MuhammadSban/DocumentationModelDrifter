@@ -196,12 +196,12 @@ def test_punctuation_and_non_ascii_values_are_kept_inside_the_id():
 @pytest.mark.parametrize("source", [
     "def f(s):\n    if s == 'a':\n        pass\n    else:\n        s = 'b'\n",
     "def f(s):\n    if s != 'z':\n        if s == 'a':\n            s = 'b'\n",
-    "def f(s, x):\n    if s == 'a' and x:\n        s = 'b'\n",
+    "def f(s, x):\n    if s == 'a' or x:\n        s = 'b'\n",
     "def f(s):\n    if s == 'a':\n        s = make()\n",
     "def f(s):\n    if s == State.A:\n        s = State.B\n",
     "def f(session):\n    if session.state == 'ready':\n        session.state = 'running'\n",
     "def f():\n    global s\n    if s == 'a':\n        s = 'b'\n",
     "def f(s):\n    def g():\n        nonlocal s\n    if s == 'a':\n        s = 'b'\n",
-], ids=["else", "nested", "compound", "non-literal", "enum", "local-attribute", "global", "nonlocal"])
+], ids=["else", "nested", "disjunction", "non-literal", "enum", "local-attribute", "global", "nonlocal"])
 def test_a_left_out_construct_gives_no_element(source):
     assert text({"m.py": source}) == EMPTY

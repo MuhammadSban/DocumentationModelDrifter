@@ -1,6 +1,6 @@
 # builds the behavioral model from supported source: string-valued states and transitions,
 # with the function or method that changes each state; reads syntax without running the code
-# models simple equality checks and exit guards, not general control flow or reachability
+# models literal state checks and exit guards, not general control flow or reachability
 
 from __future__ import annotations
 
@@ -27,6 +27,13 @@ def generate_behavioral(files: dict[str, str]) -> dict:
     transitions: dict[str, dict] = {}
     for path, tree in trees.items():
         _collect(tree.body, module_id(path), "", path, states, transitions, enums.get(path, {}))
+    for edge in transitions.values():
+        conditions = sorted(edge.pop("conditions", ()))
+        if conditions:
+            alternatives = " or ".join(conditions)
+            if len(conditions) > 1:
+                alternatives = f"({alternatives})"
+            edge["guard"] += f" and {alternatives}"
     return {
         "schema_version": SCHEMA_VERSION,
         "states": sorted(states.values(), key=lambda item: item["id"]),
@@ -307,26 +314,39 @@ def _exits(body, raises=True) -> bool:
 
 
 def _conditional(stmt, trigger, owner, path, states, transitions) -> None:
-    # adds transitions from direct if/elif checks, leaving nested and compound guards out
+    # adds transitions from direct if/elif checks, leaving nested checks out
     while True:
-        match = _guard(stmt.test)
+        match, condition = _branch_guard(stmt.test)
         if match:
-            _transition(match, stmt.body, trigger, owner, path, states, transitions)
+            _transition(match, stmt.body, trigger, owner, path, states, transitions, condition=condition)
         if len(stmt.orelse) != 1 or not isinstance(stmt.orelse[0], ast.If):
             return
         stmt = stmt.orelse[0]
 
 
+def _branch_guard(expr):
+    # reads a state equality with at most one additional named condition
+    if not isinstance(expr, ast.BoolOp):
+        return _guard(expr), None
+    if not isinstance(expr.op, ast.And) or len(expr.values) != 2:
+        return None, None
+    comparison, condition = expr.values
+    if isinstance(comparison, ast.Name):
+        comparison, condition = condition, comparison
+    if isinstance(condition, ast.Name):
+        return _guard(comparison), condition.id
+    return None, None
 
-def _transition(match, body, trigger, owner, path, states, transitions) -> None:
+
+def _transition(match, body, trigger, owner, path, states, transitions, *, condition=None) -> None:
     # reads the first write in an equality branch, preserving the existing branch rule
     variable, before = match
     after = _destination(body, variable)
     if after is not None:
-        _record(variable, before, after, trigger, owner, path, states, transitions)
+        _record(variable, before, after, trigger, owner, path, states, transitions, condition=condition)
 
 
-def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None) -> None:
+def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None, condition=None) -> None:
     # records one transition, equivalent paths share the same edge
     shared = variable.startswith(("self.", "self["))
     if shared and owner is None:
@@ -335,20 +355,27 @@ def _record(variable, before, after, trigger, owner, path, states, transitions, 
     source = _state(states, path, machine, variable, before)
     target = _state(states, path, machine, variable, after)
     key = _identity("transition", path, trigger, source, target)
-    transitions[key] = {
+    plain_guard = f"{variable} == {before!r}"
+    edge = {
         "file": path,
-        "guard": guard if guard is not None else f"{variable} == {before!r}",
+        "guard": guard if guard is not None else plain_guard,
         "id": key,
         "kind": "transition",
         "source": source,
         "target": target,
         "trigger": trigger,
     }
+    if condition is not None:
+        previous = transitions.get(key, {})
+        # keeps a plain equality, which already covers the additional condition
+        if previous.get("guard") == plain_guard and "conditions" not in previous:
+            return
+        edge["conditions"] = {condition, *previous.get("conditions", ())}
+    transitions[key] = edge
 
 
 def _guard(expr, negate=False):
-    # reads a check such as state == "pending" or "pending" == state; only one equality
-    # against a string literal counts, so Enum members and compound conditions are left out
+    # reads a single comparison between a variable and a string literal
     if negate and isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
         return _guard(expr.operand)
     if not isinstance(expr, ast.Compare) or len(expr.ops) != 1:
