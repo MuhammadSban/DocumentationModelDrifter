@@ -56,3 +56,6 @@ The human's rulings, word for word, one file each: `<id>-<slug>.md`, copied from
 | E19-b | A scope.json or ownership.json pattern is at most 4096 characters, else INVALID_MODELS; worst cases at the limit each under 1 s of CPU, so the matcher is the bit-row design | E19-b-pattern-limit-4096.md |
 | E19-c | T31's threat row drops the attack's exact inputs and points to tests/drifter/test_glob_cost.py; the measured times stay | E19-c-t31-inputs-in-the-test-only.md |
 | E19-d | An ordinary check stays under 1 s of CPU on fixed inputs (default_scope() with JavaScript, 200 literal rules, 5,000 paths); literal patterns match by string equality | E19-d-ordinary-check-under-1s.md |
+| E24-a | When drifter.yml cannot get a base, the run keeps an empty answer file: no verdict, exit 2, the reason in the log and the job summary | E24-a-no-base-keeps-an-empty-answer-file.md |
+| E24-b | A push that creates the default branch: a root commit head gets no --base (OWN-2); otherwise the base is the head's root commit | E24-b-base-for-a-first-push.md |
+| T6-1 | The tester follows contract section 6 in full at its run limit: stop at 570 s, read the system's report, answer 500; a small change, no contract edit | T6-1-tester-follows-section-6-at-its-run-limit.md |
