@@ -4,9 +4,9 @@
 def generate_behavioral(files: dict[str, str]) -> dict
 ```
 
-The function reads Python source code and returns the states a variable takes and the transitions between them. Like the structural generator it is pure: no git, network, clock or randomness, so the same files always give the same model.
+The function reads Python and JavaScript source code and returns the states a variable takes and the transitions between them. Like the structural generator it is pure: no git, network, clock or randomness, so the same files always give the same model.
 
-The JSON shape and existing identities stay at `schema_version` 1. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the existing output; `test_behavioral_cases.py` checks additional mining patterns. A change to the JSON shape or identity scheme bumps `schema_version` and needs new goldens. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
+The generator writes `schema_version` 1 for string-only output, including an empty model, and 2 when a state has a Boolean value. Readers accept both. The ID scheme preserves the JSON type of the value, so `true` and `"true"` are distinct and existing string IDs stay stable. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the v1 output. The Boolean reducer regression checks v2 against the schema, and the drift check compares both versions by element ID. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
 
 ## Input
 
@@ -45,7 +45,7 @@ No other top-level keys. `states` and `transitions` are each sorted by `id`. [`S
 
 - `variable` is a local name (`status`), a direct `self` attribute (`self.status`), or a literal string-key access rooted in either (`session['state']`, `self.data['state']`). Dictionary keys are normalized with Python's `repr`, so changing quote style does not change an id.
 - `machine` groups states. For `self.<attr>` it is the class's structural id (`shop.orders:Order`), so every method of the class shares one machine. For a local name it is the function's structural id, so two functions never share states.
-- `value` is the literal string, including the underlying string of a recognized enum member.
+- `value` is a literal string, including the underlying string of a recognized enum member, or a JSON Boolean in v2.
 - `trigger` is the structural id of the function or method (`module:qualname`, as in `structure.md`).
 - `source` and `target` are state ids.
 - `guard` is the inferred state equality for a literal-state transition, such as `self.status == 'paid'`. A compound guard adds `and <name>` to that equality. When several routes produce the same transition, distinct additional names are sorted and joined by `or` in parentheses. A route that uses only the equality covers all the named alternatives. A transition from an enum initializer uses the branch condition as normalized by Python's `ast.unparse`.
@@ -70,6 +70,8 @@ A value holding quotes or commas is escaped inside the array, so two different s
 6. State rooted in `self` shares a class machine and gives nothing outside a class. Dictionary state rooted in a local belongs to that function; aliases between functions are not inferred.
 7. After a recognized exit guard and its first literal write, carry the known value forward through explicit writes and context-manager blocks. A simple `try` with exiting handlers can contribute handler transitions and a normal continuation for a local dictionary key. The `try` body may use other literal keys of the dictionary, while accessing the tracked key or passing the dictionary itself ends tracking. A call such as `session.update(report=report, state="done")` writes a tracked literal key when every keyword value is a plain name or literal. Equivalent transitions in the same function share one edge.
 8. Resolve explicitly imported Python `Enum` and `StrEnum` classes from in-scope source when their members have literal string values. Within one block, a local initialized with a known member, including through a flat tuple assignment, can supply the source of a direct `if` whose condition reads other values. A direct write to another member of the same enum supplies the target. Straight-line assignments to other locals preserve the initializer. Reassignment replaces or clears it, and the miner clears it at an unhandled statement or a block boundary. The initializer becomes a state when a transition uses it.
+
+9. For a JavaScript module-level `const` arrow reducer with a literal default object as its first parameter, read a direct switch on the second parameter's `.type`. Each named case must return an object that spreads the current state first and then gives static fields. The final default returns the current state. For each Boolean field in the initializer, a case can preserve it or assign a Boolean literal. An unresolved write excludes that field. Assume plain data, distinct case constants, and that each dispatch feeds the previous result back to the reducer. A literal destination can be reached from the initializer, so report its edges from other reachable values. The guard identifies the action, joining alternative actions with `||` if they give the same edge.
 
 ### Left out
 

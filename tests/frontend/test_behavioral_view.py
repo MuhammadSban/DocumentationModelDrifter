@@ -80,6 +80,19 @@ def run(changes, limit):
     assert ": run [len(changes) > limit]" in source
 
 
+def test_boolean_states_are_drawn_with_the_action_guard():
+    model = generate_behavioral({"feed.js": """const feed = (state = { loading: false }, action) => {
+      switch (action.type) {
+        case LOAD: return { ...state, loading: true }
+        default: return state
+      }
+    }"""})
+    source = diagrams(_behavioral(behavioral_from_dict(model, BEHAVIORAL_FILE)))[0]
+    assert 'state "false"' in source
+    assert 'state "true"' in source
+    assert ": feed [action.type === LOAD]" in source
+
+
 def test_no_start_marker_is_invented_for_a_state_nothing_arrives_at():
     # skips the entry marker, the graph represents transitions rather than designated start states
     source = diagrams(panel(ORDER))[0]

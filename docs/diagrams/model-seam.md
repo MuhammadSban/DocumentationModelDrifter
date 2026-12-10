@@ -17,7 +17,7 @@ Each model's generator and schema decide everything inside that model: kinds, id
 
 ## The element rule (structural and behavioral)
 
-`common.parse_files` dispatches by source extension. Python uses `ast`; JavaScript uses `javascript_model` with pinned Tree-sitter and is lowered into the syntax subset the existing generators consume. The internal AST is never compiled or executed. JavaScript module IDs start with `./` and retain the repository path and extension, keeping them disjoint from Python's slash-free dotted IDs. Source `file` paths remain unchanged. The public generator inputs, element rule and JSON schemas stay the same.
+`common.parse_files` dispatches by source extension. Python uses `ast`; JavaScript uses `javascript_model` with pinned Tree-sitter and is lowered into the syntax subset the existing generators consume. The internal AST is never compiled or executed. JavaScript module IDs start with `./` and retain the repository path and extension, keeping them disjoint from Python's slash-free dotted IDs. Source `file` paths remain unchanged. The behavioral generator writes a version 2 model when it finds Boolean states. Both behavioral versions follow the same element rule.
 
 Every top-level list in a model file holds elements. Each element has a unique `id` (unique in the whole model), a `kind` and the in-scope `file` it comes from; every other field is an attribute. Values that are not lists, such as `schema_version`, are not elements and are not diffed.
 

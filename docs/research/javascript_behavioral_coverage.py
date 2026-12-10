@@ -23,19 +23,21 @@ class Workflow:
     commit: str
     path: str
     variables: tuple[str, ...]
-    expected: frozenset[tuple[str, str]]
+    expected: frozenset[tuple[str | bool, str | bool]]
 
+
+REDUX = Workflow(
+    "Redux async posts reducer",
+    "reduxjs/redux",
+    "f4b3ab9ac5370c5520d08383c5fc88e1e1c64587",
+    "examples/async/src/reducers/index.js",
+    ("state['isFetching']",),
+    # reads REQUEST_POSTS and RECEIVE_POSTS, reducer lines 27 to 39
+    frozenset({(False, True), (True, False)}),
+)
 
 WORKFLOWS = (
-    Workflow(
-        "Redux async posts reducer",
-        "reduxjs/redux",
-        "f4b3ab9ac5370c5520d08383c5fc88e1e1c64587",
-        "examples/async/src/reducers/index.js",
-        ("state['isFetching']",),
-        # reads REQUEST_POSTS and RECEIVE_POSTS, reducer lines 27 to 39
-        frozenset({("false", "true"), ("true", "false")}),
-    ),
+    REDUX,
     Workflow(
         "p-cancelable promise",
         "sindresorhus/p-cancelable",
@@ -90,7 +92,8 @@ def main() -> None:
         print(f"  {len(set(values.values()))} scored states, {len(found)} found, {len(missed)} missed, {len(extra)} extra")
         for label, edges in (("found", found), ("missed", missed), ("extra", extra)):
             if edges:
-                print(f"  {label}: {', '.join(f'{start} -> {end}' for start, end in sorted(edges))}")
+                labels = sorted(f"{start!r} -> {end!r}" for start, end in edges)
+                print(f"  {label}: {', '.join(labels)}")
     print(f"Total: {found_total}/{expected_total} expected transitions found, {extra_total} extra")
 
 

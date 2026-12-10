@@ -1,4 +1,4 @@
-# builds the behavioral model from supported source: string-valued states and transitions,
+# builds the behavioral model from supported source: literal states and transitions,
 # with the function or method that changes each state; reads syntax without running the code
 # models literal state checks and exit guards, not general control flow or reachability
 
@@ -12,6 +12,7 @@ from models.common import parse_files
 from models.structural_model import _absolute, _imported, _package, module_id
 
 SCHEMA_VERSION = 1
+BOOLEAN_SCHEMA_VERSION = 2
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 CONTEXTS = (ast.With, ast.AsyncWith)
 EXITS = (ast.Return, ast.Raise, ast.Break, ast.Continue)
@@ -34,8 +35,9 @@ def generate_behavioral(files: dict[str, str]) -> dict:
             if len(conditions) > 1:
                 alternatives = f"({alternatives})"
             edge["guard"] += f" and {alternatives}"
+    has_booleans = any(isinstance(state["value"], bool) for state in states.values())
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": BOOLEAN_SCHEMA_VERSION if has_booleans else SCHEMA_VERSION,
         "states": sorted(states.values(), key=lambda item: item["id"]),
         "transitions": sorted(transitions.values(), key=lambda item: item["id"]),
     }
@@ -159,6 +161,29 @@ def _collect(body, mod, prefix, path, states, transitions, enum_types) -> None:
             shadowed.update(local for item in stmt.body for local in _bound_names(item))
             visible = {name: enum for name, enum in visible.items() if name.split(".")[0] not in shadowed}
         _scan(stmt.body, trigger, owner, path, states, transitions, enum_types=visible)
+        reducer = getattr(stmt, "javascript_reducer", None)
+        if reducer is not None:
+            _reducer_transitions(reducer, trigger, path, states, transitions)
+
+
+def _reducer_transitions(reducer, trigger, path, states, transitions) -> None:
+    state, action, initial, cases = reducer
+    writes_by_field = {field: {} for field in initial}
+    for label, fields in sorted(cases.items()):
+        for field, value in fields.items():
+            if field in writes_by_field:
+                writes_by_field[field][label] = value
+    for field, start in initial.items():
+        writes = writes_by_field[field]
+        if None in writes.values() or (not start) not in writes.values():
+            continue
+        # Either value is reachable, group the actions that give each destination.
+        variable = f"{state}[{field!r}]"
+        for end in (False, True):
+            guards = [f"{action}.type === {label}" for label, value in writes.items() if value == end]
+            if guards:
+                _record(variable, not end, end, trigger, None, path, states, transitions,
+                        guard=" || ".join(guards), machine=trigger)
 
 
 def _scan(body, trigger, owner, path, states, transitions, known=None, *, enum_types=None):
@@ -346,12 +371,13 @@ def _transition(match, body, trigger, owner, path, states, transitions, *, condi
         _record(variable, before, after, trigger, owner, path, states, transitions, condition=condition)
 
 
-def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None, condition=None) -> None:
+def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None, condition=None,
+            machine=None) -> None:
     # records one transition, equivalent paths share the same edge
-    shared = variable.startswith(("self.", "self["))
-    if shared and owner is None:
+    if machine is None:
+        machine = owner if variable.startswith(("self.", "self[")) else trigger
+    if machine is None:
         return
-    machine = owner if shared else trigger
     source = _state(states, path, machine, variable, before)
     target = _state(states, path, machine, variable, after)
     key = _identity("transition", path, trigger, source, target)

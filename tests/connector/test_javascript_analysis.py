@@ -108,6 +108,34 @@ def test_javascript_behavioral_drift_is_reported(served):
     assert {d["change"] for d in drift["behavioral"]} == {"ADDED", "REMOVED"}
 
 
+def test_boolean_reducer_drift_against_a_v1_baseline(served):
+    reader, client = served
+    source = """const feed = (state = { loading: false }, action) => {
+      switch (action.type) {
+        case LOAD: return { ...state, loading: true }
+        case LOADED: return { ...state, loading: false }
+        default: return state
+      }
+    }"""
+    reader.files["src/feed.js"] = source.replace("loading: true", "loading: false").encode()
+    reader.commit_models()
+    assert json.loads(reader.files["models/behavioral.json"])["schema_version"] == 1
+
+    reader.files["src/feed.js"] = source.encode()
+    generated = client.post("/system/generate", json=REQUEST).json()["files"]
+    assert json.loads(generated["behavioral.json"])["schema_version"] == 2
+    drift = client.post("/system/analyze", json=REQUEST).json()["drift"]
+    assert drift["structural"] == drift["ownership"] == []
+    assert [(diff["change"], diff["kind"]) for diff in drift["behavioral"]] == [
+        ("ADDED", "state"), ("ADDED", "state"), ("ADDED", "transition"), ("ADDED", "transition"),
+    ]
+
+    reader.commit_models()
+    response = client.post("/system/analyze", json=REQUEST).json()
+    assert response["drift_error"] is None
+    assert response["drift"]["aligned"] is True
+
+
 def test_javascript_changes_are_judged_by_existing_ownership_rules(served):
     reader, client = served
     reader.commit_models()
