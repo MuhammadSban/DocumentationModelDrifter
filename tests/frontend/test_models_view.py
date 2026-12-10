@@ -553,3 +553,57 @@ def test_a_scope_json_of_exactly_the_limit_renders(view, reads):
     assert "<b>1</b> module" in response.text
     # the committed scope is read and used: README.md's rule is trimmed from the panel
     assert "<b>1</b> outside" in _panel(response.text, "Ownership")
+
+
+# --- a /models file that is present but broken is an error the page names (PAGE-1)
+
+def test_an_ownership_json_that_is_not_json_is_an_error_in_its_panel(view):
+    response = view({**CODE, "models/scope.json": write_model(SCOPE),
+                     "models/ownership.json": '{"rules": [\n  {"owners": ["zoe@x.com"]\n'})
+
+    assert response.status_code == 200
+    assert "models/ownership.json is not valid JSON (line 3)" in _panel(response.text, "Ownership")
+    # the file is present, so the page does not mine a proposal as if it had none
+    assert "it has committed no" not in response.text
+    assert "ana@x.com" not in response.text
+    # the models that are fine are still drawn
+    assert "<b>1</b> module" in response.text
+
+
+def test_a_scope_json_that_is_not_json_is_an_error_naming_it(view):
+    response = view({**CODE, "models/scope.json": "{not json", "models/ownership.json": write_model(WIDE_RULES)})
+
+    assert response.status_code == 200
+    error = "models/scope.json is not valid JSON (line 1)"
+    assert error in _panel(response.text, "Structural")
+    assert error in _panel(response.text, "Behavioral")
+    # ownership is still drawn, untrimmed: no scope is guessed, as for a scope.json over the limit
+    ownership = _panel(response.text, "Ownership")
+    assert "zoe@x.com" in ownership
+    assert "<b>2</b> paths" in ownership
+
+
+def test_a_model_file_that_is_not_utf8_is_an_error_naming_it(tmp_path):
+    from Frontend import model_drift
+
+    class Reader:
+        # serves one commit whose ownership.json is bytes that are not UTF-8
+        def tree_at(self, commit):
+            return {"models/ownership.json": "sha"}
+
+        def sizes(self, paths, commit):
+            return {path: 2 for path in paths}
+
+        def read(self, paths, commit):
+            return {path: b"\xff\xfe" for path in paths}
+
+    found, errors = model_drift.committed(Reader(), "a" * 40)
+    assert found == {}
+    assert errors == {"ownership.json": "models/ownership.json is not UTF-8"}
+
+
+def test_a_missing_model_file_stays_no_error(view):
+    response = view({**CODE, "models/scope.json": write_model(SCOPE)})
+
+    assert response.status_code == 200
+    assert "Error:" not in response.text

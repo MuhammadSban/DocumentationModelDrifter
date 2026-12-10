@@ -36,14 +36,26 @@ class SnapshotFailed(Exception):
     pass
 
 
-class FileTooLarge(SnapshotFailed):
-    # reports a file over the check's limit, which the page names where the model would be (PAGE-1)
+class FileRefused(SnapshotFailed):
+    # reports a file the page names where the model would be, not drawing from it (PAGE-1)
+    pass
+
+
+class FileTooLarge(FileRefused):
+    # reports a file over the check's limit
     pass
 
 
 def _too_large(path: str, size: int) -> str:
     # words a file over the check's limit as the check does (check._read_files)
     return f"{path} is {size} bytes, over 1 MB"
+
+
+def _broken(path: str, exc: ValueError) -> str:
+    # words a /models file that is present but cannot be parsed, as PAGE-1 showed it to the human
+    if isinstance(exc, json.JSONDecodeError):
+        return f"{path} is not valid JSON (line {exc.lineno})"
+    return f"{path} is not UTF-8"
 
 
 def _read(reader, paths: list[str], commit: str) -> dict[str, bytes]:
@@ -106,27 +118,28 @@ def drifted(previous: dict[str, dict], current: dict[str, dict], tolerance: int 
 
 def committed(reader, commit: str) -> tuple[dict[str, dict], dict[str, str]]:
     # reads whichever of the four model files the commit carries, so the page can show a
-    # committed ownership model beside the generated structural one; an unparseable file is left out.
-    # A file over the check's limit is not read: it is returned, by name, with the error naming it.
+    # committed ownership model beside the generated structural one. A file over the check's limit
+    # is not read, and one that cannot be parsed is not drawn: each is returned, by name, with the
+    # error naming it (PAGE-1). A missing file is no error.
     tree = reader.tree_at(commit)
     present = [f"models/{name}" for name in MODEL_FILES if f"models/{name}" in tree]
     if not present:
         return {}, {}
     sizes = reader.sizes(present, commit)
-    too_large = {
+    errors = {
         path.removeprefix("models/"): _too_large(path, sizes[path])
         for path in present
         if sizes[path] > MAX_FILE_BYTES
     }
-    present = [path for path in present if path.removeprefix("models/") not in too_large]
+    present = [path for path in present if path.removeprefix("models/") not in errors]
     raw = reader.read(present, commit) if present else {}
     found = {}
     for path in present:
         try:
             found[path.removeprefix("models/")] = json.loads(raw[path].decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            continue
-    return found, too_large
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            errors[path.removeprefix("models/")] = _broken(path, exc)
+    return found, errors
 
 
 def _scope(reader, tree: dict[str, str], commit: str) -> dict:
@@ -136,6 +149,7 @@ def _scope(reader, tree: dict[str, str], commit: str) -> dict:
         return default_scope(tree)
     try:
         scope = json.loads(_read(reader, [SCOPE_FILE], commit)[SCOPE_FILE].decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return DEFAULT_SCOPE
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        # names a scope.json that cannot be parsed, so no scope is guessed in its place (PAGE-1)
+        raise FileRefused(f"{commit[:7]}: {_broken(SCOPE_FILE, exc)}") from None
     return scope if isinstance(scope, dict) else DEFAULT_SCOPE
