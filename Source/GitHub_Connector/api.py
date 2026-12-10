@@ -190,10 +190,10 @@ def models_view(
     validate(AnalysisRequest(repository=repository, commit_id=commit_id))
     # takes a check slot like analyze, so the page cannot swamp real checks
     with slot_until(deadline), fetch(repository, commit_id, None, deadline) as cmp:
-        found, too_large = model_drift.committed(cmp, cmp.head)
+        found, refused = model_drift.committed(cmp, cmp.head)
         parsed = {name: model for name, model in found.items() if name in (OWNERSHIP_FILE, SCOPE_FILE)}
-        # names each file over the check's limit, drawn where its model would be (PAGE-1)
-        errors = {name: error for name, error in too_large.items() if name in (OWNERSHIP_FILE, SCOPE_FILE)}
+        # names each file over the check's limit or not parseable, drawn where its model would be (PAGE-1)
+        errors = {name: error for name, error in refused.items() if name in (OWNERSHIP_FILE, SCOPE_FILE)}
         # the repository's own ownership.json wins. Absent, ownership is mined from history as
         # drifter init proposes it, rather than the page reporting that it has none: most
         # repositories have committed no /models at all. The page says which of the two it shows.
@@ -226,7 +226,7 @@ def models_view(
                 changed = model_drift.drifted(
                     model_drift.snapshot(cmp, cmp.base, verbosity), fresh, tolerance
                 )
-        except model_drift.FileTooLarge as exc:
+        except model_drift.FileRefused as exc:
             note = str(exc)
             # names the file in the panels of the models the head could not regenerate (PAGE-1);
             # a base over the limit leaves the head's models drawn, and the note says why
