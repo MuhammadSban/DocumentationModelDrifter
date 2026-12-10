@@ -1,6 +1,6 @@
 # E08: Python and JavaScript extraction
 
-Status: ratified · Owner: Codex
+Status: closed · Owner: Barshan
 
 W-row: W5-3-JS in docs/state/WORK-ITEMS.md · Branch: E08-javascript-extraction
 
@@ -36,10 +36,10 @@ Apply the user's previously requested Python behavioral improvements and standal
 
 ## Done criteria
 
-Execution note: this Windows tool session cannot initialize the asyncio loopback socketpair or run the MSYS shell used by mock Git clones. Node and computer-use fallback transports disconnected. Local step checks therefore cover the available source, CLI, core and rendering tests; full HTTP/Git-clone integration and installation of the upstream dependency lock remain pending in CI. Cached parser versions match the declared pins. These execution limits do not waive Done criterion 5 or close the Epic.
+The original Windows verification covered source, CLI, core and rendering tests. The GitHub CI runs below later installed the locked dependencies and passed the regression suite, Ruff and import-linter.
 
-1. CI: gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion -> success. Pending until a separately authorized push; this local delivery does not close the Epic.
-2. Specification: git diff --stat origin/main...HEAD -- docs/base/specifications.md -> includes supported-language and default-scope changes.
+1. CI: the E08 branch head `ea0c960` passed [run 45108922556](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/45108922556). The PR #66 merge `0407ac8` passed [run 45109082399](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/45109082399).
+2. Specification: `git diff f0ca60d ea0c960 -- docs/base/specifications.md` includes the supported-language and default-scope changes. `f0ca60d` was the base of PR #66.
 3. Decisions: git grep -n E08 -- docs/decisions/OPEN-DECISIONS.md -> no matches.
 4. The human accepts; pending their review.
 5. Regression: python -m pytest -q -> all local tests pass.
