@@ -63,3 +63,22 @@ RATIFY — design-reviewer at a33883f — 2026-11-23
 - Repository premises hold: both generators consume parse_files, hosted paths delegate to the core, existing schemas permit the proposed IDs/kinds, and the dependency lock comes from requirements.in (Source/models/structural_model.py:81; Source/models/behavioral_model.py:20; Source/GitHub_Connector/analysis.py, generate and _drift; Source/models/structural.schema.json; Source/models/behavioral.schema.json; requirements.in:1).
 - The revised plan includes the parser node and premise in data-flow.md, resolving the original omission; existing module boundaries and the three-model seam remain the implementation constraints (DESIGN.md:11; docs/diagrams/data-flow.md:33 and :121; docs/diagrams/dependency.md; docs/invariants/INVARIANTS.md, INV-1 to INV-3).
 - The recorded user authorization covers this limited Python/JavaScript integration. Ownership self-grant and broad language-engine choices remain outside it; no question needs a new decision row. This verdict authorizes local implementation only and does not claim implementation checks or remote CI have passed (docs/state/WORK-ITEMS.md:5; EPIC.md, Goal and Done criteria; docs/decisions/OPEN-DECISIONS.md, W0-7, N2 and O4).
+
+## Audit
+
+Run after the close, on 2026-12-10, by a fresh auditor following `.claude/agents/auditor.md` on a clean checkout of `079f9ce` (the tag `v1.2.1`). The Epic was closed in `d740cf9` on the human's acceptance, before this audit.
+
+| # | Criterion | Got | Verdict |
+|---|---|---|---|
+| 1 | CI on `ea0c960` and on the PR #66 merge `0407ac8` | run 45108922556: success on `ea0c960`; run 45109082399: success on `0407ac8` | PASS |
+| 2 | The spec diff `f0ca60d..ea0c960` holds the supported-language and default-scope changes | both changes are in the diff | PASS |
+| 3 | No E08 row in `OPEN-DECISIONS.md` | no matches | PASS |
+| 4 | The human accepts | accepted in `d740cf9` | the human's |
+| 5 | `python -m pytest -q` | 956 passed, 9 skipped, 0 failed (Windows; the skips are six symlink tests, two bash-step tests and the load-test file) | PASS |
+| 6 | `python -m ruff check` | All checks passed | PASS |
+| 7 | `lint-imports --no-cache` | 5 contracts kept, 0 broken | PASS |
+| 8 | `python -m compileall -q Source` | no errors | PASS |
+
+`git status` after: clean. Result: every line passes.
+
+Limits: lines 1 and 2 are historical by their own wording and say nothing about `079f9ce`; lines 3 and 5 to 8 ran on `079f9ce`, so line 5 covers a larger suite than the one E08 was first verified against. Line 4's words "pending their review" predate the close.
