@@ -151,3 +151,50 @@ def test_redirect_target_is_never_called(redirecting):
     client.call("GET", first.url + "/health")
     assert first.hits == 1
     assert second.hits == 0
+
+
+# --- a reply is read up to a cap and no further (threat T12)
+
+class CountingResponse(FakeResponse):
+    # records how many bytes each read asked for
+    asked = None
+
+    def read(self, size=-1):
+        type(self).asked = size
+        return super().read(size)
+
+
+def test_a_reply_of_exactly_the_cap_is_read(monkeypatch):
+    monkeypatch.setattr(client, "MAX_REPLY_BYTES", 8)
+    monkeypatch.setattr(client.OPENER, "open", lambda *a, **k: CountingResponse(b'{"a": 1}'))
+
+    assert client.call("GET", "https://host/x").body == {"a": 1}
+    # never an unbounded read
+    assert CountingResponse.asked == 9
+
+
+def test_a_reply_one_byte_over_the_cap_is_refused_and_logged(monkeypatch, capsys):
+    monkeypatch.setattr(client, "MAX_REPLY_BYTES", 8)
+    monkeypatch.setattr(client.OPENER, "open", lambda *a, **k: CountingResponse(b'{"a": 12}' + b"x" * 1000))
+
+    with pytest.raises(client.TooLarge, match="over 8 bytes"):
+        client.call("GET", "https://host/x")
+    assert CountingResponse.asked == 9
+    assert capsys.readouterr().out.startswith("tester call GET https://host/x too-large ")
+
+
+def test_an_error_reply_over_the_cap_is_refused_too(monkeypatch, capsys):
+    def http_error(*args, **kwargs):
+        raise client.urllib.error.HTTPError("https://host/x", 500, "Server Error", {}, io.BytesIO(b"x" * 100))
+
+    monkeypatch.setattr(client, "MAX_REPLY_BYTES", 8)
+    monkeypatch.setattr(client.OPENER, "open", http_error)
+
+    with pytest.raises(client.TooLarge):
+        client.call("GET", "https://host/x")
+    assert capsys.readouterr().out.startswith("tester call GET https://host/x too-large ")
+
+
+def test_a_reply_over_the_cap_is_a_call_with_no_reply_to_the_suite():
+    # the suite already turns NoReply into a failed test, so a huge reply fails that test and no more
+    assert issubclass(client.TooLarge, client.NoReply)
