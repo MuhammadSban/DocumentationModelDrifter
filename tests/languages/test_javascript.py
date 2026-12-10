@@ -108,6 +108,38 @@ def test_javascript_negative_guard_clause():
     assert len(result["transitions"]) == 1
 
 
+@pytest.mark.parametrize("work,expected_count", [
+    pytest.param("work(session.target_url)", 3, id="sibling-property"),
+    pytest.param("work(session.state)", 1, id="state-property"),
+    pytest.param("work(session)", 1, id="whole-session"),
+    pytest.param("session.run()", 1, id="method-receiver"),
+])
+def test_javascript_dotted_session_properties_match_literal_keys(work, expected_count):
+    source = f"""\
+function run_session(session) {{
+    if (session.state !== 'ready') return;
+    session.state = 'running';
+    try {{
+        {work};
+    }} catch (error) {{
+        session.state = 'failed';
+        return;
+    }}
+    session.state = 'done';
+}}
+"""
+    bracket_source = (
+        source.replace("session.state", "session['state']")
+        .replace("session.target_url", "session['target_url']")
+        .replace("session.run", "session['run']")
+    )
+    expected = generate_behavioral({"session.js": bracket_source})
+    assert len(expected["transitions"]) == expected_count
+    assert generate_behavioral({"session.js": source}) == expected
+    mixed_source = source.replace("session.state", "session['state']", 1)
+    assert generate_behavioral({"session.js": mixed_source}) == expected
+
+
 def test_unknown_calls_are_behavioral_barriers():
     assert generate_behavioral({"order.js": "class Order { pay(){if(this.status==='open'){mutate();this.status='paid';}} }"})["transitions"] == []
 

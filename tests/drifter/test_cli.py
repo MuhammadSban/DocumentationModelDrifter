@@ -282,7 +282,7 @@ NO_SOURCE = {**BEHAVIORAL, "transitions": [{k: v for k, v in t.items() if k != "
         pytest.param("structural.json", write_model({**STRUCTURAL, "schema_version": 2}), id="structural-schema-version"),
         pytest.param("structural.json", write_model({**STRUCTURAL, "calls": []}), id="structural-schema-unknown-key"),
         pytest.param("behavioral.json", write_model(NO_SOURCE), id="behavioral-schema-transition-without-source"),
-        pytest.param("behavioral.json", write_model({**BEHAVIORAL, "schema_version": 2}), id="behavioral-schema-version"),
+        pytest.param("behavioral.json", write_model({**BEHAVIORAL, "schema_version": 3}), id="behavioral-schema-version"),
         pytest.param("behavioral.json", write_model({**BEHAVIORAL, "events": []}), id="behavioral-schema-unknown-key"),
         pytest.param("ownership.json", write_model({**OWNED, "default": ["ana@x.com"]}), id="ownership-schema-unknown-key"),
         pytest.param("ownership.json", write_model({**OWNED, "rules": [{**OWNED["rules"][0], "reviewers": []}]}),

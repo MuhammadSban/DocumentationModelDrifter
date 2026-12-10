@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "behavioral.json, schema_version 1 (docs/base/behavioral.md)",
+  "title": "behavioral.json, schema_version 1 or 2 (docs/base/behavioral.md)",
   "type": "object",
   "required": ["schema_version", "states", "transitions"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"type": "integer"},
     "states": {
       "type": "array",
       "items": {"$ref": "#/$defs/state"}
@@ -15,6 +15,15 @@
       "items": {"$ref": "#/$defs/transition"}
     }
   },
+  "oneOf": [
+    {
+      "properties": {
+        "schema_version": {"const": 1},
+        "states": {"items": {"properties": {"value": {"type": "string"}}}}
+      }
+    },
+    {"properties": {"schema_version": {"const": 2}}}
+  ],
   "$defs": {
     "state": {
       "type": "object",
@@ -25,7 +34,7 @@
         "id": {"type": "string"},
         "kind": {"const": "state"},
         "machine": {"type": "string"},
-        "value": {"type": "string"},
+        "value": {"type": ["string", "boolean"]},
         "variable": {"type": "string"}
       }
     },

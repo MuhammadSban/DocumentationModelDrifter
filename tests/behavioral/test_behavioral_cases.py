@@ -114,6 +114,51 @@ def state_changes(model):
     return [(values[edge["source"]], values[edge["target"]]) for edge in model["transitions"]]
 
 
+@pytest.mark.parametrize("path,source", [
+    pytest.param("refund.py", textwrap.dedent("""\
+        def refund(session, authorized):
+            if session['state'] == 'paid' and CONDITION:
+                BEFORE_WRITE
+                session['state'] = 'refunded'
+        """), id="python"),
+    pytest.param("refund.js", textwrap.dedent("""\
+        function refund(session, authorized) {
+            if (CONDITION && 'paid' === session.state) {
+                BEFORE_WRITE;
+                session.state = 'refunded';
+            }
+        }
+        """), id="javascript"),
+])
+@pytest.mark.parametrize("condition,before_write,expected_guards", [
+    pytest.param("authorized", "", ["session['state'] == 'paid' and authorized"], id="named-condition"),
+    pytest.param("can_refund(session)", "", [], id="call-in-condition"),
+    pytest.param("authorized", "mutate(session)", [], id="call-before-write"),
+])
+def test_compound_guard_has_python_javascript_parity(path, source, condition, before_write, expected_guards):
+    source = source.replace("CONDITION", condition).replace("BEFORE_WRITE", before_write)
+    model = generate_behavioral({path: source})
+    assert state_changes(model) == ([("paid", "refunded")] if expected_guards else [])
+    assert {state["value"] for state in model["states"]} == ({"paid", "refunded"} if expected_guards else set())
+    assert [edge["guard"] for edge in model["transitions"]] == expected_guards
+
+
+@pytest.mark.parametrize("other_guard,expected", [
+    ("state == 'paid' and override", "state == 'paid' and (authorized or override)"),
+    ("state == 'paid'", "state == 'paid'"),
+])
+def test_same_transition_keeps_both_compound_guard_routes(other_guard, expected):
+    model = generate_behavioral({"refund.py": textwrap.dedent(f"""\
+        def refund(state, authorized, override):
+            if state == 'paid' and authorized:
+                state = 'refunded'
+            elif {other_guard}:
+                state = 'refunded'
+        """)})
+    assert state_changes(model) == [("paid", "refunded")]
+    assert model["transitions"][0]["guard"] == expected
+
+
 def test_model_includes_both_steps_of_the_tester_session():
     path = "Source/Tester/api.py"
     source = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
@@ -121,6 +166,59 @@ def test_model_includes_both_steps_of_the_tester_session():
     assert set(state_changes(model)) == {("ready", "running"), ("running", "done")}
     assert len(model["transitions"]) == 2
     assert {state["value"] for state in model["states"]} == {"ready", "running", "done"}
+
+
+@pytest.mark.parametrize("path,trigger,source", [
+    pytest.param("session.py", "session:run_session", textwrap.dedent("""\
+        def run_session(session):
+            if session['state'] != 'ready':
+                return
+            session['state'] = 'running'
+            try:
+                work(WORK_ARGUMENT)
+            except Exception:
+                session['state'] = 'CAUGHT_STATE'
+                return
+            session['state'] = 'done'
+        """), id="python"),
+    pytest.param("session.js", "./session.js:run_session", textwrap.dedent("""\
+        function run_session(session) {
+            if (session['state'] !== 'ready') return;
+            session['state'] = 'running';
+            try {
+                work(WORK_ARGUMENT);
+            } catch (error) {
+                session['state'] = 'CAUGHT_STATE';
+                return;
+            }
+            session['state'] = 'done';
+        }
+        """), id="javascript"),
+])
+@pytest.mark.parametrize("work_argument,caught_state,expected", [
+    pytest.param(
+        "session['target_url']", "done", [("ready", "running"), ("running", "done")],
+        id="shared-completion",
+    ),
+    pytest.param(
+        "session['target_url']", "failed", [("ready", "running"), ("running", "done"), ("running", "failed")],
+        id="distinct-exception-state",
+    ),
+    pytest.param("session", "done", [("ready", "running")], id="whole-session-exposed"),
+])
+def test_session_lifecycle_has_python_javascript_parity(path, trigger, source, work_argument, caught_state, expected):
+    source = source.replace("WORK_ARGUMENT", work_argument).replace("CAUGHT_STATE", caught_state)
+    model = generate_behavioral({path: source})
+    changes = state_changes(model)
+    assert sorted(changes) == expected
+    expected_states = {value for edge in expected for value in edge}
+    assert sorted(state["value"] for state in model["states"]) == sorted(expected_states)
+    assert {state["machine"] for state in model["states"]} == {trigger}
+    assert {state["variable"] for state in model["states"]} == {"session['state']"}
+    for (before, _), edge in zip(changes, model["transitions"], strict=True):
+        assert edge["file"] == path
+        assert edge["trigger"] == trigger
+        assert edge["guard"] == f"session['state'] == {before!r}"
 
 
 @pytest.mark.parametrize("call,expected", [

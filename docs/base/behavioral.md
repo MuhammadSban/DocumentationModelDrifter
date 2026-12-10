@@ -4,9 +4,9 @@
 def generate_behavioral(files: dict[str, str]) -> dict
 ```
 
-The function reads Python source code and returns the states a variable takes and the transitions between them. Like the structural generator it is pure: no git, network, clock or randomness, so the same files always give the same model.
+The function reads Python and JavaScript source code and returns the states a variable takes and the transitions between them. Like the structural generator it is pure: no git, network, clock or randomness, so the same files always give the same model.
 
-The JSON shape and existing identities stay at `schema_version` 1. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the existing output; `test_behavioral_cases.py` checks additional mining patterns. A change to the JSON shape or identity scheme bumps `schema_version` and needs new goldens. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
+The generator writes `schema_version` 1 for string-only output, including an empty model, and 2 when a state has a Boolean value. Readers accept both. The ID scheme preserves the JSON type of the value, so `true` and `"true"` are distinct and existing string IDs stay stable. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the v1 output. The Boolean reducer regression checks v2 against the schema, and the drift check compares both versions by element ID. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
 
 ## Input
 
@@ -14,7 +14,11 @@ The JSON shape and existing identities stay at `schema_version` 1. Snippet golde
 
 JavaScript uses the same narrow state miner after syntax normalization. `this` becomes `self`, so a class's `this.status` is stored as `self.status` and its methods share the existing class-machine convention. Class methods and variable-bound functions keep the JavaScript module ID, including its `./` prefix and extension. Dictionary keys use the existing literal-key support.
 
-Literal string comparisons using `===` or `==` normalize to the same state equality; `!==` and `!=` support the existing negative exit-guard rule. This string-state abstraction does not model JavaScript coercion or detect an equality-operator-only change. `console.log` uses the existing observational logging convention. Unknown syntax and side effects remain barriers; conditions inside loops and try blocks, compound guards, enums and arbitrary data-flow are not inferred.
+A plain dot property on a local JavaScript object, such as `session.state`, uses the same state
+identity as `session['state']`. A method call on the tracked object exposes it as the receiver,
+so it ends state tracking in a `try` body just as passing the whole object does.
+
+Literal string comparisons using `===` or `==` normalize to the same state equality; `!==` and `!=` support the existing negative exit-guard rule. `&&` uses the same named-condition rule as Python's `and`. This string-state abstraction does not model JavaScript coercion or detect an equality-operator-only change. `console.log` uses the existing observational logging convention. Unknown syntax and side effects remain barriers; conditions inside loops and try blocks, enums and arbitrary data-flow are not inferred.
 
 The same `files` dict the structural generator gets (see `structure.md`): repo-relative path with `/` separators to the file's full text, only the files `scope.json` keeps, each already parsed by the orchestrator.
 
@@ -41,10 +45,10 @@ No other top-level keys. `states` and `transitions` are each sorted by `id`. [`S
 
 - `variable` is a local name (`status`), a direct `self` attribute (`self.status`), or a literal string-key access rooted in either (`session['state']`, `self.data['state']`). Dictionary keys are normalized with Python's `repr`, so changing quote style does not change an id.
 - `machine` groups states. For `self.<attr>` it is the class's structural id (`shop.orders:Order`), so every method of the class shares one machine. For a local name it is the function's structural id, so two functions never share states.
-- `value` is the literal string, including the underlying string of a recognized enum member.
+- `value` is a literal string, including the underlying string of a recognized enum member, or a JSON Boolean in v2.
 - `trigger` is the structural id of the function or method (`module:qualname`, as in `structure.md`).
 - `source` and `target` are state ids.
-- `guard` is the inferred state equality for a literal-state transition, such as `self.status == 'paid'`. A transition from an enum initializer uses the branch condition as normalized by Python's `ast.unparse`.
+- `guard` is the inferred state equality for a literal-state transition, such as `self.status == 'paid'`. A compound guard adds `and <name>` to that equality. When several routes produce the same transition, distinct additional names are sorted and joined by `or` in parentheses. A route that uses only the equality covers all the named alternatives. A transition from an enum initializer uses the branch condition as normalized by Python's `ast.unparse`.
 - `file` is the path of the file the element comes from.
 
 ### Ids
@@ -54,27 +58,29 @@ The kind, a colon, then a compact JSON array of the identity parts (no spaces, n
 - state: `state:[file, machine, variable, value]`
 - transition: `transition:[file, trigger, source, target]`
 
-A value holding quotes or commas is escaped inside the array, so two different states never share an id. Ids hold no line numbers, so moving code or editing comments and whitespace changes nothing. Changing an endpoint gives a REMOVED and an ADDED transition. Changing only an enum branch's guard keeps the id and reports a MODIFIED transition.
+A value holding quotes or commas is escaped inside the array, so two different states never share an id. Ids hold no line numbers, so moving code or editing comments and whitespace changes nothing. Changing an endpoint gives a REMOVED and an ADDED transition. Changing only the guard keeps the id and reports a MODIFIED transition.
 
 ### Mining rules
 
 1. Visit functions and methods defined directly in a module or a class. Classes are recursed; functions nested in functions are not. A name defined twice keeps its last definition, as in structural.
 2. Skip any function that contains `global` or `nonlocal` anywhere in it.
-3. For each `if` directly in the function body or inside a `with` / `async with`, and each `elif` chained to it, read the test. An `else:` whose only statement is an `if` parses exactly as an `elif` and is read as one. It counts only when it is one `==` between a supported variable and a string literal, either way round. A negative guard with no `else`, such as `if state != 'open': return` or `if not (state == 'open'): raise ...`, supplies that equality on the fall-through path when its body unconditionally exits. Direct exits and an `if` whose two branches exit stop scanning subsequent statements in that block; this is not general reachability analysis.
+3. For each `if` directly in the function body or inside a `with` / `async with`, and each `elif` chained to it, read the test. An `else:` whose only statement is an `if` parses exactly as an `elif` and is read as one. Read one equality between a supported variable and a string literal, either way round. The equality can be joined to one bare name with `and` in Python or `&&` in JavaScript, in either order. A negative guard with no `else`, such as `if state != 'open': return` or `if not (state == 'open'): raise ...`, supplies that equality on the fall-through path when its body unconditionally exits. Direct exits and an `if` whose two branches exit stop scanning subsequent statements in that block; this is not general reachability analysis.
 4. In the branch's body, or after a recognized exit guard, find the first assignment (`=` with one target, or annotated `x: str = ...`) to the same variable, including one inside a `with` / `async with`. Skipped on the way: any constant on a line of its own (a docstring, `...`), `pass`, a bare annotation with no value (`x: str`), an unrelated local literal assignment, and a recognizable logging statement. Rebinding `self` or a dictionary containing the tracked key stops the search. Logging is recognized by conventional names: `print`, `log`, or logging methods on `logging`, `logger`, `log`, `self.logger`, or `self.log`; arguments containing a call, assignment expression, `await`, or `yield` stop the search. These names are an observational convention, not proof that a shadowed logger is pure. Other calls and statements stop the search. A string literal assigned gives the target state; any other value gives nothing.
 5. Each match gives one transition from the guard's value to the assigned value, and the two states it joins. A state exists only as the source or target of a transition.
 6. State rooted in `self` shares a class machine and gives nothing outside a class. Dictionary state rooted in a local belongs to that function; aliases between functions are not inferred.
 7. After a recognized exit guard and its first literal write, carry the known value forward through explicit writes and context-manager blocks. A simple `try` with exiting handlers can contribute handler transitions and a normal continuation for a local dictionary key. The `try` body may use other literal keys of the dictionary, while accessing the tracked key or passing the dictionary itself ends tracking. A call such as `session.update(report=report, state="done")` writes a tracked literal key when every keyword value is a plain name or literal. Equivalent transitions in the same function share one edge.
 8. Resolve explicitly imported Python `Enum` and `StrEnum` classes from in-scope source when their members have literal string values. Within one block, a local initialized with a known member, including through a flat tuple assignment, can supply the source of a direct `if` whose condition reads other values. A direct write to another member of the same enum supplies the target. Straight-line assignments to other locals preserve the initializer. Reassignment replaces or clears it, and the miner clears it at an unhandled statement or a block boundary. The initializer becomes a state when a transition uses it.
 
+9. For a JavaScript module-level `const` arrow reducer with a literal default object as its first parameter, read a direct switch on the second parameter's `.type`. Each named case must return an object that spreads the current state first and then gives static fields. The final default returns the current state. For each Boolean field in the initializer, a case can preserve it or assign a Boolean literal. An unresolved write excludes that field. Assume plain data, distinct case constants, and that each dispatch feeds the previous result back to the reducer. A literal destination can be reached from the initializer, so report its edges from other reachable values. The guard identifies the action, joining alternative actions with `||` if they give the same edge.
+
 ### Left out
 
 The miner does not see:
 
 - `else` branches (except an `else:` holding only an `if`, see rule 3), conditions nested inside another condition or loop, and general exception handling beyond rule 7;
-- compound conditions (`and`, `or`, chained comparisons), `!=`, `in`, `match`;
+- compound conditions beyond rule 3, including source disjunctions, calls in the condition, and chained comparisons, as well as `!=`, `in`, and `match`;
 - computed or unresolved state values such as `make()` and enum members declared with `auto()`;
-- aliases (`s = self.status`), computed dictionary keys, and attributes other than direct `self.<attr>`;
+- aliases (`s = self.status`), computed keys, and attribute forms beyond direct `self.<attr>` and plain dot properties on a local JavaScript object;
 - any function containing `global` or `nonlocal`;
 - a lone assignment with no recognized transition: its value is no state.
 

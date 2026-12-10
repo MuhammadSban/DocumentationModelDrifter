@@ -633,10 +633,10 @@ def _diagram(key: tuple[str, str], transitions: list[Transition], states: dict[s
         "it is changed from to the value it is changed to, labelled with the function that "
         "changes it and any additional condition.",
     ]
-    lines += [
-        f'    state "{_mermaid_text(states[state_id].value)}" as {name}'
-        for state_id, name in names.items()
-    ]
+    for state_id, name in names.items():
+        value = states[state_id].value
+        label = str(value).lower() if isinstance(value, bool) else value
+        lines.append(f'    state "{_mermaid_text(label)}" as {name}')
     for transition in sorted(transitions, key=lambda t: t.id):
         if transition.source not in names or transition.target not in names:
             continue

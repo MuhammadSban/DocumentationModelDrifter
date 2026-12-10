@@ -1,6 +1,6 @@
-# builds the behavioral model from supported source: string-valued states and transitions,
+# builds the behavioral model from supported source: literal states and transitions,
 # with the function or method that changes each state; reads syntax without running the code
-# models simple equality checks and exit guards, not general control flow or reachability
+# models literal state checks and exit guards, not general control flow or reachability
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from models.common import parse_files
 from models.structural_model import _absolute, _imported, _package, module_id
 
 SCHEMA_VERSION = 1
+BOOLEAN_SCHEMA_VERSION = 2
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 CONTEXTS = (ast.With, ast.AsyncWith)
 EXITS = (ast.Return, ast.Raise, ast.Break, ast.Continue)
@@ -27,8 +28,16 @@ def generate_behavioral(files: dict[str, str]) -> dict:
     transitions: dict[str, dict] = {}
     for path, tree in trees.items():
         _collect(tree.body, module_id(path), "", path, states, transitions, enums.get(path, {}))
+    for edge in transitions.values():
+        conditions = sorted(edge.pop("conditions", ()))
+        if conditions:
+            alternatives = " or ".join(conditions)
+            if len(conditions) > 1:
+                alternatives = f"({alternatives})"
+            edge["guard"] += f" and {alternatives}"
+    has_booleans = any(isinstance(state["value"], bool) for state in states.values())
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": BOOLEAN_SCHEMA_VERSION if has_booleans else SCHEMA_VERSION,
         "states": sorted(states.values(), key=lambda item: item["id"]),
         "transitions": sorted(transitions.values(), key=lambda item: item["id"]),
     }
@@ -152,6 +161,29 @@ def _collect(body, mod, prefix, path, states, transitions, enum_types) -> None:
             shadowed.update(local for item in stmt.body for local in _bound_names(item))
             visible = {name: enum for name, enum in visible.items() if name.split(".")[0] not in shadowed}
         _scan(stmt.body, trigger, owner, path, states, transitions, enum_types=visible)
+        reducer = getattr(stmt, "javascript_reducer", None)
+        if reducer is not None:
+            _reducer_transitions(reducer, trigger, path, states, transitions)
+
+
+def _reducer_transitions(reducer, trigger, path, states, transitions) -> None:
+    state, action, initial, cases = reducer
+    writes_by_field = {field: {} for field in initial}
+    for label, fields in sorted(cases.items()):
+        for field, value in fields.items():
+            if field in writes_by_field:
+                writes_by_field[field][label] = value
+    for field, start in initial.items():
+        writes = writes_by_field[field]
+        if None in writes.values() or (not start) not in writes.values():
+            continue
+        # Either value is reachable, group the actions that give each destination.
+        variable = f"{state}[{field!r}]"
+        for end in (False, True):
+            guards = [f"{action}.type === {label}" for label, value in writes.items() if value == end]
+            if guards:
+                _record(variable, not end, end, trigger, None, path, states, transitions,
+                        guard=" || ".join(guards), machine=trigger)
 
 
 def _scan(body, trigger, owner, path, states, transitions, known=None, *, enum_types=None):
@@ -262,9 +294,14 @@ def _preserves_key(stmt, variable) -> bool:
 
 def _exposes_key(node, root, variable) -> bool:
     # treats literal sibling keys as separate, while direct or computed access can affect the state
-    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == root:
+    if isinstance(node, ast.Call) and getattr(node.func, "javascript_member", False):
+        # passes the object as the receiver of a JavaScript method call
+        receiver = node.func.value
+        if isinstance(receiver, ast.Name) and receiver.id == root:
+            return True
+    if isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.value, ast.Name) and node.value.id == root:
         key = _variable(node)
-        if key is not None:
+        if key is not None and key.startswith(root + "["):
             return key == variable or variable.startswith(key + "[")
     if isinstance(node, ast.Name) and node.id == root:
         return True
@@ -302,48 +339,69 @@ def _exits(body, raises=True) -> bool:
 
 
 def _conditional(stmt, trigger, owner, path, states, transitions) -> None:
-    # adds transitions from direct if/elif checks, leaving nested and compound guards out
+    # adds transitions from direct if/elif checks, leaving nested checks out
     while True:
-        match = _guard(stmt.test)
+        match, condition = _branch_guard(stmt.test)
         if match:
-            _transition(match, stmt.body, trigger, owner, path, states, transitions)
+            _transition(match, stmt.body, trigger, owner, path, states, transitions, condition=condition)
         if len(stmt.orelse) != 1 or not isinstance(stmt.orelse[0], ast.If):
             return
         stmt = stmt.orelse[0]
 
 
+def _branch_guard(expr):
+    # reads a state equality with at most one additional named condition
+    if not isinstance(expr, ast.BoolOp):
+        return _guard(expr), None
+    if not isinstance(expr.op, ast.And) or len(expr.values) != 2:
+        return None, None
+    comparison, condition = expr.values
+    if isinstance(comparison, ast.Name):
+        comparison, condition = condition, comparison
+    if isinstance(condition, ast.Name):
+        return _guard(comparison), condition.id
+    return None, None
 
-def _transition(match, body, trigger, owner, path, states, transitions) -> None:
+
+def _transition(match, body, trigger, owner, path, states, transitions, *, condition=None) -> None:
     # reads the first write in an equality branch, preserving the existing branch rule
     variable, before = match
     after = _destination(body, variable)
     if after is not None:
-        _record(variable, before, after, trigger, owner, path, states, transitions)
+        _record(variable, before, after, trigger, owner, path, states, transitions, condition=condition)
 
 
-def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None) -> None:
+def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None, condition=None,
+            machine=None) -> None:
     # records one transition, equivalent paths share the same edge
-    shared = variable.startswith(("self.", "self["))
-    if shared and owner is None:
+    if machine is None:
+        machine = owner if variable.startswith(("self.", "self[")) else trigger
+    if machine is None:
         return
-    machine = owner if shared else trigger
     source = _state(states, path, machine, variable, before)
     target = _state(states, path, machine, variable, after)
     key = _identity("transition", path, trigger, source, target)
-    transitions[key] = {
+    plain_guard = f"{variable} == {before!r}"
+    edge = {
         "file": path,
-        "guard": guard if guard is not None else f"{variable} == {before!r}",
+        "guard": guard if guard is not None else plain_guard,
         "id": key,
         "kind": "transition",
         "source": source,
         "target": target,
         "trigger": trigger,
     }
+    if condition is not None:
+        previous = transitions.get(key, {})
+        # keeps a plain equality, which already covers the additional condition
+        if previous.get("guard") == plain_guard and "conditions" not in previous:
+            return
+        edge["conditions"] = {condition, *previous.get("conditions", ())}
+    transitions[key] = edge
 
 
 def _guard(expr, negate=False):
-    # reads a check such as state == "pending" or "pending" == state; only one equality
-    # against a string literal counts, so Enum members and compound conditions are left out
+    # reads a single comparison between a variable and a string literal
     if negate and isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
         return _guard(expr.operand)
     if not isinstance(expr, ast.Compare) or len(expr.ops) != 1:
@@ -365,6 +423,8 @@ def _variable(expr) -> str | None:
     if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
         if expr.value.id == "self":
             return f"self.{expr.attr}"
+        if getattr(expr, "javascript_member", False):
+            return f"{expr.value.id}[{expr.attr!r}]"
     if isinstance(expr, ast.Subscript) and isinstance(expr.slice, ast.Constant):
         base = _variable(expr.value)
         key = expr.slice.value

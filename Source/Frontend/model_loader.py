@@ -61,7 +61,7 @@ class State:
     file: str
     machine: str
     variable: str
-    value: str
+    value: str | bool
 
 
 @dataclass(frozen=True)

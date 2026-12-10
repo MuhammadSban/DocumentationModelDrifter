@@ -147,6 +147,103 @@ def _exports(root) -> dict[str, str]:
     return found
 
 
+def _children(node):
+    return [child for child in node.named_children if child.type != "comment"] if node is not None else []
+
+
+def _member(node, root):
+    parts = _children(node)
+    if node.type == "member_expression" and [part.type for part in parts] == ["identifier", "property_identifier"]:
+        if _text(parts[0]) == root:
+            return _text(parts[1])
+    return None
+
+
+def _object_fields(node, *, state=None, action=None):
+    if node is None or node.type != "object":
+        return None
+    parts = _children(node)
+    if state is not None:
+        if not parts or parts[0].type != "spread_element":
+            return None
+        spread = _children(parts[0])
+        if len(spread) != 1 or spread[0].type != "identifier" or _text(spread[0]) != state:
+            return None
+        parts = parts[1:]
+    fields = {}
+    for pair in parts:
+        if pair.type != "pair":
+            return None
+        key, value = pair.child_by_field_name("key"), pair.child_by_field_name("value")
+        if key is None or key.type != "property_identifier" or value is None:
+            return None
+        name = _text(key)
+        if name in fields or name == "__proto__" or "\\" in name:
+            return None
+        if value.type in ("true", "false"):
+            fields[name] = value.type == "true"
+        elif (value.type in ("string", "number", "null")
+              or (value.type == "array" and len(value.children) == 2)
+              or (action is not None and _member(value, action) is not None)):
+            fields[name] = None
+        else:
+            return None
+    return fields
+
+
+def _return_value(statements):
+    if len(statements) == 1 and statements[0].type == "return_statement":
+        values = _children(statements[0])
+        if len(values) == 1:
+            return values[0]
+    return None
+
+
+def _boolean_reducer(function):
+    # Read the supported reducer shape, leaving reachability to the behavioral miner.
+    if function.type != "arrow_function" or function.children[0].type == "async":
+        return None
+    params = _children(function.child_by_field_name("parameters"))
+    if [param.type for param in params] != ["assignment_pattern", "identifier"]:
+        return None
+    state_node = params[0].child_by_field_name("left")
+    if state_node is None or state_node.type != "identifier":
+        return None
+    state, action = _text(state_node), _text(params[1])
+    initial_fields = _object_fields(params[0].child_by_field_name("right"))
+    initial = {key: value for key, value in (initial_fields or {}).items() if value is not None}
+    if not initial or state == action or "\\" in state + action:
+        return None
+
+    body = _children(function.child_by_field_name("body"))
+    if len(body) != 1 or body[0].type != "switch_statement":
+        return None
+    selector = _children(body[0].child_by_field_name("value"))
+    if len(selector) != 1 or _member(selector[0], action) != "type":
+        return None
+    cases = _children(body[0].child_by_field_name("body"))
+    if not cases or cases[-1].type != "switch_default":
+        return None
+    fallback = _return_value(_children(cases[-1]))
+    if fallback is None or fallback.type != "identifier" or _text(fallback) != state:
+        return None
+
+    updates, seen = {}, {state, action}
+    for case in cases[:-1]:
+        parts = _children(case)
+        if case.type != "switch_case" or not parts or parts[0].type != "identifier":
+            return None
+        label = _text(parts[0])
+        if label in seen or "\\" in label:
+            return None
+        seen.add(label)
+        fields = _object_fields(_return_value(parts[1:]), state=state, action=action)
+        if fields is None:
+            return None
+        updates[label] = fields
+    return state, action, initial, updates
+
+
 class _Lower:
     def __init__(self, path, trees, exports):
         self.path = path
@@ -289,7 +386,14 @@ class _Lower:
             name, value = node.child_by_field_name("name"), node.child_by_field_name("value")
             if name is not None and name.type == "identifier" and value is not None:
                 if value.type in FUNCTIONS:
-                    return [self.function(value, _text(name))]
+                    function = self.function(value, _text(name))
+                    declaration = node.parent
+                    if (declaration.type == "lexical_declaration" and declaration.children[0].type == "const"
+                            and declaration.parent.type == "program"):
+                        reducer = _boolean_reducer(value)
+                        if reducer is not None:
+                            function.javascript_reducer = reducer
+                    return [function]
                 if value.type in CLASSES:
                     return [self.class_(value, _text(name))]
             target = self.require(value)
@@ -345,14 +449,29 @@ class _Lower:
             except ValueError:
                 return self.unknown().value
         if kind == "member_expression" and not any(c.type == "optional_chain" for c in node.children):
-            return ast.Attribute(value=self.expression(node.child_by_field_name("object")), attr=_text(node.child_by_field_name("property")), ctx=ast.Load())
+            property_name = node.child_by_field_name("property")
+            member = ast.Attribute(value=self.expression(node.child_by_field_name("object")),
+                                   attr=_text(property_name), ctx=ast.Load())
+            # marks plain JavaScript properties, preserving the attribute for import resolution
+            member.javascript_member = (
+                property_name is not None and property_name.type == "property_identifier" and "\\" not in member.attr
+            )
+            return member
         if kind == "subscript_expression":
-            return ast.Subscript(value=self.expression(node.child_by_field_name("object")), slice=self.expression(node.child_by_field_name("index")), ctx=ast.Load())
+            member = ast.Subscript(value=self.expression(node.child_by_field_name("object")),
+                                   slice=self.expression(node.child_by_field_name("index")), ctx=ast.Load())
+            member.javascript_member = True
+            return member
         if kind == "binary_expression":
             operator = _text(node.child_by_field_name("operator"))
             if operator in ("===", "==", "!==", "!="):
                 return ast.Compare(left=self.expression(node.child_by_field_name("left")), ops=[ast.Eq() if operator in ("===", "==") else ast.NotEq()],
                                    comparators=[self.expression(node.child_by_field_name("right"))])
+            if operator == "&&":
+                return ast.BoolOp(op=ast.And(), values=[
+                    self.expression(node.child_by_field_name("left")),
+                    self.expression(node.child_by_field_name("right")),
+                ])
         if kind == "unary_expression" and _text(node.child_by_field_name("operator")) == "!":
             return ast.UnaryOp(op=ast.Not(), operand=self.expression(node.child_by_field_name("argument")))
         if kind == "call_expression":
