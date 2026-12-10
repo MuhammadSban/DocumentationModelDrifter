@@ -1,6 +1,7 @@
 # checks that a hosted check stops at its deadline in its CPU part too, not only at a git call
-# (spec 7.3; Epic E23). Each test asserts its own premise, so a machine too slow for it fails the
-# test instead of passing it on code that does not stop: the last git call ends before the deadline.
+# (spec 7.3; Epic E23). The git part runs under a long deadline, and the short one starts when the
+# CPU part does, so a runner whose git calls are slow cannot spend the deadline before the part
+# under test begins (a Windows runner's git calls took over 3 s, Cross-OS run 48660113087).
 
 import subprocess
 import time
@@ -9,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from drifter import check
-from GitHub_Connector import analysis, api, fetch
+from GitHub_Connector import analysis, api
 from GitHub_Connector.settings import get_settings
 from models.common import write_model
 from models.structural_model import generate_structural
@@ -80,43 +81,48 @@ def serve(tmp_path, monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.fixture
-def git_ends(monkeypatch):
-    # records when each git call of the service ends
-    ends = []
-    real = fetch._run
-
-    def timed(*args, **kwargs):
-        try:
-            return real(*args, **kwargs)
-        finally:
-            ends.append(time.monotonic())
-
-    monkeypatch.setattr(fetch, "_run", timed)
-    return ends
+# the deadline the git part runs under, long enough for any runner
+LONG = 120
 
 
-def _deadline(monkeypatch, seconds):
-    # shortens the check's deadline, the cached settings object is the one the code reads
-    monkeypatch.setattr(get_settings(), "analysis_deadline", seconds)
+class _Clock:
+    # gives the check `seconds` from the first call of its CPU part, and remembers when that was
+    def __init__(self, monkeypatch, seconds):
+        # sets the long deadline; the cached settings object is the one the code reads
+        monkeypatch.setattr(get_settings(), "analysis_deadline", LONG)
+        self.seconds, self.start = seconds, None
+
+    def started(self):
+        # moves the slot's deadline to `seconds` from now, once; the slot resets it on its way out
+        if self.start is None:
+            self.start = time.monotonic()
+            check.DEADLINE.set(self.start + self.seconds)
+
+    def took(self):
+        # returns the seconds since the CPU part began
+        assert self.start is not None, "premise: the CPU part must be reached"
+        return time.monotonic() - self.start
 
 
-def _slow_generators(monkeypatch, seconds):
+def _slow_generators(monkeypatch, seconds, clock=None):
     # makes each generator sleep before it runs, one call that the deadline cannot interrupt
     for name, generate in list(check.GENERATORS.items()):
         def slow(*args, _generate=generate):
+            if clock:
+                clock.started()
             time.sleep(seconds)
             return _generate(*args)
 
         monkeypatch.setitem(check.GENERATORS, name, slow)
 
 
-def _slow_parse(monkeypatch):
+def _slow_parse(monkeypatch, clock):
     # makes the core's per-file parse sleep 0.01 s, and counts its calls
     calls = []
     real = check.parse_files
 
     def slow(files):
+        clock.started()
         calls.append(1)
         time.sleep(0.01)
         return real(files)
@@ -125,11 +131,9 @@ def _slow_parse(monkeypatch):
     return calls
 
 
-def _timed(method, path, **kwargs):
-    # calls one route and returns the response, its start and the seconds it took
-    start = time.monotonic()
-    response = TestClient(api.app).request(method, path, **kwargs)
-    return response, start, time.monotonic() - start
+def _call(method, path, **kwargs):
+    # calls one route and returns the response
+    return TestClient(api.app).request(method, path, **kwargs)
 
 
 def _saved(runs):
@@ -137,64 +141,63 @@ def _saved(runs):
     return [p for p in runs.rglob("*") if p.is_file()] if runs.exists() else []
 
 
-def _stopped(response, seconds):
-    # asserts a 500 ANALYSIS_FAILED naming the deadline
+def _stopped(response):
+    # asserts a 500 ANALYSIS_FAILED naming the deadline the service was given
     assert response.status_code == 500, response.text[:300]
-    assert response.json() == {"code": "ANALYSIS_FAILED", "message": f"The analysis took longer than {seconds:g} s"}
+    assert response.json() == {"code": "ANALYSIS_FAILED", "message": f"The analysis took longer than {LONG:g} s"}
 
 
-def test_a_check_whose_generators_overrun_stops_at_the_deadline(monkeypatch, small, serve, git_ends):
+def test_a_check_whose_generators_overrun_stops_at_the_deadline(monkeypatch, small, serve):
     root, head = small
     runs = serve(root)
-    # gives 2 s, since a Windows runner's git calls alone can take 1 s
-    _deadline(monkeypatch, 2)
-    _slow_generators(monkeypatch, 1.2)
-    response, start, took = _timed("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
-    print(f"generators: {response.status_code} after {took:.2f} s")
-    assert git_ends and git_ends[-1] < start + 2, "premise: the git part must end before the deadline"
-    _stopped(response, 2)
+    # two generator calls of 1.2 s pass a 2 s deadline, so the second is never followed by a third
+    clock = _Clock(monkeypatch, 2)
+    _slow_generators(monkeypatch, 1.2, clock)
+    response = _call("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
+    took = clock.took()
+    print(f"generators: {response.status_code}, {took:.2f} s after the CPU part began")
+    _stopped(response)
     assert took < 4.0
     assert _saved(runs) == []
 
 
-def test_a_check_whose_parsing_overruns_stops_at_the_deadline(monkeypatch, many, serve, git_ends):
+def test_a_check_whose_parsing_overruns_stops_at_the_deadline(monkeypatch, many, serve):
     root, head = many
     serve(root)
-    _deadline(monkeypatch, 3)
-    calls = _slow_parse(monkeypatch)
-    response, start, took = _timed("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
-    print(f"parsing: {response.status_code} after {took:.2f} s, {len(calls)} parses")
-    assert git_ends and git_ends[-1] < start + 3, "premise: the git part must end before the deadline"
+    clock = _Clock(monkeypatch, 3)
+    calls = _slow_parse(monkeypatch, clock)
+    response = _call("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
+    took = clock.took()
+    print(f"parsing: {response.status_code}, {took:.2f} s after the CPU part began, {len(calls)} parses")
     assert 1 <= len(calls) < 3000, "premise: the parse loop must be entered and left early"
-    _stopped(response, 3)
+    _stopped(response)
     assert took < 3.5
 
 
-def test_generate_stops_at_the_deadline(monkeypatch, many, serve, git_ends):
+def test_generate_stops_at_the_deadline(monkeypatch, many, serve):
     root, head = many
     serve(root)
-    _deadline(monkeypatch, 3)
-    calls = _slow_parse(monkeypatch)
-    response, start, took = _timed("POST", "/system/generate", json={"repository": "owner/repo", "commit_id": head})
-    print(f"generate: {response.status_code} after {took:.2f} s, {len(calls)} parses")
-    assert git_ends and git_ends[-1] < start + 3, "premise: the git part must end before the deadline"
+    clock = _Clock(monkeypatch, 3)
+    calls = _slow_parse(monkeypatch, clock)
+    response = _call("POST", "/system/generate", json={"repository": "owner/repo", "commit_id": head})
+    took = clock.took()
+    print(f"generate: {response.status_code}, {took:.2f} s after the CPU part began, {len(calls)} parses")
     assert 1 <= len(calls) < 3000, "premise: the parse loop must be entered and left early"
-    _stopped(response, 3)
+    _stopped(response)
     assert took < 3.5
 
 
-def test_the_models_view_stops_at_the_deadline(monkeypatch, small, serve, git_ends):
+def test_the_models_view_stops_at_the_deadline(monkeypatch, small, serve):
     # a root commit, so nothing follows the head's snapshot inside the slot; each generator sleeps
-    # longer than the deadline, so once the first check passes the second fails on any machine
+    # longer than the deadline, so the check after the first call fails on any machine
     root, head = small
     serve(root)
-    # gives 2 s, since a Windows runner's git calls alone can take 1 s
-    _deadline(monkeypatch, 2)
-    _slow_generators(monkeypatch, 2.4)
-    response, start, took = _timed("GET", "/models/view", params={"repository": "owner/repo", "commit_id": head})
-    print(f"models view: {response.status_code} after {took:.2f} s")
-    assert git_ends and git_ends[-1] < start + 2, "premise: the git part must end before the deadline"
-    _stopped(response, 2)
+    clock = _Clock(monkeypatch, 2)
+    _slow_generators(monkeypatch, 2.4, clock)
+    response = _call("GET", "/models/view", params={"repository": "owner/repo", "commit_id": head})
+    took = clock.took()
+    print(f"models view: {response.status_code}, {took:.2f} s after the CPU part began")
+    _stopped(response)
     assert took < 5.2
 
 
@@ -202,7 +205,7 @@ def test_a_check_in_time_still_answers_200(monkeypatch, small, serve):
     root, head = small
     runs = serve(root)
     _slow_generators(monkeypatch, 0.6)
-    response, _, _ = _timed("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
+    response = _call("POST", "/system/analyze", json={"repository": "owner/repo", "commit_id": head})
     assert response.status_code == 200, response.text[:300]
     assert response.json()["drift"]["aligned"] is True
     assert len(_saved(runs)) == 1
