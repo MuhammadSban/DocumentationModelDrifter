@@ -27,5 +27,17 @@ models = ["*.schema.json"]
 select = ["E4", "E7", "E9", "F", "S602", "S604", "S605"]
 
 # lists each failed test, each error and each skipped test with its reason, so CI shows what did not run
+# runs as plain `mypy`; no type check runs in CI
+[tool.mypy]
+files = ["Source"]
+mypy_path = "Source"
+explicit_package_bases = true
+python_version = "3.12"
+
+# has no type stubs in the locked dependencies
+[[tool.mypy.overrides]]
+module = "yaml"
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 addopts = "-rfEs"

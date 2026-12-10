@@ -61,6 +61,12 @@ class Comparison:
     _git: _Git | None = None
     _tree: dict[str, str] | None = None
 
+    def _handle(self) -> _Git:
+        # returns the clone's git handle, which fetch() always sets; a comparison built without one reads nothing
+        if self._git is None:
+            raise RuntimeError("this comparison has no clone to read from")
+        return self._git
+
     def tree(self, commit: str | None = None) -> dict[str, str]:
         # maps every readable file at head, or at another commit, to its object, so a caller
         # chooses what to read before any of it is downloaded; symlinks and submodules are left
@@ -75,7 +81,7 @@ class Comparison:
     def tree_at(self, commit: str) -> dict[str, str]:
         # lists any commit in the clone the same way, so a caller that compares two commits reads
         # both through one clone; only head's listing is cached, being the one read twice
-        raw = self._git.run("ls-tree", "-r", "-z", commit).stdout
+        raw = self._handle().run("ls-tree", "-r", "-z", commit).stdout
         tree: dict[str, str] = {}
         for entry in raw.decode("utf-8", "surrogateescape").split("\0"):
             if not entry:
@@ -100,7 +106,8 @@ class Comparison:
             return {}
         shas = sorted({tree[path] for path in paths})
         # sends no "have" lines, as read does
-        proc = self._git.run(
+        git = self._handle()
+        proc = git.run(
             "-c", "fetch.negotiationAlgorithm=noop",
             "fetch", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin",
             input=_lines(shas), check=False,
@@ -108,11 +115,11 @@ class Comparison:
         if proc.returncode != 0:
             raise AnalysisError(ErrorCode.ANALYSIS_FAILED, f"{len(shas)} files could not be downloaded")
         # asks with lazy fetching off, as _blobs does, so a missing object is the batch having failed
-        self._git.env["GIT_NO_LAZY_FETCH"] = "1"
+        git.env["GIT_NO_LAZY_FETCH"] = "1"
         try:
-            raw = self._git.run("cat-file", "--batch-check", input=_lines(shas)).stdout
+            raw = git.run("cat-file", "--batch-check", input=_lines(shas)).stdout
         finally:
-            del self._git.env["GIT_NO_LAZY_FETCH"]
+            del git.env["GIT_NO_LAZY_FETCH"]
         sizes: dict[str, int] = {}
         for line in raw.decode().splitlines():
             # reads "<sha> blob <size>", or "<sha> missing"
@@ -139,7 +146,7 @@ class Comparison:
         shas = sorted({tree[path] for path in paths})
         # sends no "have" lines, as git's own lazy fetch does: GitHub leaves out a wanted blob
         # reachable from a commit the client says it has
-        proc = self._git.run(
+        proc = self._handle().run(
             "-c", "fetch.negotiationAlgorithm=noop",
             "fetch", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin",
             input=_lines(shas), check=False,
@@ -152,11 +159,12 @@ class Comparison:
     def _blobs(self, shas: list[str]) -> dict[str, bytes]:
         # reads objects the batch already brought, with lazy fetching off (git 2.44+ honours the
         # flag), so a missing one is the batch having failed and not a slow object-by-object fetch
-        self._git.env["GIT_NO_LAZY_FETCH"] = "1"
+        git = self._handle()
+        git.env["GIT_NO_LAZY_FETCH"] = "1"
         try:
-            raw = self._git.run("cat-file", "--batch", input=_lines(shas)).stdout
+            raw = git.run("cat-file", "--batch", input=_lines(shas)).stdout
         finally:
-            del self._git.env["GIT_NO_LAZY_FETCH"]
+            del git.env["GIT_NO_LAZY_FETCH"]
         blobs: dict[str, bytes] = {}
         at = 0
         while at < len(raw):
@@ -177,11 +185,11 @@ class Comparison:
         # returns the commits the ownership check judges, newest first: those base..head, or the
         # head alone for a root commit (spec 3.1). Text, so the check owns the parsing.
         span = f"{self.base}..{self.head}" if self.base else self.head
-        return self._git.out(*LOG_ARGS, span)
+        return self._handle().out(*LOG_ARGS, span)
 
     def history(self) -> str:
         # returns every commit reachable from head, for proposing ownership as drifter init does
-        return self._git.out(*LOG_ARGS, self.head)
+        return self._handle().out(*LOG_ARGS, self.head)
 
 
 def _lines(values: list[str]) -> bytes:
@@ -244,14 +252,15 @@ def _deadline_passed() -> AnalysisError:
 
 def _run(cmd: list[str], cwd: Path, env: dict, data: bytes, limit: float):
     # runs one process in its own group, killing the whole group if it overruns; None on timeout
-    group = (
-        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-        if os.name == "nt"
-        else {"start_new_session": True}
-    )
+    # asks for the group the platform's way: a creation flag on Windows, a new session elsewhere
+    if sys.platform == "win32":
+        flags, session = subprocess.CREATE_NEW_PROCESS_GROUP, False
+    else:
+        flags, session = 0, True
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=env, stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, **group,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        creationflags=flags, start_new_session=session,
     )
     try:
         out, err = proc.communicate(data, timeout=limit)
@@ -264,7 +273,7 @@ def _run(cmd: list[str], cwd: Path, env: dict, data: bytes, limit: float):
 
 def _kill_group(proc: subprocess.Popen) -> None:
     # stops git and every helper it started, such as upload-pack or index-pack
-    if os.name == "nt":
+    if sys.platform == "win32":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     else:
         import signal

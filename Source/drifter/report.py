@@ -10,6 +10,7 @@ import re
 import sys
 from importlib import metadata
 from pathlib import Path
+from typing import TypeGuard
 
 # says which side has the element, the bare word is easy to read backwards
 SENTENCES = {
@@ -76,7 +77,7 @@ def _read(path: Path) -> dict | None:
     return answer if _is_no_verdict(answer) or _is_verdict(answer) else None
 
 
-def _has(value: object, strings: tuple[str, ...], others: tuple[str, ...] = ()) -> bool:
+def _has(value: object, strings: tuple[str, ...], others: tuple[str, ...] = ()) -> TypeGuard[dict]:
     # checks an object with exactly these keys, the first group all strings
     return (
         isinstance(value, dict)
@@ -184,7 +185,7 @@ def _table(title: str, header: str, rows: list[str], budget: list[int]) -> list[
     # budget holds the bytes the rows of all tables may still take, and is drawn down here
     if not rows:
         return []
-    kept = []
+    kept: list[str] = []
     for row in rows:
         # leaves out a row the byte budget cannot take and tries the next, so one over-long row
         # hides only itself

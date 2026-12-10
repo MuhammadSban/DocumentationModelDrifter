@@ -188,7 +188,7 @@ def _parameters(
         f'<span class="of"> {escape(adds)}</span></span></label>'
         for level, (name, adds) in LEVEL_NAMES.items()
     )
-    if served:
+    if route is not None and repository is not None and commit_id is not None:
         body = (
             f'<form class="stops" method="get" action="{escape(route)}">'
             f'<input type="hidden" name="repository" value="{escape(repository)}">'

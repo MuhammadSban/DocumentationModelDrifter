@@ -206,3 +206,14 @@ def test_a_read_past_the_deadline_fails_and_the_clone_is_deleted(served, monkeyp
     assert err.value.code == ErrorCode.ANALYSIS_FAILED
     assert f"longer than {get_settings().analysis_deadline:g} s" in err.value.message
     assert list(clones.iterdir()) == []
+
+
+def test_a_comparison_built_without_a_clone_says_so_when_asked_to_read():
+    # fetch() always passes the git handle; one built by hand without it fails with a clear error, not an AttributeError
+    cmp = fetch_module.Comparison(repo="owner/repo", head="a" * 40, base=None)
+
+    with pytest.raises(RuntimeError, match="no clone"):
+        cmp.tree()
+    with pytest.raises(RuntimeError, match="no clone"):
+        cmp.log()
+

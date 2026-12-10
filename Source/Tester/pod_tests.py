@@ -7,7 +7,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, TypeGuard
 from urllib.parse import quote
 
 from Tester import client
@@ -387,7 +387,10 @@ def run_suite(target_url: str, session_id: str, limit: float | None = None,
     # own adds coverage.model, which the course allows only when the tester tests its own team's system
     run = Run(target_url, RUN_LIMIT if limit is None else limit)
     features, health_failure = _features(run)
-    results, components, criteria, evaluated = [], set(), set(), set()
+    results: list[dict] = []
+    components: set[str] = set()
+    criteria: set[str] = set()
+    evaluated: set[str] = set()
     for test in TESTS:
         result = _run_one(test, run, features, health_failure)
         results.append(result.entry(test.id))
@@ -438,6 +441,9 @@ def _run_one(test: PodTest, run: Run, features: list, health_failure: tuple | No
             if not test.fallback or test.fallback[0] not in (None, *features):
                 return Result("skip", f"target does not implement {test.feature}", answered=False)
             check = test.fallback[1]
+    if check is None:
+        # reports a row with nothing to run, which the table does not hold, as the tester's own failure
+        return Result("error", "tester failed: the test has no check", "tester", answered=False)
     try:
         return Result("pass", check(run))
     except Fail as exc:
@@ -484,7 +490,7 @@ def _code_coverage(run: Run, session_id: str) -> dict:
     return code
 
 
-def _is_measure(value: object) -> bool:
+def _is_measure(value: object) -> TypeGuard[dict]:
     if not isinstance(value, dict) or not isinstance(value.get("basis"), str) or not value["basis"]:
         return False
     counts = value.get("covered", MISSING), value.get("total", MISSING)
