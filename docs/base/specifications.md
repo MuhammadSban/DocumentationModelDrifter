@@ -632,7 +632,8 @@ Capability: the check runs on every push and pull request, and its answer can be
 Artifacts: the tagged release v1.2.0 (REL-1), which installs with pip, and the reusable workflow at
 that tag; answers saved as workflow artifacts; the advisory-first rollout (REQ-03), which the adopt
 section of the root README states (REL-2); the release notes, docs/releases/v1.2.0.md, with the
-release's known limits.
+release's known limits. v1.2.1 replaces it (docs/releases/v1.2.1.md): at v1.2.0 the workflow fails
+when called by the tag, and runs only when called by the commit's SHA.
 
 Uncertainty reduced: the whole loop works end to end without the tool ever writing to a repository.
 

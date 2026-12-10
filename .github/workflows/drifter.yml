@@ -50,13 +50,15 @@ jobs:
           ref: ${{ job.workflow_sha }}
           persist-credentials: false
           path: drifter-src
-      # fails unless drifter-src is the workflow's own commit; job.workflow_sha is empty on GitHub Enterprise Server
+      # fails unless drifter-src is the workflow's own commit; job.workflow_sha is empty on GitHub Enterprise Server,
+      # and for an annotated tag it is the tag's own object, so it is peeled to the commit it names
       - name: Check drifter is the workflow's own commit
         env:
           WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
           at=$(git -C drifter-src rev-parse HEAD)
-          test -n "$WORKFLOW_SHA" && test "$at" = "$WORKFLOW_SHA"
+          test -n "$WORKFLOW_SHA"
+          test "$at" = "$(git -C drifter-src rev-parse --verify "$WORKFLOW_SHA^{commit}")"
           echo "drifter-src at $at is job.workflow_sha"
       # matches the Dockerfile, python:3.12.16
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

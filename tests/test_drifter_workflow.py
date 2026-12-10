@@ -6,6 +6,10 @@
 from __future__ import annotations
 
 import copy
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -131,3 +135,49 @@ def test_each_planted_break_is_named(rule) -> None:
     workflow = load()
     assert rule_breaks(workflow) == []
     assert rule in rule_breaks(PLANTED[rule](workflow))
+
+
+# --- the step that holds drifter-src to the workflow's own commit, run as the runner runs it
+
+OWN_COMMIT = "Check drifter is the workflow's own commit"
+
+
+@pytest.fixture
+def own_commit(tmp_path):
+    # runs the step's script beside a drifter-src checked out at the commit an annotated tag names,
+    # and returns its exit code for one value of job.workflow_sha
+    if sys.platform == "win32" or shutil.which("bash") is None:
+        pytest.skip("the step is a bash script, and the workflow runs on ubuntu-latest")
+    src = tmp_path / "drifter-src"
+    src.mkdir()
+
+    def git(*args) -> str:
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@x", *args], cwd=src, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "first")
+    first = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "release")
+    git("tag", "-a", "v9", "-m", "release")
+    shas = {"commit": git("rev-parse", "HEAD"), "tag": git("rev-parse", "v9"), "other": first, "empty": ""}
+    assert shas["tag"] != shas["commit"]
+    script = next(step for step in _steps(load()) if step.get("name") == OWN_COMMIT)["run"]
+
+    def run(which: str) -> int:
+        # GitHub runs a run: script as bash -e
+        return subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, capture_output=True,
+                              env={**os.environ, "WORKFLOW_SHA": shas[which]}).returncode
+
+    return run
+
+
+def test_the_own_commit_step_passes_for_a_commit_sha_and_for_an_annotated_tag(own_commit) -> None:
+    # an annotated tag gives job.workflow_sha the tag's own object, not the commit (uses: ...@v1.2.0 failed on it)
+    assert own_commit("commit") == 0
+    assert own_commit("tag") == 0
+
+
+def test_the_own_commit_step_fails_for_another_commit_and_for_no_sha(own_commit) -> None:
+    assert own_commit("other") != 0
+    assert own_commit("empty") != 0

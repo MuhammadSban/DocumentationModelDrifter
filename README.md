@@ -4,9 +4,9 @@ Keeps a repository's architecture models (`/models`) in step with its code. `doc
 
 ## Adopt the check
 
-Version 1.2.0, tag `v1.2.0`. The full adopter docs follow the tag; `docs/releases/v1.2.0.md` holds the release notes.
+Version 1.2.1, tag `v1.2.1`. The full adopter docs follow the tag; `docs/releases/v1.2.1.md` holds the release notes. Do not call the workflow at `v1.2.0`: at that tag its own-commit check fails for an annotated tag.
 
-1. Install the tool and commit `/models`: `pip install git+https://github.com/MuhammadSban/DocumentationModelDrifter@v1.2.0`, then `drifter init` in your repository.
+1. Install the tool and commit `/models`: `pip install git+https://github.com/MuhammadSban/DocumentationModelDrifter@v1.2.1`, then `drifter init` in your repository.
 2. Add one workflow file, for example `.github/workflows/drifter.yml`:
 
    ```yaml
@@ -16,7 +16,7 @@ Version 1.2.0, tag `v1.2.0`. The full adopter docs follow the tag; `docs/release
      contents: read
    jobs:
      drifter:
-       uses: MuhammadSban/DocumentationModelDrifter/.github/workflows/drifter.yml@v1.2.0
+       uses: MuhammadSban/DocumentationModelDrifter/.github/workflows/drifter.yml@v1.2.1
    ```
 
 3. Drift only warns until you set `advisory: false` under `with:` on that job. A check that could not run is red either way.
