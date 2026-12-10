@@ -262,9 +262,14 @@ def _preserves_key(stmt, variable) -> bool:
 
 def _exposes_key(node, root, variable) -> bool:
     # treats literal sibling keys as separate, while direct or computed access can affect the state
-    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == root:
+    if isinstance(node, ast.Call) and getattr(node.func, "javascript_member", False):
+        # passes the object as the receiver of a JavaScript method call
+        receiver = node.func.value
+        if isinstance(receiver, ast.Name) and receiver.id == root:
+            return True
+    if isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.value, ast.Name) and node.value.id == root:
         key = _variable(node)
-        if key is not None:
+        if key is not None and key.startswith(root + "["):
             return key == variable or variable.startswith(key + "[")
     if isinstance(node, ast.Name) and node.id == root:
         return True
@@ -365,6 +370,8 @@ def _variable(expr) -> str | None:
     if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
         if expr.value.id == "self":
             return f"self.{expr.attr}"
+        if getattr(expr, "javascript_member", False):
+            return f"{expr.value.id}[{expr.attr!r}]"
     if isinstance(expr, ast.Subscript) and isinstance(expr.slice, ast.Constant):
         base = _variable(expr.value)
         key = expr.slice.value

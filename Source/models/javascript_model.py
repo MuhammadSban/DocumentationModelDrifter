@@ -345,9 +345,19 @@ class _Lower:
             except ValueError:
                 return self.unknown().value
         if kind == "member_expression" and not any(c.type == "optional_chain" for c in node.children):
-            return ast.Attribute(value=self.expression(node.child_by_field_name("object")), attr=_text(node.child_by_field_name("property")), ctx=ast.Load())
+            property_name = node.child_by_field_name("property")
+            member = ast.Attribute(value=self.expression(node.child_by_field_name("object")),
+                                   attr=_text(property_name), ctx=ast.Load())
+            # marks plain JavaScript properties, preserving the attribute for import resolution
+            member.javascript_member = (
+                property_name is not None and property_name.type == "property_identifier" and "\\" not in member.attr
+            )
+            return member
         if kind == "subscript_expression":
-            return ast.Subscript(value=self.expression(node.child_by_field_name("object")), slice=self.expression(node.child_by_field_name("index")), ctx=ast.Load())
+            member = ast.Subscript(value=self.expression(node.child_by_field_name("object")),
+                                   slice=self.expression(node.child_by_field_name("index")), ctx=ast.Load())
+            member.javascript_member = True
+            return member
         if kind == "binary_expression":
             operator = _text(node.child_by_field_name("operator"))
             if operator in ("===", "==", "!==", "!="):

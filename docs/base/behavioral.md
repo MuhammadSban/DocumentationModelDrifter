@@ -14,6 +14,10 @@ The JSON shape and existing identities stay at `schema_version` 1. Snippet golde
 
 JavaScript uses the same narrow state miner after syntax normalization. `this` becomes `self`, so a class's `this.status` is stored as `self.status` and its methods share the existing class-machine convention. Class methods and variable-bound functions keep the JavaScript module ID, including its `./` prefix and extension. Dictionary keys use the existing literal-key support.
 
+A plain dot property on a local JavaScript object, such as `session.state`, uses the same state
+identity as `session['state']`. A method call on the tracked object exposes it as the receiver,
+so it ends state tracking in a `try` body just as passing the whole object does.
+
 Literal string comparisons using `===` or `==` normalize to the same state equality; `!==` and `!=` support the existing negative exit-guard rule. This string-state abstraction does not model JavaScript coercion or detect an equality-operator-only change. `console.log` uses the existing observational logging convention. Unknown syntax and side effects remain barriers; conditions inside loops and try blocks, compound guards, enums and arbitrary data-flow are not inferred.
 
 The same `files` dict the structural generator gets (see `structure.md`): repo-relative path with `/` separators to the file's full text, only the files `scope.json` keeps, each already parsed by the orchestrator.
@@ -74,7 +78,7 @@ The miner does not see:
 - `else` branches (except an `else:` holding only an `if`, see rule 3), conditions nested inside another condition or loop, and general exception handling beyond rule 7;
 - compound conditions (`and`, `or`, chained comparisons), `!=`, `in`, `match`;
 - computed or unresolved state values such as `make()` and enum members declared with `auto()`;
-- aliases (`s = self.status`), computed dictionary keys, and attributes other than direct `self.<attr>`;
+- aliases (`s = self.status`), computed keys, and attribute forms beyond direct `self.<attr>` and plain dot properties on a local JavaScript object;
 - any function containing `global` or `nonlocal`;
 - a lone assignment with no recognized transition: its value is no state.
 
