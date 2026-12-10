@@ -28,7 +28,7 @@ flowchart LR
         Store[(Result store<br/>hosted only, durable)]
     end
 
-    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope .py, /models, history)]
+    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope Python and JavaScript,<br/>/models, history)]
 
     Dev -- runs --> CLI
     GH -- on push or PR --> Action
