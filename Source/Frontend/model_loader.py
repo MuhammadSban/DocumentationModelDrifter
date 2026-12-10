@@ -66,8 +66,7 @@ class State:
 
 @dataclass(frozen=True)
 class Transition:
-    # one function or method moving a variable from one value to another. The guard is always
-    # the source state restated, so the trigger is what an arrow carries that its ends do not.
+    # names a state change, with its trigger and condition
     id: str
     kind: str
     file: str

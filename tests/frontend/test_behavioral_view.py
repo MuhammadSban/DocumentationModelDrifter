@@ -59,14 +59,29 @@ def test_an_arrow_is_labelled_with_the_function_that_moves_it():
     assert ": cancel" in source
 
 
-def test_the_guard_is_not_drawn_because_the_source_state_already_says_it():
-    # the guard is always "<variable> == <source value>", so drawing it adds text and no fact
+def test_guard_repeating_the_source_state_is_omitted():
+    # skips a redundant guard, the source node shows the value already
     source = diagrams(panel(ORDER))[0]
     assert "==" not in source
 
 
+def test_additional_guard_is_drawn_with_the_trigger():
+    source = diagrams(panel('''from enum import Enum
+
+class Status(str, Enum):
+    SUCCESS = "SUCCESS"
+    ERROR = "ERROR"
+
+def run(changes, limit):
+    status = Status.SUCCESS
+    if len(changes) > limit:
+        status = Status.ERROR
+'''))[0]
+    assert ": run [len(changes) > limit]" in source
+
+
 def test_no_start_marker_is_invented_for_a_state_nothing_arrives_at():
-    # the miner skips else branches and enums, so an unreached state is not therefore the entry
+    # skips the entry marker, the graph represents transitions rather than designated start states
     source = diagrams(panel(ORDER))[0]
     assert "[*]" not in source
 
@@ -98,7 +113,7 @@ def test_each_diagram_is_captioned_with_its_machine_and_variable():
 def test_what_the_miner_cannot_see_is_said_on_the_page():
     # a reader whose state machine looks short needs to know why
     html = panel(ORDER)
-    assert "else branches, enums and compound conditions" in html
+    assert "inside arbitrary calls or loops can be missing" in html
 
 
 def test_a_quote_in_a_value_cannot_close_the_mermaid_string():
