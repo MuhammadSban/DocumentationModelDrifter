@@ -7,7 +7,7 @@ import time
 import pytest
 import uvicorn
 
-from Tester import client
+from Tester import client, pod_tests
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +44,22 @@ def test_full_session(app_url, fake):
     assert post(app_url + "/test/run", {"session_id": session_id}).status == 409
     report = client.call("GET", f"{app_url}/test/report?session_id={session_id}")
     assert (report.status, report.body) == (200, run.body)
+
+
+def test_a_run_the_limit_ended_answers_500_and_keeps_its_report(app_url, fake, monkeypatch):
+    # contract section 6: the run answers 500 naming the limit, the results stay readable, and it cannot run again
+    monkeypatch.setattr(pod_tests, "RUN_LIMIT", 0.6)
+    fake.analyze_delay = 0.4
+    session_id = post(app_url + "/test/setup", {"target_url": fake.url}).body["session_id"]
+
+    run = post(app_url + "/test/run", {"session_id": session_id})
+    assert (run.status, run.body) == (500, {"message": "tester run limit reached", "source": "tester"})
+
+    report = client.call("GET", f"{app_url}/test/report?session_id={session_id}")
+    assert report.status == 200 and len(report.body["results"]) == 33
+    assert report.body["results"][1]["outcome"] == "error" and report.body["results"][-1]["outcome"] == "skip"
+    assert report.body["coverage"]["code"]["covered"] is not None
+    assert post(app_url + "/test/run", {"session_id": session_id}).status == 409
 
 
 @pytest.mark.parametrize("payload, raw", [

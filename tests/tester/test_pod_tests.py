@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import jsonschema
 import yaml
 
+from conftest import CODE
 from Tester import pod_tests
 from Tester.client import NoReply
 from Tester.pod_tests import LIMIT_REACHED, REQUIREMENTS_MAP, TESTS, read_requirements_map, requirement_tests, \
@@ -163,7 +164,34 @@ def test_run_limit_ends_the_test_in_progress_and_skips_the_rest(fake):
     assert got["T-01"]["outcome"] == "pass"
     assert got["T-02"] == {"message": LIMIT_REACHED, "outcome": "error", "source": "tester", "test_id": "T-02"}
     assert {(got[t]["outcome"], got[t]["message"]) for t in ids("T-03", "T-33")} == {("skip", LIMIT_REACHED)}
-    assert report["coverage"]["code"]["covered"] is None
+    assert pod_tests.limit_reached(report)
+
+
+def test_the_run_limit_is_570_s_and_the_report_read_15_s_so_a_run_ends_inside_600_s():
+    # contract section 6: abort at 570 s, 30 s inside the registered 600 s, then read the report within 15 s
+    assert (pod_tests.RUN_LIMIT, pod_tests.REPORT_TIMEOUT) == (570.0, 15.0)
+    assert pod_tests.RUN_LIMIT + pod_tests.REPORT_TIMEOUT < 600
+
+
+def test_a_run_the_limit_ended_still_reads_the_systems_report_once(fake, monkeypatch):
+    # contract section 6: after the limit no project call is sent, but GET /test/report still is, for
+    # the code measure and to free the system's session; it gets its own timeout, not the time left
+    real, sent = pod_tests.client.call, []
+
+    def recording(method, url, payload=None, raw=None, timeout=None):
+        sent.append((url.partition("?")[0], timeout))
+        return real(method, url, payload, raw, timeout=timeout)
+
+    monkeypatch.setattr(pod_tests.client, "call", recording)
+    fake.analyze_delay = 0.4
+    report = run_suite(fake.url, "s", limit=0.6)
+    assert report["coverage"]["code"] == CODE
+    assert sent[-1] == (fake.url + "/test/report", pod_tests.REPORT_TIMEOUT)
+    assert [url for url, _ in sent].count(fake.url + "/test/report") == 1
+
+
+def test_a_run_inside_the_limit_is_not_reported_as_ended_by_it(fake):
+    assert not pod_tests.limit_reached(run_suite(fake.url, "s"))
 
 
 def test_a_test_that_starts_within_the_limit_allowance_is_skipped(fake, monkeypatch):
@@ -175,9 +203,9 @@ def test_a_test_that_starts_within_the_limit_allowance_is_skipped(fake, monkeypa
     assert (result.outcome, result.message) == ("skip", LIMIT_REACHED)
 
 
-def test_a_call_cut_by_the_limit_that_times_out_early_sends_no_more_calls(fake, monkeypatch):
+def test_a_call_cut_by_the_limit_that_times_out_early_sends_no_more_project_calls(fake, monkeypatch):
     # a coarse clock can end the call cut by the run limit about 20 ms early; the limit is then
-    # reached within the allowance, so neither a later test nor GET /test/report is sent
+    # reached within the allowance, so no later test is sent; only GET /test/report follows (contract section 6)
     real, sent = pod_tests.client.call, []
 
     def early(method, url, payload=None, raw=None, timeout=None):
@@ -192,8 +220,8 @@ def test_a_call_cut_by_the_limit_that_times_out_early_sends_no_more_calls(fake, 
     report = run_suite(fake.url, "s", limit=0.6)
     got = outcomes(report)
     assert got["T-02"] == {"message": LIMIT_REACHED, "outcome": "error", "source": "tester", "test_id": "T-02"}
-    assert report["coverage"]["code"]["covered"] is None
-    assert not any("/test/report" in url for url in sent)
+    cut = max(i for i, url in enumerate(sent) if url.endswith("/analyze"))
+    assert [url.partition("?")[0] for url in sent[cut + 1:]] == [fake.url + "/test/report"]
 
 
 def test_drift_tests_pass_when_every_case_gives_its_expected_drift(fake):

@@ -111,7 +111,8 @@ def _take_seat(session_id: str, target: str) -> bool:
 
 @router.post("/test/run")
 async def test_run(request: Request):
-    # runs the test list once for a session and returns the complete report
+    # runs the test list once for a session and returns the complete report; a run its limit ended
+    # answers 500 and keeps the available results for GET /test/report (contract §6)
     session_id = (await _object(request)).get("session_id")
     if not isinstance(session_id, str) or not session_id:
         return _error(400, "session_id is required")
@@ -131,6 +132,8 @@ async def test_run(request: Request):
         session["state"] = "done"
         return _error(500, f"tester aborted: {type(exc).__name__}: {exc}")
     session.update(report=report, state="done")
+    if pod_tests.limit_reached(report):
+        return _error(500, pod_tests.LIMIT_REACHED)
     return report
 
 

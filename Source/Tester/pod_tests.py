@@ -13,8 +13,10 @@ from urllib.parse import quote
 from Tester import client
 from Tester.client import NoReply, Reply
 
-# caps one tester run, contract §6
-RUN_LIMIT = 600.0
+# ends one tester run 30 s inside the registered 600 s, so the report read and the answer fit (contract §6)
+RUN_LIMIT = 570.0
+# caps the read of the system's GET /test/report, which is sent even after the run limit (contract §6)
+REPORT_TIMEOUT = 15.0
 
 CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "contract"
 
@@ -105,9 +107,8 @@ class Run:
         return self.deadline - time.monotonic()
 
     def send(self, method: str, path: str, payload: object = None, raw: bytes | None = None) -> Reply:
-        # sends one call; raises LimitReached within LIMIT_ALLOWANCE of the run limit, as _run_one counts
-        # it, so no call, GET /test/report included, follows a test the limit ended, and TargetError on a
-        # 5xx. Contract §6 still reads GET /test/report after the limit: a known deviation, OPEN-DECISIONS T6-1
+        # sends one project call; raises LimitReached within LIMIT_ALLOWANCE of the run limit, as _run_one
+        # counts it, so no project call follows a test the limit ended, and TargetError on a 5xx
         if self.left() <= LIMIT_ALLOWANCE:
             raise LimitReached()
         try:
@@ -118,6 +119,16 @@ class Run:
             if self.left() <= LIMIT_ALLOWANCE:
                 raise LimitReached() from None
             raise
+        return self._checked(method, path, reply)
+
+    def read_report(self, session_id: str) -> Reply:
+        # reads the system's GET /test/report with its own timeout, also after the run limit: the read
+        # gives the code measure and frees the system for the next session (contract §6)
+        path = "/test/report?session_id=" + quote(session_id, safe="")
+        return self._checked("GET", path, client.call("GET", self.target + path, timeout=REPORT_TIMEOUT))
+
+    @staticmethod
+    def _checked(method: str, path: str, reply: Reply) -> Reply:
         if reply.status >= 500:
             raise TargetError(f"{method} {path} answered {reply.status}: {_short(reply)}")
         return reply
@@ -405,6 +416,11 @@ def run_suite(target_url: str, session_id: str, limit: float | None = None,
     }
 
 
+def limit_reached(report: dict) -> bool:
+    # tells whether the run limit ended the run: it then left its message on the test in progress or on a skip
+    return any(result["message"] == LIMIT_REACHED for result in report["results"])
+
+
 def _run_one(test: PodTest, run: Run, features: list, health_failure: tuple | None) -> Result:
     # decides a test's outcome: limit, fixed skip, pending, missing feature, then its check or its fallback's
     if run.left() <= LIMIT_ALLOWANCE:
@@ -458,9 +474,7 @@ def _features(run: Run) -> tuple[list, tuple | None]:
 def _code_coverage(run: Run, session_id: str) -> dict:
     # copies the code measure from the system's GET /test/report, or reports it unavailable with a reason
     try:
-        reply = run.send("GET", "/test/report?session_id=" + quote(session_id, safe=""))
-    except LimitReached:
-        return _unavailable(LIMIT_REACHED)
+        reply = run.read_report(session_id)
     except (NoReply, TargetError) as exc:
         return _unavailable(f"system GET /test/report failed: {exc}")
     coverage = reply.body.get("coverage") if isinstance(reply.body, dict) else None
