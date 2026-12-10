@@ -100,7 +100,6 @@ Blank forms. Copy one into place and fill only the copy.
 
 ## epics/
 
-- `epics/E08-javascript-extraction/EPIC.md` and `DESIGN.md` - the user-authorized Python behavioral improvements and standalone JavaScript adapter on the current team code; local verification and review are tracked here.
 
 Live Epics, one folder each. Finished ones move to `closed/`; never build from one.
 
@@ -121,7 +120,7 @@ Finished Epics and dated records: history. Read one only when the task asks for 
 - `closed/history/phase2-changes.md` — what changed from Phase 2 and v1. Read it only for course reports.
 - `closed/history/deviations-review-2026-11-05.md` — the review of the former `docs/deviations/` folder, document by document: verdicts, repeats and contradictions. It was the queue's appendix; read it for why an item in `state/WORK-ITEMS.md` exists.
 - `closed/history/contract-2.4.0-changes.md` — what changed from contract 2.3.0 to 2.4.0, what it means for each team's system and tester, and the matching spec changes. The contract wins where they differ.
-
+- `closed/E08-javascript-extraction/EPIC.md` and `DESIGN.md` — the Python behavioral improvements and standalone JavaScript extraction delivered in PR #66.
 ## proposals/
 
 Phase 5 proposals. Not agreed and not built, except where a file says an Epic applied part of it: nothing here changes the code, the contract or the spec until the team accepts it. Read one when its work item starts.
