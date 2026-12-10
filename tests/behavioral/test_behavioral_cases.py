@@ -123,6 +123,59 @@ def test_model_includes_both_steps_of_the_tester_session():
     assert {state["value"] for state in model["states"]} == {"ready", "running", "done"}
 
 
+@pytest.mark.parametrize("path,trigger,source", [
+    pytest.param("session.py", "session:run_session", textwrap.dedent("""\
+        def run_session(session):
+            if session['state'] != 'ready':
+                return
+            session['state'] = 'running'
+            try:
+                work(WORK_ARGUMENT)
+            except Exception:
+                session['state'] = 'CAUGHT_STATE'
+                return
+            session['state'] = 'done'
+        """), id="python"),
+    pytest.param("session.js", "./session.js:run_session", textwrap.dedent("""\
+        function run_session(session) {
+            if (session['state'] !== 'ready') return;
+            session['state'] = 'running';
+            try {
+                work(WORK_ARGUMENT);
+            } catch (error) {
+                session['state'] = 'CAUGHT_STATE';
+                return;
+            }
+            session['state'] = 'done';
+        }
+        """), id="javascript"),
+])
+@pytest.mark.parametrize("work_argument,caught_state,expected", [
+    pytest.param(
+        "session['target_url']", "done", [("ready", "running"), ("running", "done")],
+        id="shared-completion",
+    ),
+    pytest.param(
+        "session['target_url']", "failed", [("ready", "running"), ("running", "done"), ("running", "failed")],
+        id="distinct-exception-state",
+    ),
+    pytest.param("session", "done", [("ready", "running")], id="whole-session-exposed"),
+])
+def test_session_lifecycle_has_python_javascript_parity(path, trigger, source, work_argument, caught_state, expected):
+    source = source.replace("WORK_ARGUMENT", work_argument).replace("CAUGHT_STATE", caught_state)
+    model = generate_behavioral({path: source})
+    changes = state_changes(model)
+    assert sorted(changes) == expected
+    expected_states = {value for edge in expected for value in edge}
+    assert sorted(state["value"] for state in model["states"]) == sorted(expected_states)
+    assert {state["machine"] for state in model["states"]} == {trigger}
+    assert {state["variable"] for state in model["states"]} == {"session['state']"}
+    for (before, _), edge in zip(changes, model["transitions"], strict=True):
+        assert edge["file"] == path
+        assert edge["trigger"] == trigger
+        assert edge["guard"] == f"session['state'] == {before!r}"
+
+
 @pytest.mark.parametrize("call,expected", [
     ("work(session['items'])", {("running", "failed"), ("running", "done")}),
     ("work(session)", set()),
