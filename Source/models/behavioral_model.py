@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import ast
 import json
+from collections import Counter
 
 from models.common import parse_files
-from models.structural_model import module_id
+from models.structural_model import _absolute, _imported, _package, module_id
 
 SCHEMA_VERSION = 1
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -21,10 +22,11 @@ def generate_behavioral(files: dict[str, str]) -> dict:
     # returns the behavioral model of files (repo-relative path -> text), raises ParseFailed
     # if any file is not valid source; states and transitions are each sorted by id
     trees = parse_files(files)
+    enums = _enum_references(trees)
     states: dict[str, dict] = {}
     transitions: dict[str, dict] = {}
     for path, tree in trees.items():
-        _collect(tree.body, module_id(path), "", path, states, transitions)
+        _collect(tree.body, module_id(path), "", path, states, transitions, enums.get(path, {}))
     return {
         "schema_version": SCHEMA_VERSION,
         "states": sorted(states.values(), key=lambda item: item["id"]),
@@ -32,7 +34,102 @@ def generate_behavioral(files: dict[str, str]) -> dict:
     }
 
 
-def _collect(body, mod, prefix, path, states, transitions) -> None:
+def _enum_references(trees):
+    # resolves in-scope enum names, using the same module names and aliases as structural
+    modules = {path: module_id(path) for path in trees if path.endswith(".py")}
+    module_counts = Counter(modules.values())
+    known = set(modules.values())
+    imports = {}
+    declarations = {}
+    for path, mod in modules.items():
+        if module_counts[mod] != 1:
+            continue
+        tree = trees[path]
+        counts = Counter(name for stmt in tree.body for name in _bound_names(stmt))
+        named, qualified = _enum_imports(tree.body, _package(path, mod), counts)
+        imports[path] = named, qualified
+        bases = {local for local, target in named.items() if target in {("enum", "Enum"), ("enum", "StrEnum")}}
+        for local, target in qualified.items():
+            if target == "enum":
+                bases.update((f"{local}.Enum", f"{local}.StrEnum"))
+        declarations[mod] = _enum_classes(tree.body, mod, bases, counts)
+
+    references = {}
+    for path, (named, qualified) in imports.items():
+        visible = dict(declarations[modules[path]])
+        for local, (module, name) in named.items():
+            imported = declarations.get(_imported(module, known), {})
+            if name in imported:
+                visible[local] = imported[name]
+            qualified[local] = f"{module}.{name}"
+        for local, module in qualified.items():
+            imported = declarations.get(_imported(module, known), {})
+            visible.update((f"{local}.{name}", enum) for name, enum in imported.items())
+        if visible:
+            references[path] = visible
+    return references
+
+
+def _enum_imports(body, package, counts):
+    # reads unshadowed module imports, retaining the qualified spelling used in source
+    named, qualified = {}, {}
+    for stmt in body:
+        if isinstance(stmt, ast.ImportFrom):
+            module = _absolute(stmt, package)
+            for alias in stmt.names:
+                local = alias.asname or alias.name
+                if module and local != "*" and counts[local] == 1:
+                    named[local] = module, alias.name
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                local = alias.asname or alias.name
+                if counts[local.split(".")[0]] == 1:
+                    qualified[local] = alias.name
+    return named, qualified
+
+
+def _enum_classes(body, mod, enum_bases, counts):
+    # indexes direct string-valued members of plain Enum and StrEnum classes
+    classes = {}
+    for stmt in body:
+        if not isinstance(stmt, ast.ClassDef) or counts[stmt.name] != 1 or stmt.keywords or stmt.decorator_list:
+            continue
+        bases = [ast.unparse(base) for base in stmt.bases]
+        if len(bases) == 2 and bases[0] == "str" and not counts["str"]:
+            bases = bases[1:]
+        if len(bases) != 1 or bases[0] not in enum_bases:
+            continue
+        members = {}
+        for item in stmt.body:
+            target, value = _assignment(item)
+            if isinstance(target, ast.Name) and not target.id.startswith("_"):
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    members[target.id] = value.value
+        if members:
+            classes[stmt.name] = f"{mod}:{stmt.name}", members
+    return classes
+
+
+def _bound_names(node):
+    # lists names bound in this scope, stopping at child definitions
+    if isinstance(node, (ast.ClassDef, *FUNCTIONS)):
+        yield node.name
+        return
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        yield node.id
+    elif isinstance(node, ast.arg):
+        yield node.arg
+    elif isinstance(node, ast.alias):
+        yield node.asname or node.name.split(".")[0]
+    elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name is not None:
+        yield node.name
+    elif isinstance(node, ast.MatchMapping) and node.rest is not None:
+        yield node.rest
+    for child in ast.iter_child_nodes(node):
+        yield from _bound_names(child)
+
+
+def _collect(body, mod, prefix, path, states, transitions, enum_types) -> None:
     # finds functions and methods defined directly in a module or class, recursing into classes
     # only; a name defined twice keeps its last definition, as in the structural model
     definitions = {}
@@ -42,35 +139,154 @@ def _collect(body, mod, prefix, path, states, transitions) -> None:
     for name, stmt in definitions.items():
         qual = prefix + name
         if isinstance(stmt, ast.ClassDef):
-            _collect(stmt.body, mod, qual + ".", path, states, transitions)
+            _collect(stmt.body, mod, qual + ".", path, states, transitions, enum_types)
             continue
         trigger = f"{mod}:{qual}"
         owner = f"{mod}:{prefix[:-1]}" if prefix else None
         # skips functions containing global or nonlocal, since those names belong to another scope
         if any(isinstance(node, (ast.Global, ast.Nonlocal)) for node in ast.walk(stmt)):
             continue
-        _scan(stmt.body, trigger, owner, path, states, transitions)
+        visible = enum_types
+        if visible:
+            shadowed = set(_bound_names(stmt.args))
+            shadowed.update(local for item in stmt.body for local in _bound_names(item))
+            visible = {name: enum for name, enum in visible.items() if name.split(".")[0] not in shadowed}
+        _scan(stmt.body, trigger, owner, path, states, transitions, enum_types=visible)
 
 
-def _scan(body, trigger, owner, path, states, transitions) -> None:
-    # visits direct checks and checks inside context managers, stopping at an unconditional exit
+def _scan(body, trigger, owner, path, states, transitions, known=None, *, enum_types=None):
+    # visits scoped checks, carrying a known state along a guard's fall-through path
+    initialized = {}
     for index, stmt in enumerate(body):
         if isinstance(stmt, EXITS):
-            return
+            return None
         if isinstance(stmt, CONTEXTS):
-            _scan(stmt.body, trigger, owner, path, states, transitions)
+            initialized.clear()
+            known = _scan(stmt.body, trigger, owner, path, states, transitions, known, enum_types=enum_types)
             if _exits(stmt.body, raises=False):
-                return
+                return None
         elif isinstance(stmt, ast.If):
+            known = None
+            if initialized:
+                for variable, before, after in _enum_transitions(stmt, initialized, enum_types):
+                    _record(variable, before, after, trigger, owner, path, states, transitions,
+                            guard=ast.unparse(stmt.test))
+                initialized.clear()
             _conditional(stmt, trigger, owner, path, states, transitions)
             if _exits(stmt.body):
                 if stmt.orelse and _exits(stmt.orelse):
-                    return
+                    return None
                 # reads `if state != 'open': return` as an equality on the fall-through path
                 if not stmt.orelse:
                     match = _guard(stmt.test, negate=True)
-                    if match:
-                        _transition(match, body[index + 1:], trigger, owner, path, states, transitions)
+                    if match and _destination(body[index + 1:], match[0]) is not None:
+                        known = match
+        else:
+            if enum_types:
+                _remember_enum(stmt, initialized, enum_types)
+            if known is not None:
+                known = _follow(stmt, known, trigger, owner, path, states, transitions)
+    return known
+
+
+def _enum_member(value, enum_types):
+    # resolves one member reference, returning both its enum identity and its string value
+    if isinstance(value, ast.Attribute):
+        enum = enum_types.get(ast.unparse(value.value))
+        if enum is not None and value.attr in enum[1]:
+            return enum[0], enum[1][value.attr]
+    return None
+
+
+def _remember_enum(stmt, initialized, enum_types) -> None:
+    # keeps local enum initializers through straight-line assignments, clearing unknown writes
+    if isinstance(stmt, ast.Pass) or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)):
+        return
+    if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+        initialized.clear()
+        return
+    if isinstance(stmt, ast.AnnAssign) and stmt.value is None:
+        return
+    for name in _bound_names(stmt):
+        initialized.pop(name, None)
+    target, value = _assignment(stmt)
+    if isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts):
+        pairs = zip(target.elts, value.elts)
+    else:
+        pairs = ((target, value),)
+    for item, expression in pairs:
+        if isinstance(item, ast.Name):
+            state = _enum_member(expression, enum_types)
+            if state is not None:
+                initialized[item.id] = state
+
+
+def _enum_transitions(stmt, initialized, enum_types):
+    # adds direct enum writes from local initializers when the guard tests another value
+    if isinstance(stmt.test, ast.Constant) and not stmt.test.value:
+        return
+    guard_names = {node.id for node in ast.walk(stmt.test) if isinstance(node, ast.Name)}
+    for variable, (enum, before) in initialized.items():
+        if variable in guard_names:
+            continue
+        target = _enum_member(_destination_value(stmt.body, variable), enum_types)
+        if target is not None and target[0] == enum and target[1] != before:
+            yield variable, before, target[1]
+
+
+def _follow(stmt, known, trigger, owner, path, states, transitions):
+    # follows explicit writes, dropping the known state at an unrecognized effect
+    variable, before = known
+    if isinstance(stmt, ast.Try) and _preserves_key(stmt, variable):
+        for handler in stmt.handlers:
+            _scan(handler.body, trigger, owner, path, states, transitions, known)
+        return known
+    after = _destination([stmt], variable)
+    if after is None:
+        after = _updated_key(stmt, variable)
+    if after is not None:
+        _record(variable, before, after, trigger, owner, path, states, transitions)
+        return variable, after
+    return known if _observational(stmt, variable) else None
+
+
+def _preserves_key(stmt, variable) -> bool:
+    # follows simple try paths, a local dictionary and its state key stay outside the try body
+    root, bracket, _ = variable.partition("[")
+    return bool(
+        bracket and root.isidentifier() and stmt.handlers and not stmt.orelse and not stmt.finalbody
+        and all(_exits(handler.body) for handler in stmt.handlers)
+        and not any(_exposes_key(item, root, variable) for item in stmt.body)
+    )
+
+
+def _exposes_key(node, root, variable) -> bool:
+    # treats literal sibling keys as separate, while direct or computed access can affect the state
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == root:
+        key = _variable(node)
+        if key is not None:
+            return key == variable or variable.startswith(key + "[")
+    if isinstance(node, ast.Name) and node.id == root:
+        return True
+    return any(_exposes_key(child, root, variable) for child in ast.iter_child_nodes(node))
+
+
+def _updated_key(stmt, variable) -> str | None:
+    # reads direct local dict updates, keyword values must be plain names or literals
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+        return None
+    call = stmt.value
+    if call.args or not isinstance(call.func, ast.Attribute) or call.func.attr != "update":
+        return None
+    receiver = call.func.value
+    if not isinstance(receiver, ast.Name) or any(
+        kw.arg is None or not isinstance(kw.value, (ast.Name, ast.Constant)) for kw in call.keywords
+    ):
+        return None
+    for kw in call.keywords:
+        if variable == f"{receiver.id}[{kw.arg!r}]" and isinstance(kw.value, ast.Constant):
+            return kw.value.value if isinstance(kw.value.value, str) else None
+    return None
 
 
 def _exits(body, raises=True) -> bool:
@@ -98,13 +314,17 @@ def _conditional(stmt, trigger, owner, path, states, transitions) -> None:
 
 
 def _transition(match, body, trigger, owner, path, states, transitions) -> None:
-    # shares transition construction between branch bodies and the fall-through of an exit guard
+    # reads the first write in an equality branch, preserving the existing branch rule
     variable, before = match
+    after = _destination(body, variable)
+    if after is not None:
+        _record(variable, before, after, trigger, owner, path, states, transitions)
+
+
+def _record(variable, before, after, trigger, owner, path, states, transitions, *, guard=None) -> None:
+    # records one transition, equivalent paths share the same edge
     shared = variable.startswith(("self.", "self["))
     if shared and owner is None:
-        return
-    after = _destination(body, variable)
-    if after is None:
         return
     machine = owner if shared else trigger
     source = _state(states, path, machine, variable, before)
@@ -112,7 +332,7 @@ def _transition(match, body, trigger, owner, path, states, transitions) -> None:
     key = _identity("transition", path, trigger, source, target)
     transitions[key] = {
         "file": path,
-        "guard": f"{variable} == {before!r}",
+        "guard": guard if guard is not None else f"{variable} == {before!r}",
         "id": key,
         "kind": "transition",
         "source": source,
@@ -154,38 +374,46 @@ def _variable(expr) -> str | None:
 
 
 def _destination(body, variable) -> str | None:
-    # finds the first direct assignment to the checked variable, including annotated assignments;
-    # only a string literal gives a destination. Unknown calls and branches still stop it
+    # reads a literal string destination for the equality and exit-guard rules
+    value = _destination_value(body, variable)
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
+
+
+def _destination_value(body, variable):
+    # finds the first direct write to the checked variable, stopping at an unknown effect
     for stmt in body:
-        if isinstance(stmt, ast.Pass):
-            continue
-        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
-            continue
-        if _logging(stmt):
-            continue
         if isinstance(stmt, CONTEXTS):
-            return _destination(stmt.body, variable)
-        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
-            target, value = stmt.targets[0], stmt.value
-        elif isinstance(stmt, ast.AnnAssign):
-            target, value = stmt.target, stmt.value
-            if value is None:
-                continue
-        else:
-            return None
-        if _variable(target) == variable:
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                return value.value
-            return None
-        name = _variable(target)
-        if name and variable.startswith(name + "["):
-            return None
-        # allows unrelated local assignments of literals, but stops if self is rebound
-        if not isinstance(target, ast.Name) or not isinstance(value, ast.Constant):
-            return None
-        if variable.startswith(("self.", "self[")) and target.id == "self":
+            return _destination_value(stmt.body, variable)
+        target, value = _assignment(stmt)
+        if value is not None and _variable(target) == variable:
+            return value
+        if not _observational(stmt, variable):
             return None
     return None
+
+
+def _assignment(stmt):
+    # reads simple writes and annotated writes
+    if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+        return stmt.targets[0], stmt.value
+    if isinstance(stmt, ast.AnnAssign):
+        return stmt.target, stmt.value
+    return None, None
+
+
+def _observational(stmt, variable) -> bool:
+    # permits inert statements and unrelated local literal writes, stopping at a rebind
+    if isinstance(stmt, ast.Pass) or (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant)):
+        return True
+    if isinstance(stmt, ast.AnnAssign) and stmt.value is None:
+        return True
+    if _logging(stmt):
+        return True
+    target, value = _assignment(stmt)
+    return (
+        isinstance(target, ast.Name) and isinstance(value, ast.Constant) and target.id != variable
+        and not variable.startswith((target.id + "[", target.id + "."))
+    )
 
 
 def _logging(stmt) -> bool:

@@ -607,9 +607,8 @@ def _lifecycles(model: BehavioralModel, machines: dict[tuple[str, str], list[Tra
         part
         for part in (
             f"{left} smaller {_plural(left, 'machine')} left out of these." if left else "",
-            "Only an if or elif comparing a variable with a string literal is mined, so else "
-            "branches, enums and compound conditions are in the code but not in this model "
-            "(base/behavioral.md).",
+            "Lifecycles cover supported string and enum transitions. State changes hidden "
+            "inside arbitrary calls or loops can be missing.",
         )
         if part
     )
@@ -621,9 +620,7 @@ def _lifecycles(model: BehavioralModel, machines: dict[tuple[str, str], list[Tra
 
 
 def _diagram(key: tuple[str, str], transitions: list[Transition], states: dict[str, State]) -> str:
-    # one machine as Mermaid: a node per value it holds, an arrow per function that moves it.
-    # The guard is the source state said again, so the arrow carries the trigger instead.
-    # No [*] start marker: a state with no mined arrival is not therefore where the code begins.
+    # draws one machine, with the trigger and any additional condition on each arrow
     names: dict[str, str] = {}
     for transition in sorted(transitions, key=lambda t: t.id):
         for end in (transition.source, transition.target):
@@ -634,17 +631,20 @@ def _diagram(key: tuple[str, str], transitions: list[Transition], states: dict[s
         f"    accTitle: Lifecycle of {key[1]} in {key[0]}",
         "    accDescr: Each node is a value the variable holds. Each arrow points from the value "
         "it is changed from to the value it is changed to, labelled with the function that "
-        "changes it.",
+        "changes it and any additional condition.",
     ]
     lines += [
         f'    state "{_mermaid_text(states[state_id].value)}" as {name}'
         for state_id, name in names.items()
     ]
-    lines += [
-        f"    {names[t.source]} --> {names[t.target]}: {_mermaid_text(_trigger(t.trigger))}"
-        for t in sorted(transitions, key=lambda t: t.id)
-        if t.source in names and t.target in names
-    ]
+    for transition in sorted(transitions, key=lambda t: t.id):
+        if transition.source not in names or transition.target not in names:
+            continue
+        source = states[transition.source]
+        label = _trigger(transition.trigger)
+        if transition.guard and transition.guard != f"{source.variable} == {source.value!r}":
+            label += f" [{transition.guard}]"
+        lines.append(f"    {names[transition.source]} --> {names[transition.target]}: {_mermaid_text(label)}")
     return "\n".join(lines)
 
 

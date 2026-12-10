@@ -17,8 +17,8 @@ ownership map draws itself with.
 
 The behavioral panel draws one `stateDiagram-v2` per machine, keyed by the machine **and** the
 variable: the machine of a `self` attribute is the whole class, so a class holding two such
-variables runs two lifecycles and gets two pictures. An arrow carries its trigger rather than its
-guard, the guard being the source state restated, and no `[*]` start marker is drawn, since a state
+variables runs two lifecycles and gets two pictures. An arrow carries its trigger and any guard
+that adds information beyond the source state. The diagram omits `[*]` start markers because a state
 with no mined arrival is not therefore where the code begins.
 
 Ownership comes from the repository's own `models/ownership.json` where it has one. Where it has
