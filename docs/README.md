@@ -154,3 +154,13 @@ Background: outside evidence and reviews. Read it for the reasoning behind a wor
 - `research/industry-architecture-research.md` — how other drift tools are built, and what that means here.
 - `research/architecture-review.html` — a review of the model and drifter code, findings A to F (the Wave 3 refactors).
 - `research/language-engine-prototype/` — the rebuilt prototype of the language engine, with its own README: the engine, a query file for Python and each of the seven languages, and the comparison behind decision D1 of `proposals/language-engine/05-decisions-log.md`, which anyone can rerun. Research code with its own `requirements.txt`; nothing in drifter reads it.
+
+## reports/
+
+Evidence kept with a course report. A record of what was observed on the dates it names: read it to check a claim of the report; never build from it, and do not edit a file after the report is submitted.
+
+- `reports/phase6/evidence/history.md` — the fuller text of the Phase 6 report's answers before they were cut to length: earlier commits and tags, every pull request after `v1.2.0`, earlier run counts, first-attempt failures and their fixes, and what was or was not repeated on the final commit.
+- `reports/phase6/evidence/t15-suite-vs-t15-system.json`, `t15-suite-vs-t16-system.json`, `t16-suite-vs-t15-system.json`, `t16-suite-vs-t16-system.json` — the four suite reports of the cross-team runs on the tag `v1.2.2` (`5c34ac3`), as each team's deployed tester returned them.
+- `reports/phase6/evidence/a858594/`, `5eff222/`, `7a4113b/` — the same four reports from the runs on those earlier commits.
+- `reports/phase6/evidence/b46b7a6/`, `37a2f58/` — our suite's report against our own system on those two commits of `main` past the tag; `37a2f58/limit-checks-L10-L13.json` holds the two limit checks repeated on the live service on 2026-12-10.
+- `reports/phase6/evidence/mypy-a858594.txt`, `mypy-5eff222.txt`, `mypy-7a4113b.txt`, `mypy-5c34ac3.txt`, `mypy-triage-7a4113b.txt`, `pyright-triage-5c34ac3.txt` — the output of the type checks run by hand on those commits, and the triage of their findings.
