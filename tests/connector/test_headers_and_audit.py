@@ -1,5 +1,5 @@
 # checks the two response headers every answer carries (threat T28) and the one line the service
-# prints per answered check (threat T29)
+# prints to stderr per answered check (threat T29)
 
 import re
 import subprocess
@@ -66,7 +66,7 @@ def test_an_answered_check_prints_one_line_naming_the_repository_the_commit_and_
     assert response.status_code == 200
     body = response.json()
 
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("check ")]
+    lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("check ")]
     assert len(lines) == 1
     stamp = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00"
     assert re.fullmatch(rf"check {stamp} analyze owner/repo {head} base=- analysis={body['analysis_id']}", lines[0])
@@ -76,7 +76,7 @@ def test_generate_prints_its_line_without_a_run(head, capsys):
     response = TestClient(api.app).post("/system/generate", json={"repository": "owner/repo", "commit_id": head})
 
     assert response.status_code == 200
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("check ")]
+    lines = [line for line in capsys.readouterr().err.splitlines() if line.startswith("check ")]
     assert len(lines) == 1 and lines[0].endswith(f" generate owner/repo {head} base=- analysis=-")
 
 
@@ -84,4 +84,4 @@ def test_a_refused_check_prints_no_line(capsys):
     # a refused value never reaches the log, so a crafted repository cannot write a line of its own
     TestClient(api.app).post("/system/analyze", json={"repository": "owner/repo\ncheck forged", "commit_id": "a" * 40})
 
-    assert "check " not in capsys.readouterr().out
+    assert "check " not in capsys.readouterr().err

@@ -264,6 +264,7 @@ app.include_router(tester.router)
 # the two additions below, and their imports, sit at the end of the file so that the line numbers
 # the models cite stay true
 
+import sys  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
 from starlette.datastructures import MutableHeaders  # noqa: E402
@@ -273,11 +274,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send  # noqa: E402
 def _audited(route: str, request: AnalysisRequest, result):
     # prints one line per answered check and returns the result: when, which route, which repository
     # and commits, and the saved run's id (T29). The caller's address is left out until the proxy's
-    # header is trusted (OA2). Every field has passed validate, so none can carry a line break
+    # header is trusted (OA2). Every field has passed validate, so none can carry a line break. It goes
+    # to stderr, as a log line, since stdout is where the CLI's answer goes when both run in one process
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     base = request.base_commit or "-"
     run = getattr(result, "analysis_id", "-")
-    print(f"check {now} {route} {request.repository} {request.commit_id} base={base} analysis={run}", flush=True)
+    print(f"check {now} {route} {request.repository} {request.commit_id} base={base} analysis={run}", file=sys.stderr, flush=True)
     return result
 
 
