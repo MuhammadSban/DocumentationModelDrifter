@@ -168,7 +168,7 @@ def _collect(body, mod, prefix, path, states, transitions, enum_types) -> None:
 
 def _reducer_transitions(reducer, trigger, path, states, transitions) -> None:
     state, action, initial, cases = reducer
-    writes_by_field = {field: {} for field in initial}
+    writes_by_field: dict = {field: {} for field in initial}
     for label, fields in sorted(cases.items()):
         for field, value in fields.items():
             if field in writes_by_field:
@@ -243,9 +243,9 @@ def _remember_enum(stmt, initialized, enum_types) -> None:
         initialized.pop(name, None)
     target, value = _assignment(stmt)
     if isinstance(target, ast.Tuple) and isinstance(value, ast.Tuple) and len(target.elts) == len(value.elts):
-        pairs = zip(target.elts, value.elts)
+        pairs = list(zip(target.elts, value.elts))
     else:
-        pairs = ((target, value),)
+        pairs = [(target, value)]
     for item, expression in pairs:
         if isinstance(item, ast.Name):
             state = _enum_member(expression, enum_types)
@@ -296,7 +296,7 @@ def _exposes_key(node, root, variable) -> bool:
     # treats literal sibling keys as separate, while direct or computed access can affect the state
     if isinstance(node, ast.Call) and getattr(node.func, "javascript_member", False):
         # passes the object as the receiver of a JavaScript method call
-        receiver = node.func.value
+        receiver = getattr(node.func, "value", None)
         if isinstance(receiver, ast.Name) and receiver.id == root:
             return True
     if isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.value, ast.Name) and node.value.id == root:

@@ -70,9 +70,9 @@ async def test_setup(request: Request):
             return _error(500, f"system setup gave no answer: {exc}", "communication")
         if not 200 <= reply.status < 300:
             body = reply.body if isinstance(reply.body, dict) else {}
-            message = body.get("message") if isinstance(body.get("message"), str) and body.get("message") \
-                else _fallback_message(reply)
-            source = body.get("source") if body.get("source") in SOURCES else "system"
+            given, named = body.get("message"), body.get("source")
+            message = given if isinstance(given, str) and given else _fallback_message(reply)
+            source = named if isinstance(named, str) and named in SOURCES else "system"
             return _error(reply.status, message, source)
         with LOCK:
             SESSIONS[session_id]["state"] = "ready"

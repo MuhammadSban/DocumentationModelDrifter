@@ -194,6 +194,18 @@ def test_a_run_inside_the_limit_is_not_reported_as_ended_by_it(fake):
     assert not pod_tests.limit_reached(run_suite(fake.url, "s"))
 
 
+def test_a_row_with_no_check_is_the_testers_own_error_not_a_crash(fake):
+    # the table holds no such row; one added by mistake is reported, and the run goes on
+    row = pod_tests.PodTest("T-99", "no check", ("C1",), ("AC-01",))
+    result = pod_tests._run_one(row, pod_tests.Run(fake.url, 5), [], None)
+    assert (result.outcome, result.source, result.answered) == ("error", "tester", False)
+    assert "no check" in result.message
+
+
+def test_every_row_that_runs_has_a_check():
+    assert [t.id for t in TESTS if t.check is None and not t.skip and not t.pending] == []
+
+
 def test_a_test_that_starts_within_the_limit_allowance_is_skipped(fake, monkeypatch):
     # a coarse clock (15.6 ms ticks on Windows before Python 3.13) can read 0.01 s left after the limit
     # has passed; the next test is skipped as the limit, not started and ended as an error
