@@ -14,6 +14,8 @@ from urllib.parse import urljoin, urlsplit
 
 # caps one call to the target, contract §6
 CALL_TIMEOUT = 90.0
+# caps the bytes read from one reply, far above an honest one, so a target cannot fill memory (T12)
+MAX_REPLY_BYTES = 10 * 1024 * 1024
 
 
 @dataclass
@@ -27,6 +29,11 @@ class Reply:
 
 class NoReply(Exception):
     # reports a call the target never answered: refused, unreachable or past its timeout
+    pass
+
+
+class TooLarge(NoReply):
+    # reports a reply past the tester's size cap, which is not read further (T12)
     pass
 
 
@@ -79,11 +86,18 @@ def call(method: str, url: str, payload: object = None, raw: bytes | None = None
     new_url = None
     try:
         with OPENER.open(request, timeout=CALL_TIMEOUT if timeout is None else timeout) as resp:
-            status, text = resp.status, resp.read().decode("utf-8", "replace")
+            status, text = resp.status, _read(resp)
     except urllib.error.HTTPError as err:
-        status, text = err.code, err.read().decode("utf-8", "replace")
+        try:
+            status, text = err.code, _read(err)
+        except TooLarge:
+            _log(method, url, "too-large", start)
+            raise
         location = err.headers.get("Location") if 300 <= status < 400 and err.headers else None
         new_url = urljoin(url, location) if location else None
+    except TooLarge:
+        _log(method, url, "too-large", start)
+        raise
     except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as err:
         _log(method, url, "no-reply", start)
         raise NoReply(str(getattr(err, "reason", err))) from None
@@ -93,6 +107,14 @@ def call(method: str, url: str, payload: object = None, raw: bytes | None = None
     except ValueError:
         body = None
     return Reply(status, body, text, new_url)
+
+
+def _read(reply) -> str:
+    # reads a reply's body up to the cap and stops there; one byte more is a reply the tester refuses
+    data = reply.read(MAX_REPLY_BYTES + 1)
+    if len(data) > MAX_REPLY_BYTES:
+        raise TooLarge(f"the reply is over {MAX_REPLY_BYTES} bytes")
+    return data.decode("utf-8", "replace")
 
 
 def _log(method: str, url: str, status: int | str, start: float) -> None:

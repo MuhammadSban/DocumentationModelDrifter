@@ -106,13 +106,13 @@ def _describe(error: dict) -> str:
 @router.post("/analyze", response_model=AnalysisResult, responses=_ERRORS)
 def post_analyze(request: AnalysisRequest) -> Response:
     # runs one analysis and returns the bytes that were saved
-    return _json(runs.dump(analyze(request)))
+    return _json(runs.dump(_audited("analyze", request, analyze(request))))
 
 
 @router.post("/generate", response_model=GenerateResult, responses=_ERRORS)
 def post_generate(request: AnalysisRequest) -> GenerateResult:
     # returns the four /models files as drifter init would write them, saving nothing
-    return generate(request)
+    return _audited("generate", request, generate(request))
 
 
 @router.get("/analysis/{analysis_id:path}", response_model=AnalysisResult, responses={404: {}})
@@ -259,3 +259,50 @@ router.include_router(course.router)
 app.include_router(router)
 # serves the tester beside the system in one app (phase4.md Q7); course.py counts only this package's lines
 app.include_router(tester.router)
+
+
+# the two additions below, and their imports, sit at the end of the file so that the line numbers
+# the models cite stay true
+
+import sys  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from starlette.datastructures import MutableHeaders  # noqa: E402
+from starlette.types import ASGIApp, Message, Receive, Scope, Send  # noqa: E402
+
+
+def _audited(route: str, request: AnalysisRequest, result):
+    # prints one line per answered check and returns the result: when, which route, which repository
+    # and commits, and the saved run's id (T29). The caller's address is left out until the proxy's
+    # header is trusted (OA2). Every field has passed validate, so none can carry a line break. It goes
+    # to stderr, as a log line, since stdout is where the CLI's answer goes when both run in one process
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    base = request.base_commit or "-"
+    run = getattr(result, "analysis_id", "-")
+    print(f"check {now} {route} {request.repository} {request.commit_id} base={base} analysis={run}", file=sys.stderr, flush=True)
+    return result
+
+
+class SecurityHeaders:
+    # sets two headers on every HTTP response: no page of ours is framed by another site, and no
+    # answer is read as another type than the one it states (T28). No Content-Security-Policy: the
+    # console loads a third-party script and fonts (D7.5)
+    def __init__(self, inner: ASGIApp) -> None:
+        self.inner = inner
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.inner(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "SAMEORIGIN"
+            await send(message)
+
+        await self.inner(scope, receive, send_with_headers)
+
+
+app.add_middleware(SecurityHeaders)
