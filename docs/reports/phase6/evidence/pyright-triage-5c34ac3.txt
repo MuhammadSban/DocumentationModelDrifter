@@ -1,0 +1,17 @@
+pyright 1.1.414 on Source/ at 5c34ac3 (the tag v1.2.2; run on 3b79aff, whose Source/ is the same), 2026-12-10.
+10 errors, 0 warnings. Triage: none can fail at run time; all are limits of what the checker can follow.
+
+1. Frontend/ui.py:82  log_message overrides BaseHTTPRequestHandler with a parameter named fmt, not format.
+   The base class calls it by position, so the name is never used. Naming only.
+2. drifter/check.py:679  "exceptions" is not a known attribute of module jsonschema.
+   jsonschema imports its exceptions submodule itself, so the attribute exists at run time; every schema test goes through this line.
+3. drifter/check.py:679  iter_errors is given a value typed object.
+   The value is the parsed model file; the annotation is wider than the library's. Annotation only.
+4-5. drifter/report.py:211  _command(*finding) with a tuple typed (str, str | None, ...).
+   Every tuple built in this function has a level and a message that are strings. Annotation only.
+6. models/javascript_model.py:339  body is typed as a list that may hold ast.Return, where list[stmt] is wanted.
+   ast.Return is a statement; the union is the checker's. Annotation only.
+7-10. models/javascript_model.py:395, 456, 463  javascript_reducer and javascript_member are set on ast nodes.
+   ast nodes accept extra attributes at run time, and behavioral_model.py reads them with getattr and a default.
+
+mypy on the same code reports no issue (evidence/mypy-5c34ac3.txt). No type check runs in CI.

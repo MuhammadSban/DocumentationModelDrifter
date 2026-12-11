@@ -1,0 +1,71 @@
+Triage of the mypy findings on main at 7a4113b (tag v1.2.1 plus one test file and one documentation file)
+Date: 2026-12-10. Method: every finding in evidence/mypy-7a4113b.txt was read against the code at its line.
+Command: MYPYPATH=Source mypy Source --python-version 3.12 --platform linux --explicit-package-bases
+         (mypy 2.4.1, run on Windows with Python 3.13 and installed, not hash-locked, dependencies)
+Result of the command: 37 errors in 8 files (30 source files checked).
+
+Summary
+  Real defect that can fail at run time today ............  0
+  A. Guarded at run time, the checker cannot follow it ... 28
+  B. Annotation only ...................................... 7
+  C. Caused by the checking environment or platform ....... 2
+                                                           --
+                                                           37
+
+A. Guarded at run time; mypy cannot follow the guard (28)
+
+  Source/drifter/report.py:92, 93, 94, 104, 106, 108, 116, 118, 119   [index] x9
+    "answer" is typed object. Each line runs only after _has(answer, ...) returned true, and _has
+    begins with isinstance(value, dict). The guard is in a helper, so mypy does not narrow the type.
+
+  Source/GitHub_Connector/fetch.py:78, 103, 111, 113, 115, 142, 155, 157, 159, 180, 184   [union-attr] x11
+    Comparison._git is typed "_Git | None" with default None. The only place under Source/ that
+    builds a Comparison is fetch() at fetch.py:311, which always passes the handle. Tests build one
+    without a handle and with a ready tree, and do not call these methods.
+    Fragility, not a defect: a Comparison built without the handle and then asked to read would
+    raise AttributeError. No code path does that today.
+
+  Source/Tester/pod_tests.py:442   [misc] "None" not callable
+    PodTest.check may be None, but a row without a check returns earlier through skip or pending.
+    Checked on the table itself: no row of TESTS has check None without skip or pending, and no
+    fallback has a None check. If one ever did, the call sits inside try/except Exception and would
+    be reported as an error with source "tester", not as a crash.
+
+  Source/Tester/pod_tests.py:484   [return-value]
+    "code" is returned only after _is_measure(code) returned true, which requires a dict.
+
+  Source/Frontend/model_viewer.py:193, 194, 195   [arg-type] x3
+    route, repository and commit_id are used only inside "if served:", and served is true only when
+    all three are not None. mypy does not narrow through the boolean variable.
+
+  Source/Tester/api.py:76 (two arguments)   [arg-type] x2
+    message falls back to _fallback_message(reply) unless the body's message is a non-empty str;
+    source falls back to "system" unless it is one of SOURCES. Both are always str.
+
+  Source/models/behavioral_model.py:299   [attr-defined] "expr" has no attribute "value"
+    The line runs only when node.func carries javascript_member, which javascript_model.py sets only
+    on ast.Attribute and ast.Subscript nodes (lines 456 and 463); both have .value.
+
+B. Annotation only; the code is correct as written (7)
+
+  Source/drifter/report.py:187                  kept = []                needs list[...]
+  Source/models/behavioral_model.py:171         writes_by_field = {...}  needs dict[...]
+  Source/models/behavioral_model.py:248         pairs is a zip in one branch and a tuple in the other; both are
+                                                iterated once as pairs
+  Source/Tester/pod_tests.py:390 (two names)    components, criteria = set(), set()  need set[str]
+  Source/GitHub_Connector/api.py:106, 112       the responses dict is typed dict[int, ...]; FastAPI's
+                                                parameter is dict[int | str, ...], and dict is invariant
+
+C. Caused by the checking environment or platform (2)
+
+  Source/GitHub_Connector/rules.py:10           no type stubs for yaml are installed (types-PyYAML)
+  Source/GitHub_Connector/fetch.py:248          subprocess.CREATE_NEW_PROCESS_GROUP exists only on Windows; the
+                                                check ran with --platform linux, and the line is used only
+                                                when os.name == "nt"
+
+Limits
+  - This is a reading of each line by one reviewer (an AI agent), not a proof; no finding was reproduced
+    as a failure, and none is tied to a failing test.
+  - Only mypy's findings were triaged. pyright's findings were not read one by one.
+  - Nothing was fixed. No type check runs in CI, so a new finding is still not caught.
+  - All three findings in behavioral_model.py, the file pull requests #86 and #87 changed, fall under A or B.
