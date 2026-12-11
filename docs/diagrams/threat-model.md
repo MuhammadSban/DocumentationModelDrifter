@@ -14,7 +14,7 @@ Keeping it true: a change that adds an entry point or moves a trust boundary upd
 
 | Field | Value |
 |---|---|
-| Commit modeled | `44a6e43` (`origin/main`, 2026-12-06), which holds Epic E16 (VOL-1, VOL-2) |
+| Commit modeled | `44a6e43` (`origin/main`, 2026-12-06), which holds Epic E16 (VOL-1, VOL-2): the scope, the diagrams and the first threat list. The rows under "The threats" and "Countermeasures" are edited with each change that touches them, so their statuses are those of `main`; they were last counted on 2026-12-10, at the tag `v1.2.2` (`5c34ac3`) |
 | Owner | Kaan Kanadasi |
 | Participants | Kaan Kanadasi; Claude (the writing session) |
 | Reviewer | A fresh reviewer agent for the code citations and the cross-check; Kaan Kanadasi for every ruling |
@@ -208,12 +208,12 @@ A rounded box is a party, a cylinder is a store. TB3 is not used: the ids follow
 
 | ID | Assumption | Status | Decides |
 |---|---|---|---|
-| OA1 | Railway's memory limit for the container | open | T04's rank |
+| OA1 | Railway's memory limit for the container | checked: 8 GB per replica, which is the plan's limit; the service sets no lower one (the service's Settings, Replica Limits, read 2026-12-10) | T04's rank |
 | OA2 | Whether Railway's edge sets an `X-Forwarded-For` the service can trust | open | T07's per-client cap |
 | OA3 | Railway's edge body-size cap | open | T36 |
 | OA4 | Whether env vars beyond the `RAILWAY_*` and `DRIFTER_*` ones are set | open | T16 |
 | OA5 | The repository's visibility | checked: public (Kaan Kanadasi, on GitHub, 2026-12-06) | T16, T24 |
-| OA6 | The size of the Railway volume that holds the result store | open | T35: how fast it bites, and the threshold of D7.8's storage alert |
+| OA6 | The size of the Railway volume that holds the result store | checked: 500 MB, of which 52 MB was used (`railway volume list`, read 2026-12-09); the plan allows up to 5 GB | T35: how fast it bites, and the threshold of D7.8's storage alert |
 
 ### Checked against the models
 
@@ -314,7 +314,7 @@ Each element of the three diagrams, with the STRIDE letters that apply to its ty
 
 ## 3. Countermeasures
 
-One row per T-id: the human's rank and strategy, who accepted an accepted risk, the step that carries the fix out, and the status on `main` at the modeled commit. Ranks follow OWASP's qualitative questions: remote, without authentication, automatable, the damage, how many parts it reaches.
+One row per T-id: the human's rank and strategy, who accepted an accepted risk, the step that carries the fix out, and the status on `main` today, as each change left it (the header says when the rows were last counted). Ranks follow OWASP's qualitative questions: remote, without authentication, automatable, the damage, how many parts it reaches.
 
 | T-id | Rank | Strategy | Accepted by | Fixing step | Status today | Proof |
 |---|---|---|---|---|---|---|
@@ -430,7 +430,7 @@ Still open, and what each waits for:
 
 | Item | Waits for |
 |---|---|
-| OA1 to OA4 and OA6 | a look at the Railway dashboard |
+| OA2 to OA4 | a look at the Railway dashboard. OA1 and OA6 were read on 2026-12-10 and 2026-12-09 |
 | The storage alert (T35) and Under Attack Mode (T07, T10) | someone confirming in the Railway dashboard or its CLI that our plan has them; both are marked unverified |
 | The thirteen "Notes for the fixing steps", for the build order page | the human, who edits that page |
 
