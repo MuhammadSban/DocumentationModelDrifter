@@ -49,7 +49,7 @@ def test_full_session(app_url, fake):
 def test_a_run_the_limit_ended_answers_500_and_keeps_its_report(app_url, fake, monkeypatch):
     # contract section 6: the run answers 500 naming the limit, the results stay readable, and it cannot run again
     monkeypatch.setattr(pod_tests, "RUN_LIMIT", 0.6)
-    fake.analyze_delay = 0.4
+    fake.analyze_delay, fake.analyze_delay_from = 2.0, 2
     session_id = post(app_url + "/test/setup", {"target_url": fake.url}).body["session_id"]
 
     run = post(app_url + "/test/run", {"session_id": session_id})
