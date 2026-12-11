@@ -363,13 +363,13 @@ One row per T-id: the human's rank and strategy, who accepted an accepted risk, 
 
 ### Threat profile
 
-42 threats are recorded, T01 to T43 without T42. Status on `main` at the modeled commit:
+42 threats are recorded, T01 to T43 without T42. Status on `main`, counted from the status column of the table above (last counted 2026-12-10):
 
 | Status | Count | T-ids |
 |---|---|---|
-| Not mitigated | 17 | T01, T07, T09, T10, T15, T16, T22, T23, T28, T34, T35, T36, T37, T38, T39, T40, T41 |
-| Partly mitigated | 18 | T05, T06, T08, T11, T12, T13, T14, T17, T18, T19, T24, T25, T26, T27, T29, T30, T33, T43 |
-| Fully mitigated | 7 | T02, T03, T04, T20, T21, T31, T32 |
+| Not mitigated | 13 | T01, T07, T09, T10, T15, T16, T34, T35, T36, T38, T39, T40, T41 |
+| Partly mitigated | 16 | T05, T06, T08, T11, T13, T14, T17, T19, T24, T25, T26, T27, T28, T29, T33, T43 |
+| Fully mitigated | 13 | T02, T03, T04, T12, T18, T20, T21, T22, T23, T30, T31, T32, T37 |
 
 | Rank | Count | T-ids |
 |---|---|---|
