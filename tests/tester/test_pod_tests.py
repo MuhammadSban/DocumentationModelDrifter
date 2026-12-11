@@ -158,7 +158,8 @@ def test_golden_mismatch_fails_and_names_the_field(fake):
 
 
 def test_run_limit_ends_the_test_in_progress_and_skips_the_rest(fake):
-    fake.analyze_delay = 0.4
+    # answers T-01 at once and holds T-02's call past the limit, so no runner's speed decides the outcome
+    fake.analyze_delay, fake.analyze_delay_from = 2.0, 2
     report = run_suite(fake.url, "s", limit=0.6)
     got = outcomes(report)
     assert got["T-01"]["outcome"] == "pass"
@@ -222,13 +223,14 @@ def test_a_call_cut_by_the_limit_that_times_out_early_sends_no_more_project_call
 
     def early(method, url, payload=None, raw=None, timeout=None):
         sent.append(url)
-        if url.endswith("/analyze") and timeout is not None and timeout < fake.analyze_delay:
+        held = sum(u.endswith("/analyze") for u in sent) >= fake.analyze_delay_from
+        if held and timeout is not None and timeout < fake.analyze_delay:
             time.sleep(max(timeout - 0.02, 0))
             raise NoReply("timed out")
         return real(method, url, payload, raw, timeout=timeout)
 
     monkeypatch.setattr(pod_tests.client, "call", early)
-    fake.analyze_delay = 0.4
+    fake.analyze_delay, fake.analyze_delay_from = 2.0, 2
     report = run_suite(fake.url, "s", limit=0.6)
     got = outcomes(report)
     assert got["T-02"] == {"message": LIMIT_REACHED, "outcome": "error", "source": "tester", "test_id": "T-02"}

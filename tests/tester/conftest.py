@@ -24,6 +24,8 @@ class FakeTarget:
         self.health_status = 200
         self.analyze_status = None  # a status every /analyze answers with instead of a result
         self.analyze_delay = 0.0
+        self.analyze_delay_from = 1  # the first /analyze call, counted from 1, that waits analyze_delay
+        self.analyze_calls = 0
         self.break_case = None  # a case whose changes come back empty
         self.break_generate = None  # a /models file whose text /generate returns changed
         self.break_drift_case = None  # a model fixture case whose drift_error code, or else drift order, is wrong
@@ -39,7 +41,9 @@ class FakeTarget:
     def analyze(self, raw: bytes):
         if self.analyze_status:
             return self.analyze_status, {"code": "ANALYSIS_FAILED", "message": "down"}
-        time.sleep(self.analyze_delay)
+        self.analyze_calls += 1
+        if self.analyze_calls >= self.analyze_delay_from:
+            time.sleep(self.analyze_delay)
         invalid = 400, {"code": "INVALID_REQUEST", "message": "bad request"}
         try:
             request = json.loads(raw)
