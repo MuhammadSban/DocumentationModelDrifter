@@ -8,14 +8,6 @@ An index only: the detail stays in the file each row names. Paths are relative t
 - **Adding a row.** The design reviewer settles what it can first; only what is left gets a row.
 - **Ruling on a row.** The human moves it to `decisions/RULED/`. Agents never write there. After that, agents cite the ruling.
 
-## The threat model
-
-Found while committing the threat model (build order step 7.1). Detail: `diagrams/threat-model.md`, row T04 and its note under "Notes for the fixing steps".
-
-| ID | Question | Options + recommendation | Epic | Blocks | Since |
-|---|---|---|---|---|---|
-| D7.3 | Which limits bound what a check reads into memory (T04), and which code does a refusal for the total carry? | a: a per-file cap only. b: also a cap on total in-scope bytes, reported as `FILE_TOO_LARGE` with a new message; this needs a wording note in `contract/pod-contract.md` §9, because `contract/pod-contract.openapi.yml` describes the code as "an in-scope file is over 1 MB". c, a new no-verdict code, is out: the human ruled it out on 2026-12-06. The human decides between a and b when step 7.11 is planned, after its measurement. | none yet | build order step 7.11 | 2026-12-06 |
-
 ## The glob's cost against E19-d
 
 Found by Cross-OS run 48415975605 (macOS, 2026-12-09): `tests/drifter/test_glob_cost.py::test_an_ordinary_check_answers_in_under_a_second` took 1.10 s. Detail: `closed/E19-linear-time-glob/DESIGN.md:59` and `decisions/RULED/E19-d-ordinary-check-under-1s.md`.
