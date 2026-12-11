@@ -153,10 +153,159 @@ def _children(node):
 
 def _member(node, root):
     parts = _children(node)
-    if node.type == "member_expression" and [part.type for part in parts] == ["identifier", "property_identifier"]:
+    kinds = ["this", "private_property_identifier"] if root == "this" else ["identifier", "property_identifier"]
+    if node is not None and node.type == "member_expression" and [part.type for part in parts] == kinds:
         if _text(parts[0]) == root:
             return _text(parts[1])
     return None
+
+
+def _walk(node, boundaries=()):
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        if current.type not in boundaries:
+            yield current
+            pending.extend(reversed(_children(current)))
+
+
+def _call_arguments(node):
+    if node.type == "call_expression" and not any(child.type == "optional_chain" for child in node.children):
+        return _children(node.child_by_field_name("arguments"))
+    return []
+
+
+def _symbol_tables(root):
+    tables, bindings = {}, {}
+    for declaration in _children(root):
+        if declaration.type != "lexical_declaration" or declaration.children[0].type != "const":
+            continue
+        for item in _children(declaration):
+            binding = item.child_by_field_name("name")
+            call = item.child_by_field_name("value")
+            if binding is None or binding.type != "identifier" or call is None or call.type != "call_expression":
+                continue
+            args = _call_arguments(call)
+            if _member(call.child_by_field_name("function"), "Object") != "freeze" or not (
+                len(args) == 1 and args[0].type == "object"
+            ):
+                continue
+            labels = _symbol_labels(args[0])
+            if labels:
+                name = _text(binding)
+                tables[name], bindings[name] = labels, binding
+    if not tables:
+        return {}
+
+    # Exclude ambiguous names, only accept the table declaration and direct references.
+    checked = tables.keys() | {"Object", "Symbol"}
+    for node in _walk(root):
+        if node.type == "with_statement":
+            return {}
+        if node.type not in ("identifier", "shorthand_property_identifier_pattern"):
+            continue
+        name = _text(node)
+        if "\\" in name:
+            return {}
+        if name not in checked or node == bindings.get(name):
+            continue
+        parent = node.parent
+        if parent.type == "member_expression" and parent.child_by_field_name("object") == node:
+            continue
+        if name == "Symbol" and parent.type == "call_expression" and parent.child_by_field_name("function") == node:
+            continue
+        if name in {"Object", "Symbol"}:
+            return {}
+        tables.pop(name, None)
+    return tables
+
+
+def _symbol_labels(obj):
+    labels = {}
+    for pair in _children(obj):
+        key = pair.child_by_field_name("key")
+        call = pair.child_by_field_name("value")
+        if pair.type != "pair" or key is None or key.type != "property_identifier" or call is None:
+            return {}
+        args = _call_arguments(call)
+        label = _string(args[0]) if len(args) == 1 else None
+        if _text(call.child_by_field_name("function")) != "Symbol" or label is None or _text(key) in labels:
+            return {}
+        labels[_text(key)] = label
+    return labels if len(set(labels.values())) == len(labels) else {}
+
+
+def _symbol_setter(method, tables):
+    if any(child.type in ("get", "set", "*", "async") for child in method.children):
+        return None
+    params = _children(method.child_by_field_name("parameters"))
+    body = _children(method.child_by_field_name("body"))
+    if [param.type for param in params] != ["identifier"] or [stmt.type for stmt in body] != ["if_statement"]:
+        return None
+    branch = body[0]
+    condition = _children(branch.child_by_field_name("condition"))
+    if branch.child_by_field_name("alternative") is not None or len(condition) != 1:
+        return None
+    comparison = condition[0]
+    if comparison.type != "binary_expression" or _text(comparison.child_by_field_name("operator")) != "===":
+        return None
+    left, right = (comparison.child_by_field_name(side) for side in ("left", "right"))
+    field = _member(left, "this")
+    value = right
+    if field is None:
+        field, value = _member(right, "this"), left
+    if field is None:
+        return None
+    block = branch.child_by_field_name("consequence")
+    statements = _children(block) if block.type == "statement_block" else [block]
+    if [stmt.type for stmt in statements] != ["expression_statement"]:
+        return None
+    write = _children(statements[0])[0]
+    target = write.child_by_field_name("left")
+    assigned = write.child_by_field_name("right")
+    if (write.type != "assignment_expression" or _member(target, "this") != field
+            or assigned is None or assigned.type != "identifier" or _text(assigned) != _text(params[0])):
+        return None
+    for name, labels in tables.items():
+        key = _member(value, name)
+        if key in labels:
+            return field, name, labels[key]
+    return None
+
+
+def _class_symbol_transitions(members, tables):
+    if not tables:
+        return {}
+    methods = [
+        member for member in members if member.type == "method_definition"
+        and not any(child.type == "static" for child in member.children)
+    ]
+    setters = {}
+    for method in methods:
+        name = method.child_by_field_name("name")
+        if name.type == "private_property_identifier":
+            setter = _symbol_setter(method, tables)
+            if setter is not None:
+                setters[_text(name)] = setter
+    if not setters:
+        return {}
+
+    # Follow lexical receivers through arrows, stopping at new receiver scopes.
+    boundaries = (FUNCTIONS - {"arrow_function"}) | CLASSES | {"method_definition"}
+    transitions: dict[str, set] = {}
+    for method in methods:
+        for node in _walk(method.child_by_field_name("body"), boundaries):
+            args = _call_arguments(node)
+            if len(args) != 1:
+                continue
+            name = _member(node.child_by_field_name("function"), "this")
+            if name not in setters:
+                continue
+            field, table, before = setters[name]
+            after = tables[table].get(_member(args[0], table))
+            if after is not None and after != before:
+                transitions.setdefault(name, set()).add((f"self.{field}", before, after))
+    return transitions
 
 
 def _object_fields(node, *, state=None, action=None):
@@ -249,6 +398,7 @@ class _Lower:
         self.path = path
         self.paths = trees
         self.exports = exports
+        self.symbol_tables = _symbol_tables(trees[path].root_node)
 
     def resolve(self, source):
         # accepts relative in-scope files only, never package installation or ambiguous guesses
@@ -344,12 +494,16 @@ class _Lower:
         body = node.child_by_field_name("body")
         members = []
         if body is not None:
+            transitions = _class_symbol_transitions(body.named_children, self.symbol_tables)
             for item in body.named_children:
                 label = item.child_by_field_name("name") or item.child_by_field_name("property")
                 if label is None or label.type not in ("property_identifier", "private_property_identifier", "identifier"):
                     continue
                 if item.type == "method_definition":
-                    members.append(self.function(item, _text(label)))
+                    method = self.function(item, _text(label))
+                    if _text(label) in transitions:
+                        method.javascript_symbol_transitions = sorted(transitions[_text(label)])
+                    members.append(method)
                 elif item.type == "field_definition":
                     value = item.child_by_field_name("value")
                     if value is not None and value.type in FUNCTIONS:

@@ -8,6 +8,8 @@ Triggers, guards, and other state variables are outside this audit.
 At generator commit 95fabcc, Redux scored 0/2 (65 lines), p-cancelable 0/3 (119 lines),
 and ws 0/4 (1,388 lines), with zero extra transitions in all three. The cases were selected
 to cover different state representations, so these counts describe those three workflows.
+With the Boolean reducer and guarded private-method rules, Redux scores 2/2, p-cancelable 3/3,
+and ws 0/4, with zero extra transitions.
 """
 
 from dataclasses import dataclass

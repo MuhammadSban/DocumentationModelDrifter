@@ -73,6 +73,8 @@ A value holding quotes or commas is escaped inside the array, so two different s
 
 9. For a JavaScript module-level `const` arrow reducer with a literal default object as its first parameter, read a direct switch on the second parameter's `.type`. Each named case must return an object that spreads the current state first and then gives static fields. The final default returns the current state. For each Boolean field in the initializer, a case can preserve it or assign a Boolean literal. An unresolved write excludes that field. Assume plain data, distinct case constants, and that each dispatch feeds the previous result back to the reducer. A literal destination can be reached from the initializer, so report its edges from other reachable values. The guard identifies the action, joining alternative actions with `||` if they give the same edge.
 
+10. For JavaScript, read a private instance method that strictly compares a private field with one entry in a module-level `const` table of frozen Symbols and assigns its single parameter to that field in the branch. The table uses `Object.freeze` and distinct literal Symbol descriptions. Resolve direct calls on `this` within the same class, including in arrow callbacks that preserve `this`. A call that passes a different entry of the same table gives one transition, named by the Symbol descriptions. The private method owns the transition. Calls with unknown arguments, optional calls, shadowed tables and callbacks with a different receiver are omitted.
+
 ### Left out
 
 The miner does not see:

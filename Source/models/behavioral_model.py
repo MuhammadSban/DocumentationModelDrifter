@@ -161,6 +161,8 @@ def _collect(body, mod, prefix, path, states, transitions, enum_types) -> None:
             shadowed.update(local for item in stmt.body for local in _bound_names(item))
             visible = {name: enum for name, enum in visible.items() if name.split(".")[0] not in shadowed}
         _scan(stmt.body, trigger, owner, path, states, transitions, enum_types=visible)
+        for variable, before, after in getattr(stmt, "javascript_symbol_transitions", ()):
+            _record(variable, before, after, trigger, owner, path, states, transitions)
         reducer = getattr(stmt, "javascript_reducer", None)
         if reducer is not None:
             _reducer_transitions(reducer, trigger, path, states, transitions)
