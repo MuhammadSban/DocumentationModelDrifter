@@ -104,7 +104,7 @@ Spec: issue #12. Status as of 2026-11-01, after #13 closed and Muhammad's push o
 
 - A retry of the batch blob fetch after a dropped connection.
 - A GitHub token for higher anonymous rate limits.
-- A clone cache per repository; a per-session warm-up in /test/setup.
+- ~~A clone cache per repository~~: built on 2026-12-11 by Epic E06 (W3-9). A per-session warm-up in /test/setup is still left out.
 - Detecting a file over 1 MB before downloading it.
 - A shallow clone for structural and behavioral if a real repository passes the deadline; `--no-renames` for /generate over long history.
 - A Storage Bucket instead of the volume, for zero-downtime deploys or replicas; `runs.py` is the only file to change.

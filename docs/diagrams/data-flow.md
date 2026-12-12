@@ -2,7 +2,7 @@
 
 Question: if I change this step, what sees it downstream?
 
-One check has two ways in. The hosted `POST /system/analyze` reads the repository from GitHub through a fresh clone; `drifter check` reads a local checkout. Both hand a git reader to `drifter.check`, which is where they meet: from `read_sources` to `answer` the steps are the same code. A check regenerates `structural.json` and `behavioral.json` in memory and compares them with the committed ones; it only reads `ownership.json` and `scope.json`, which a person edits by hand. A check writes nothing into the repository. Only the hosted way adds change detection and saves the result.
+One check has two ways in. The hosted `POST /system/analyze` reads the repository from GitHub through one kept clone per repository, refreshed with one fetch instead of cloned again; `drifter check` reads a local checkout. Both hand a git reader to `drifter.check`, which is where they meet: from `read_sources` to `answer` the steps are the same code. A check regenerates `structural.json` and `behavioral.json` in memory and compares them with the committed ones; it only reads `ownership.json` and `scope.json`, which a person edits by hand. A check writes nothing into the repository. Only the hosted way adds change detection and saves the result.
 
 The boxes are those of `dependency.md`: the CLI, the hosted `/system`, the git readers, the generators, the ownership check, the comparison, change detection and the result store. This page draws what flows between them, not who may import whom.
 
@@ -13,7 +13,7 @@ flowchart TB
 
     subgraph HOSTED[Hosted way in]
         Req(["POST /system/analyze<br/>repository, commit, base"])
-        Clone["Git reader: fresh clone from GitHub<br/>commits and folder listings, no file contents<br/>deleted after the request"]
+        Clone["Git reader: one kept clone per repository<br/>commits and folder listings, no file contents<br/>refreshed with one fetch, kept for the next request"]
         Chg["Change detection<br/>diff base..head, classified by the mapping file<br/>changes, skipped, unmapped"]
         Req --> Clone --> Chg
     end
@@ -107,9 +107,9 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | Premise | Source | Holds? |
 |---|---|---|
 | `POST /system/analyze` calls `analyze` and returns the bytes that were saved. | `GitHub_Connector/api.py:105-108` | yes |
-| `analyze` takes its deadline at arrival, validates, waits for a slot until that deadline, then clones through `fetch` under the same deadline. | `GitHub_Connector/analysis.py:65-90`, `:95` | yes |
+| `analyze` takes its deadline at arrival, validates, waits for a slot and then for the repository's lock, both within that deadline, then refreshes the kept clone through `fetch`, or clones when the cache holds none, under the same deadline. | `GitHub_Connector/analysis.py:65-90`, `:95`; `GitHub_Connector/fetch.py:288-302`, `:387-404` | yes |
 | The clone is blobless and without a checkout: commits and folder listings, no file contents. | `GitHub_Connector/fetch.py:280-286` | yes |
-| The clone is deleted when the request ends, whatever its ending. | `GitHub_Connector/fetch.py:265-277` | yes |
+| One blobless clone per repository is kept between requests, on the container's own disk and never on the run store's volume; the request deletes nothing. A check refreshes it with one `git fetch` and clones only when the cache holds none, and a refresh that exits non-zero is the 404 a failed clone is. | `GitHub_Connector/fetch.py:269-280`, `:326-346`, `:349-360`, `:387-404` | yes |
 | With no base given, the base is the head's first parent, on both ways in; a root commit has none. | `GitHub_Connector/fetch.py:269`, `:322-325`; `drifter/check.py:301-304` | yes |
 | Change detection is the clone's diff, classified by the mapping file; it does not call `drifter.check`. | `GitHub_Connector/fetch.py:272-274`, `:338-340`, `:371-373`; `GitHub_Connector/analysis.py:96-113`; `GitHub_Connector/rules.py:62-86`; `GitHub_Connector/settings.py:36` | yes |
 | The hosted way calls `read_sources`, then `answer`, with the clone as reader. | `GitHub_Connector/analysis.py:167` | yes |
@@ -126,7 +126,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | The answer has four fields: `aligned`, `behavioral`, `ownership`, `structural`. | `drifter/check.py:94-99` | yes |
 | The CLI prints the answer and exits 0, 1 or 2; it saves nothing. | `drifter/cli.py:50-54`, `:81-84` | yes |
 | The hosted result joins the drift answer, or a drift error, with change detection. | `GitHub_Connector/analysis.py:123-139`, `:162-169` | yes |
-| A run is saved once, as one file named by its id, after the clone is deleted. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |
+| A run is saved once, as one file named by its id, while the clone stays in the cache. | `GitHub_Connector/analysis.py:140-141`; `GitHub_Connector/runs.py:27-44` | yes |
 | The result store is `runs_dir`: the Railway volume when one is mounted, otherwise a local `runs` folder. On Railway the app does not start without a volume. | `GitHub_Connector/settings.py:30`, `:50-54`, `:68-71` | yes |
 | The POST response and a later GET are the same bytes: one serialiser, and GET returns the file unchanged. | `GitHub_Connector/runs.py:17-24`, `:47-52`; `GitHub_Connector/api.py:117-125` | yes |
 | `drifter init` writes four files, refuses with exit 1 when one exists and `--force` is absent, and builds all four before writing any. | `drifter/cli.py:57-65`, `:74-78`; `drifter/check.py:263-276` | yes |

@@ -9,7 +9,7 @@ A run has three kinds of ending. With a **verdict** the answer is 200 and says a
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a repository, and the states of one analyze run
-    accDescr: A repository starts with no models. drifter init proposes them, a person reviews and commits them as the baseline, and each push starts a check. One check, as POST /system/analyze runs it, validates the request, waits for one of two slots, clones the repository, resolves the commits, detects the changed files, checks drift and saves the result. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it. Validation can end in 400. The wait for a slot ends in 500 if the deadline passes first. Cloning and resolving can end in 404. Any step after the slot can end in 500, and so can saving. A saved result is answered with 200 and is aligned, drifted or without a verdict. An aligned check, a check with no verdict and an HTTP error all leave the baseline as it was. A drifted check waits for a person, who pushes a code fix or accepts the drift with drifter update.
+    accDescr: A repository starts with no models. drifter init proposes them, a person reviews and commits them as the baseline, and each push starts a check. One check, as POST /system/analyze runs it, validates the request, waits for one of two slots and then for the repository's lock, refreshes its kept clone or clones it when the cache has none, resolves the commits, detects the changed files, checks drift and saves the result. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it. Validation can end in 400. The wait for a slot ends in 500 if the deadline passes first. Cloning and resolving can end in 404. Any step after the slot can end in 500, and so can saving. A saved result is answered with 200 and is aligned, drifted or without a verdict. An aligned check, a check with no verdict and an HTTP error all leave the baseline as it was. A drifted check waits for a person, who pushes a code fix or accepts the drift with drifter update.
 
     state "No models" as NoModels
     state "Aligned, 200, saved" as Aligned
@@ -25,7 +25,7 @@ stateDiagram-v2
     state "One POST /system/analyze run" as Run {
         state "Validating the request" as Validating
         state "Waiting for a slot, 2 at once, within the deadline" as Waiting
-        state "Cloning" as Cloning
+        state "Refreshing the kept clone, or cloning when there is none" as Cloning
         state "Resolving head and base" as Resolving
         state "Detecting changes" as Detecting
         state "Checking drift" as Drift
@@ -80,14 +80,14 @@ What one `POST /system/analyze` can answer. "Saved" means a run file exists and 
 | No verdict | 200 | `drift` is null; `drift_error.code` is `MODELS_NOT_FOUND`, `INVALID_MODELS`, `FILE_TOO_LARGE` or `PARSE_FAILED`, with a message that names the file | a file in `/models` is missing or invalid; an in-scope file is over 1 MB, not UTF-8 or does not parse | yes |
 | Over the change limit | 200 | `status` is `ERROR`; `error.code` is `CHANGE_LIMIT_EXCEEDED`; `changes`, `skipped` and `unmapped` are empty | more than 2000 files changed between base and head. It is not a fourth verdict: `drift` or `drift_error` is filled as in one of the three rows above | yes |
 | Bad request | 400 | `code` is `INVALID_REQUEST` | the body is not a JSON object, a field is missing or has the wrong type, the repository is not two names joined by a slash, or a SHA is not 7 to 40 hex digits | no |
-| Not found | 404 | `code` is `REPOSITORY_NOT_FOUND` | the clone exits with an error, whatever the cause: no such repository, a repository that is not public, or a network failure. The message always says the repository was not found or is not public. A clone cut off by a time limit is a 500 instead | no |
+| Not found | 404 | `code` is `REPOSITORY_NOT_FOUND` | the clone or the refresh exits with an error, whatever the cause: no such repository, a repository that is not public, or a network failure. A cached repository never clones, so for it this 404 comes from the refresh. The message always says the repository was not found or is not public. A clone or a refresh cut off by a time limit is a 500 instead | no |
 | Not found | 404 | `code` is `COMMIT_NOT_FOUND` | the head or the base is not a commit of the repository, or a short SHA is ambiguous or on no branch or tag | no |
-| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot; a git call starts after the deadline or is cut off by it; one git call takes over 60 s; a batched download does not bring every file; any other unexpected failure | no |
+| Failed | 500 | `code` is `ANALYSIS_FAILED` | the 80 s deadline passes while the run waits for a slot or for the repository's lock; a git call starts after the deadline or is cut off by it; one git call takes over 60 s; a batched download does not bring every file; any other unexpected failure | no |
 | Failed | 500 | `code` is `STORAGE_FAILED` | the run file cannot be written | no |
 
 In every 200, `status` is `SUCCESS` unless the change limit is exceeded, and `issues` is `[]`. An HTTP error's body is only `code` and `message`.
 
-Three limits shape a run. At most 2 runs are past the slot at once; a third waits for one, but only within its own deadline. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it, and a wait that reaches it ends in 500 `ANALYSIS_FAILED`. After the wait the deadline is checked each time git is called, so the work after the last git call, regenerating and comparing, is not cut off by it. One in-scope file may be at most 1 MB. `/system/generate` and the console's `/models/view` wait for the same 2 slots under the same deadline, and `GET /system/health` runs apart from them, so it answers while runs wait.
+Four limits shape a run. At most 2 runs are past the slot at once; a third waits for one, but only within its own deadline. Only one run at a time holds a given repository's kept clone, because a run writes blobs into it while it reads; a second run of the same repository waits for that lock within the same deadline, and a wait that reaches it ends in 500 `ANALYSIS_FAILED` as the slot wait does. The 80 s deadline starts when the request arrives, so the wait for a slot counts against it, and a wait that reaches it ends in 500 `ANALYSIS_FAILED`. After the wait the deadline is checked each time git is called, so the work after the last git call, regenerating and comparing, is not cut off by it. One in-scope file may be at most 1 MB. `/system/generate` and the console's `/models/view` wait for the same 2 slots under the same deadline, and `GET /system/health` runs apart from them, so it answers while runs wait.
 
 Reading a run again: `GET /system/analysis/{analysis_id}` answers 200 with the saved bytes, or 404 `ANALYSIS_NOT_FOUND` for an id that is unknown or malformed.
 
@@ -124,8 +124,8 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | `GET /system/health` runs on the event loop, not in the thread pool where waiting checks sit, so it answers while they wait. | `GitHub_Connector/api.py:144-154` | yes |
 | The deadline is checked when a git call starts and caps that call; one git call is capped at 60 s. Both end in 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:171-182`, `:196-201`; `GitHub_Connector/settings.py:39` | yes |
 | Besides the wait for a slot, nothing checks the deadline outside a git call. | `GitHub_Connector/analysis.py:74`, `:162-169`; `drifter/check.py:89-99` | yes |
-| A clone that exits non-zero is 404 `REPOSITORY_NOT_FOUND`, whatever made it fail; the code does not tell a missing repository from a network failure. A clone that runs out of time is a 500. | `GitHub_Connector/fetch.py:280-291`, `:178-182` | yes |
-| A head or base that does not resolve to a commit is 404 `COMMIT_NOT_FOUND`. | `GitHub_Connector/fetch.py:268-269`, `:294-310` | yes |
+| A clone **or a refresh** that exits non-zero is 404 `REPOSITORY_NOT_FOUND`, whatever made it fail; the code does not tell a missing repository from a network failure. A cached repository never clones, so the refresh is what keeps this 404 for it. A clone or a refresh that runs out of time is a 500. | `GitHub_Connector/fetch.py:414-425`, `:349-360`, `:191-195` | yes |
+| A head or base that does not resolve to a commit is 404 `COMMIT_NOT_FOUND`, and so is a reference shorter than 40 characters that resolves in the kept clone but that no refreshed reference contains, which a clone made now would not hold either. | `GitHub_Connector/fetch.py:396-398`, `:428-452`, `:376-384` | yes |
 | Changes are detected after the commits resolve, before the drift check. | `GitHub_Connector/fetch.py:270-275`; `GitHub_Connector/analysis.py:96-106` | yes |
 | Over 2000 changed files sets `status` `ERROR` and `CHANGE_LIMIT_EXCEEDED` and empties the three lists; the result is still built and saved, with the drift answer made before the limit is judged. | `GitHub_Connector/analysis.py:106`, `:115-121`, `:123-141`; `docs/contract/mapping-v1.1.yaml:78` | yes |
 | `status` is `ERROR` only for the change limit. | `GitHub_Connector/schemas.py:31-34`; `GitHub_Connector/analysis.py:115-119` | yes |
@@ -135,7 +135,7 @@ Every state, status code and limit above, checked against the code on 2026-11-21
 | Any other failure, a git call that exits non-zero included, is 500 `ANALYSIS_FAILED`. | `GitHub_Connector/fetch.py:183-184`; `GitHub_Connector/api.py:76-81` | yes |
 | `aligned` is true only when all three lists are empty. | `drifter/check.py:94-99` | yes |
 | `issues` is always `[]`. | `GitHub_Connector/analysis.py:132` | yes |
-| The run file is written once, after the clone is gone; a failed write is 500 `STORAGE_FAILED` and leaves no file. | `GitHub_Connector/analysis.py:140-143`; `GitHub_Connector/runs.py:32-44` | yes |
+| The run file is written once, while the clone stays in the cache; a failed write is 500 `STORAGE_FAILED` and leaves no file. | `GitHub_Connector/analysis.py:140-143`; `GitHub_Connector/runs.py:32-44` | yes |
 | Every HTTP error is raised before the save, or by it, so none leaves a run file. | `GitHub_Connector/analysis.py:88`, `:89`, `:95`, `:106`, `:141` | yes |
 | The 200 body is the saved bytes, and GET serves the file unchanged. | `GitHub_Connector/api.py:105-108`, `:117-125`; `GitHub_Connector/runs.py:17-24` | yes |
 | GET answers 404 `ANALYSIS_NOT_FOUND` for an unknown or malformed id. | `GitHub_Connector/api.py:120-124`; `GitHub_Connector/runs.py:14`, `:47-52` | yes |
