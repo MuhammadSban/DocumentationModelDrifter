@@ -191,3 +191,69 @@ def test_the_repo_lock_is_released_after_a_failure(cache):
     # a release written after the yield instead of in a finally would make this wait out the deadline
     with fetch("owner/repo", head, deadline=time.monotonic() + 10) as cmp:
         assert cmp.head == head
+
+
+def test_a_commit_pushed_after_the_clone_is_found(cache):
+    work, head, _, _ = cache
+
+    with fetch("owner/repo", head):
+        pass
+    (work / "src" / "app.py").write_bytes(b"def charge(amount):\n    return amount * 2\n")
+    _git(work, "commit", "-qam", "second")
+    pushed = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", str(work.parent / "remotes" / "owner" / "repo.git"), "main")
+
+    # the short SHA is the case a route can reach, since every caller validates 7 to 40 hex first
+    with fetch("owner/repo", pushed[:7]) as cmp:
+        assert cmp.head == pushed
+
+
+def test_a_branch_name_resolves_to_the_current_head(cache):
+    work, head, _, _ = cache
+
+    with fetch("owner/repo", head):
+        pass
+    (work / "src" / "app.py").write_bytes(b"def charge(amount):\n    return amount * 3\n")
+    _git(work, "commit", "-qam", "third")
+    pushed = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", str(work.parent / "remotes" / "owner" / "repo.git"), "main")
+
+    # without the local-head fast-forward this resolves to the commit the clone was made at
+    with fetch("owner/repo", "main") as cmp:
+        assert cmp.head == pushed
+
+
+def test_a_short_sha_for_an_unreachable_commit_is_not_found(cache):
+    work, head, bare, _ = cache
+    _git(work, "checkout", "-q", "-b", "side")
+    (work / "src" / "app.py").write_bytes(b"def charge(amount):\n    return amount + 1\n")
+    _git(work, "commit", "-qam", "side")
+    side = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", str(bare), "side")
+
+    # brings the side commit into the kept store by its full id, as _resolve does
+    with fetch("owner/repo", side) as cmp:
+        assert cmp.head == side
+    _git(bare, "update-ref", "-d", "refs/heads/side")
+
+    # auto-gc is off, so the object is still there; a fresh clone would answer 404, and so must this
+    with pytest.raises(AnalysisError) as err:
+        with fetch("owner/repo", side[:7]):
+            pass
+
+    assert err.value.code == ErrorCode.COMMIT_NOT_FOUND
+
+
+def test_a_repo_that_disappeared_is_a_404(cache):
+    _, head, bare, _ = cache
+
+    with fetch("owner/repo", head):
+        pass
+    fetch_module._rmtree(bare)
+
+    # the refresh fails where a clone would have, so docs/contract/spec-v1.1.md:63 still holds
+    with pytest.raises(AnalysisError) as err:
+        with fetch("owner/repo", head):
+            pass
+
+    assert err.value.code == ErrorCode.REPOSITORY_NOT_FOUND

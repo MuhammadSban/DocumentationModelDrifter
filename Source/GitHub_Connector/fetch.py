@@ -321,6 +321,44 @@ def _ensure_clone(git: _Git, repo: str) -> bool:
     return True
 
 
+def _refresh(git: _Git, repo: str) -> None:
+    # brings the kept clone up to date before anything resolves. A refresh that exits non-zero is the
+    # 404 a failed clone is, which is what keeps "missing or private repository" a 404 for a cached
+    # repository too (docs/contract/spec-v1.1.md:63), since a cached repository never clones.
+    proc = git.run(
+        "fetch", "--quiet", "--filter=blob:none", "--prune", "--tags", "origin", check=False
+    )
+    if proc.returncode != 0:
+        raise AnalysisError(
+            ErrorCode.REPOSITORY_NOT_FOUND,
+            f"repository {repo} was not found or is not public",
+        )
+
+
+def _sync_local_head(git: _Git) -> None:
+    # fast-forwards the one local branch the clone made. A plain fetch updates only the remote-tracking
+    # reference, and rev-parse of a bare branch name prefers the local head, so without this a branch
+    # name would resolve to the commit the clone was made at. No route can send one, so this serves
+    # fetch()'s own callers.
+    proc = git.run("symbolic-ref", "--short", "HEAD", check=False)
+    if proc.returncode != 0:
+        return
+    name = proc.stdout.decode("utf-8", "surrogateescape").strip()
+    if name and git.ok("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}"):
+        git.run("update-ref", f"refs/heads/{name}", f"refs/remotes/origin/{name}", check=False)
+
+
+def _reachable(git: _Git, sha: str) -> bool:
+    # says whether any refreshed reference contains this commit, which is what a fresh clone would hold.
+    # Runs on the resolved 40-character SHA: --contains on an abbreviation exits 129 with "malformed
+    # object name", and a non-zero exit counts as not found, so an unresolved name stays a 404 and does
+    # not become a 500.
+    proc = git.run(
+        "for-each-ref", f"--contains={sha}", "--count=1", "refs/remotes/", "refs/tags/", check=False
+    )
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
 @contextmanager
 def fetch(
     repo: str, head: str, base: str | None = None, deadline: float | None = None
@@ -330,7 +368,12 @@ def fetch(
     cache = _cache_dir(repo)
     with _repo_lock(cache.name, deadline):
         git = _Git(cache, deadline)
-        _ensure_clone(git, repo)
+        # a clone made just now is already current, so refreshing it would pay a round trip for nothing.
+        # The flag is this context's, not the folder's: a later context that found a half-made folder
+        # must still refresh.
+        if not _ensure_clone(git, repo):
+            _refresh(git, repo)
+            _sync_local_head(git)
         head_sha = _resolve(git, head, repo)
         base_sha = _resolve(git, base, repo) if base is not None else _first_parent(git, head_sha)
         cmp = Comparison(repo=repo, head=head_sha, base=base_sha, _git=git)
@@ -363,15 +406,22 @@ def _resolve(git: _Git, sha: str, repo: str) -> str:
         # asks for the commit by id, GitHub serves any commit in the repo this way
         git.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", sha, check=False)
     proc = git.run("rev-parse", "--verify", "--quiet", "--end-of-options", f"{sha}^{{commit}}", check=False)
+    short = AnalysisError(
+        ErrorCode.COMMIT_NOT_FOUND,
+        f"Commit {sha} not found or ambiguous; a short SHA only works for a commit on a "
+        "branch or tag, so send the full 40-character SHA",
+    )
     if proc.returncode != 0:
         if full:
             raise AnalysisError(ErrorCode.COMMIT_NOT_FOUND, f"commit {sha} was not found in {repo}")
-        raise AnalysisError(
-            ErrorCode.COMMIT_NOT_FOUND,
-            f"Commit {sha} not found or ambiguous; a short SHA only works for a commit on a "
-            "branch or tag, so send the full 40-character SHA",
-        )
-    return proc.stdout.decode().strip()
+        raise short
+    resolved = proc.stdout.decode().strip()
+    # auto-gc is off, so a commit once fetched by its full id stays resolvable by an abbreviation after
+    # it becomes unreachable upstream, where a fresh clone answers 404. A full SHA keeps today's
+    # meaning: an unreachable one is fetched by id and accepted.
+    if not full and not _reachable(git, resolved):
+        raise short
+    return resolved
 
 
 def _present(git: _Git, sha: str) -> bool:
