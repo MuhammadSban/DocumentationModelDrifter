@@ -13,11 +13,11 @@ Each model's generator and schema decide everything inside that model: kinds, id
 | Structural | `generate_structural(files) -> dict` and `structural.schema.json`; element lists `nodes`, `edges` |
 | Behavioral | `generate_behavioral(files) -> dict` and `behavioral.schema.json`; element lists of the generator's choice |
 | Ownership | `propose_ownership(head_sha, records) -> dict` and `ownership.schema.json`; rules, never diffed |
-| Core | `parse_files`, `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope and `scope.schema.json` (shape only; the levels are checked against `PARAMETERS`), the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
+| Core | Shared extraction (`models.extraction`), `write_model`, `CommitRecord` (defined in `ownership_model.py`), scope and `scope.schema.json` (shape only; the levels are checked against `PARAMETERS`), the diff and the ownership checker (both in `Source/drifter/check.py`), the CLI |
 
 ## The element rule (structural and behavioral)
 
-`common.parse_files` dispatches by source extension. Python uses `ast`; JavaScript uses `javascript_model` with pinned Tree-sitter and is lowered into the syntax subset the existing generators consume. The internal AST is never compiled or executed. JavaScript module IDs start with `./` and retain the repository path and extension, keeping them disjoint from Python's slash-free dotted IDs. Source `file` paths remain unchanged. The behavioral generator writes a version 2 model when it finds Boolean states. Both behavioral versions follow the same element rule.
+`models.extraction` dispatches by source extension. Python uses `ast`; JavaScript uses `javascript_model` with pinned Tree-sitter and is lowered into the syntax subset the existing generators consume. The registered Go query extracts structural definitions and discards the Go syntax tree. A check parses each file once and shares one snapshot per effective scope. JavaScript bindings are resolved within each scope. The internal syntax is never compiled or executed. JavaScript and Go module IDs start with `./` and retain the repository path and extension, keeping them disjoint from Python's slash-free dotted IDs. Source `file` paths remain unchanged. The behavioral generator writes a version 2 model when it finds Boolean states. Both behavioral versions follow the same element rule.
 
 Every top-level list in a model file holds elements. Each element has a unique `id` (unique in the whole model), a `kind` and the in-scope `file` it comes from; every other field is an attribute. Values that are not lists, such as `schema_version`, are not elements and are not diffed.
 
@@ -56,7 +56,7 @@ flowchart TB
 
     subgraph SB[Structural and behavioral]
         Files[in-scope files, path to text<br/>chosen by scope.json] --> Parse[shared language dispatch and validation<br/>no verdict: PARSE_FAILED, FILE_TOO_LARGE]
-        Parse --> Gen["generate_name<br/>(generator)"]
+        Parse -- shared extraction --> Gen["generate_name<br/>(generator)"]
         Gen --> Fresh[fresh model<br/>flattened to id: element]
         Committed["/models/name.json, committed"] --> Valid["validate against the model's schema<br/>and unique ids<br/>no verdict: MODELS_NOT_FOUND, INVALID_MODELS"]
         Valid --> Old[committed model<br/>flattened to id: element]

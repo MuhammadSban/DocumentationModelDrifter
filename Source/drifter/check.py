@@ -23,8 +23,9 @@ from typing import Callable, Protocol
 
 import jsonschema  # type: ignore[import-untyped]
 
-from models.common import JAVASCRIPT_EXTENSIONS, ParseFailed, glob, parse_files, write_model
+from models.common import JAVASCRIPT_EXTENSIONS, ParseFailed, glob, write_model
 from models.behavioral_model import generate_behavioral
+from models.extraction import Facts, ParsedFile, assemble, extract_file
 from models.ownership_model import CommitRecord, PathTouch, propose_ownership
 from models.structural_model import FULL, KEPT_KINDS, generate_structural
 
@@ -35,6 +36,11 @@ MODEL_FILES = ("behavioral.json", "ownership.json", "scope.json", "structural.js
 # FULL, so init's bytes are what they were before the level existed, and only a repository that
 # asks for another level carries it (docs/closed/E02-model-parameters/EPIC.md, step 4)
 DEFAULT_SCOPE = {"exclude": ["tests/**"], "include": ["**/*.py"]}
+GO_EXCLUDE = [
+    *(f"**/{folder}/**/*.go" for folder in ("test", "tests", "spec", "fixtures", "examples", "testdata",
+                                            "vendor", "deps", "third_party")),
+    "**/*_test.go", "**/*.spec.go", "**/*.spec.*.go", "**/*.test.go", "**/*.test.*.go",
+]
 
 # caps one in-scope file, over this there is no verdict (spec 5.2)
 MAX_FILE_BYTES = 1024 * 1024
@@ -116,13 +122,13 @@ ADMIN_PATTERN = "models/ownership.json"
 @dataclass(frozen=True)
 class Sources:
     # everything one check reads at one commit, gathered before any model is built
-    files: dict[str, str]  # in-scope path -> text at the commit
+    facts: Facts  # shared extraction for in-scope files at the commit
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
     base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
     # the files in scope at the base or at the head, read only when the base's and the head's include
     # or exclude differ, so a narrowed scope cannot hide drift in the same push (W0-7, D8.2 = a)
-    wide_files: dict[str, str] | None = None
+    wide_facts: Facts | None = None
     # structural.json at the base, read only when the push lowers the level, so a lowered level
     # cannot hide drift in the same push (W0-7, D8.2 = a; E21-a)
     base_structural: dict | None = None
@@ -223,7 +229,7 @@ def verbosity_of(scope: dict) -> int:
     return level if isinstance(level, int) else FULL
 
 
-def generate_one(name: str, files: dict[str, str], verbosity: int = FULL) -> dict:
+def generate_one(name: str, files: dict[str, str] | Facts, verbosity: int = FULL) -> dict:
     # runs one model's generator at the given level. Only structural has a ladder: behavioral keeps
     # every element at every level while N2 is unruled, so it is called with the files alone. This
     # is the one place that knows which generator takes a level; the three generation sites
@@ -242,9 +248,9 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing
         level = verbosity_of(sources.models["scope.json"])
-        found = differences(generate_one(name, sources.files, level), sources.models[f"{name}.json"])
-        wide = sources.files if sources.wide_files is None else sources.wide_files
-        if sources.wide_files is not None:
+        found = differences(generate_one(name, sources.facts, level), sources.models[f"{name}.json"])
+        wide = sources.facts if sources.wide_facts is None else sources.wide_facts
+        if sources.wide_facts is not None:
             # the code under the wider scope too, against the same models; the head's own scope
             # above still catches a scope narrowed without regenerating (E21-d)
             found += differences(generate_one(name, wide, level), sources.models[f"{name}.json"])
@@ -308,12 +314,18 @@ def _matches(path: str, pattern: str) -> bool:
 
 
 def default_scope(paths) -> dict:
-    # adds standalone JavaScript for new repositories, preserving Python-only initialization bytes
-    scope = {
-        "include": [*DEFAULT_SCOPE["include"], *(f"**/*{ext}" for ext in JAVASCRIPT_EXTENSIONS)],
-        "exclude": [*DEFAULT_SCOPE["exclude"], "**/node_modules/**", "**/vendor/**", "**/third_party/**"],
-    }
-    return scope if any(path.endswith(JAVASCRIPT_EXTENSIONS) for path in in_scope(list(paths), scope)) else DEFAULT_SCOPE
+    # Enables additional languages for new scopes, preserving the Python defaults.
+    paths = list(paths)
+    include, exclude = list(DEFAULT_SCOPE["include"]), list(DEFAULT_SCOPE["exclude"])
+    javascript = [f"**/*{ext}" for ext in JAVASCRIPT_EXTENSIONS]
+    vendored = ["**/node_modules/**", "**/vendor/**", "**/third_party/**"]
+    if in_scope(paths, {"include": javascript, "exclude": [*exclude, *vendored]}):
+        include.extend(javascript)
+        exclude.extend(vendored)
+    if in_scope(paths, {"include": ["**/*.go"], "exclude": GO_EXCLUDE}):
+        include.append("**/*.go")
+        exclude.extend(GO_EXCLUDE)
+    return {"include": include, "exclude": exclude}
 
 
 # ------------------------------------------------------------- the ownership check, per push
@@ -426,14 +438,16 @@ def read_sources(reader: Reader) -> Sources:
     paths = in_scope(sorted(tree), models["scope.json"])
     wide = sorted(set(paths) | set(in_scope(sorted(tree), base_models["scope.json"])))
     if _patterns(base_models["scope.json"]) == _patterns(models["scope.json"]) or wide == paths:
-        files, wide_files = _read_files(reader, paths), None
+        facts, wide_facts = assemble(_read_files(reader, paths)), None
     else:
         # one read of the wider set: a file only the base's scope keeps must parse too (spec 3.2)
-        wide_files = _read_files(reader, wide)
-        files = {path: wide_files[path] for path in paths}
+        parsed = _read_files(reader, wide)
+        facts = assemble({path: parsed[path] for path in paths})
+        stop_at_deadline()
+        wide_facts = assemble(parsed)
     return Sources(
-        files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models,
-        wide_files=wide_files, base_structural=_base_structural(reader, tree, models, base_models),
+        facts=facts, models=models, commits=_parse_history(reader.log()), base_models=base_models,
+        wide_facts=wide_facts, base_structural=_base_structural(reader, tree, models, base_models),
     )
 
 
@@ -481,7 +495,7 @@ def _base_model(name: str, raw: bytes, base: str | None) -> dict:
     return model
 
 
-def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:
+def _read_files(reader: Reader, paths: list[str]) -> dict[str, ParsedFile]:
     # judges each file in path order by size, then encoding, then syntax, so the first bad file
     # is the one reported (phase4.md Q2). Size comes from git before any bytes are read, so the
     # first file over the limit, and every file after it, never reaches memory (T04). Parsing
@@ -494,13 +508,13 @@ def _read_files(reader: Reader, paths: list[str]) -> dict[str, str]:
     files = {}
     for path in wanted:
         stop_at_deadline()
-        files[path] = _decode(path, raw[path])
+        source = _decode(path, raw[path])
         try:
-            parse_files({path: files[path]})
+            files[path] = extract_file(path, source)
         except ParseFailed as exc:
             raise DriftError(exc.code, str(exc)) from None
+    stop_at_deadline()
     if over:
-        stop_at_deadline()
         raise DriftError("FILE_TOO_LARGE", f"{over} is {sizes[over]} bytes, over 1 MB")
     return files
 
@@ -532,7 +546,7 @@ def generate_models(reader: HistoryReader, verbosity: int | None = FULL, admin: 
         _scope_rule(scope)
     level = verbosity_of(scope) if verbosity is None else verbosity
     files = _read_files(reader, in_scope(sorted(tree), scope))
-    models = _regenerate(files, level)
+    models = _regenerate(assemble(files), level)
     models["ownership.json"] = proposed_ownership(reader)
     if admin is not None:
         models["ownership.json"]["rules"].insert(0, {"owners": [admin], "pattern": ADMIN_PATTERN})
@@ -563,14 +577,14 @@ def regenerate_models(reader: Reader, verbosity: int | None = None) -> dict[str,
     # left exactly as the person left it
     if verbosity is not None:
         scope = {**scope, "verbosity": verbosity}
-    regenerated = _regenerate(files, verbosity_of(scope))
+    regenerated = _regenerate(assemble(files), verbosity_of(scope))
     written = {name: write_model(model) for name, model in regenerated.items()}
     if verbosity is not None:
         written["scope.json"] = write_model(scope)
     return written
 
 
-def _regenerate(files: dict[str, str], verbosity: int = FULL) -> dict[str, dict]:
+def _regenerate(files: Facts, verbosity: int = FULL) -> dict[str, dict]:
     # regenerates each model in GENERATORS from in-scope files, at the given level
     return {f"{name}.json": generate_one(name, files, verbosity) for name in GENERATORS}
 

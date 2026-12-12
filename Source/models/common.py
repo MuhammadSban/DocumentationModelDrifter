@@ -6,6 +6,10 @@ import ast
 import json
 import warnings
 from functools import lru_cache
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from tree_sitter import Tree
 
 JAVASCRIPT_EXTENSIONS = (".js", ".mjs", ".cjs", ".jsx")
 
@@ -23,31 +27,33 @@ class ParseFailed(Exception):
 
 
 def parse_files(files: dict[str, str]) -> dict[str, ast.Module]:
-    # parses every file (repo-relative path -> text) before any model is built, so one bad file
-    # fails the whole check; returns the trees by path, in path order
-    trees = {}
-    javascript = False
-    for path in sorted(files):
-        try:
-            if path.endswith(JAVASCRIPT_EXTENSIONS):
-                from models.javascript_model import parse_javascript
+    return lower_sources({path: parse_source(path, files[path]) for path in sorted(files)})
 
-                trees[path] = parse_javascript(path, files[path])
-                javascript = True
-                continue
-            # silences SyntaxWarning, a warning is not a parse failure
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                trees[path] = ast.parse(files[path], filename=path)
-        except SyntaxError as exc:
-            raise ParseFailed(path, exc.lineno, exc.msg) from None
-        except ValueError as exc:
-            # catches source ast cannot read at all, such as a null byte
-            raise ParseFailed(path, None, str(exc)) from None
-    if javascript:
+
+def parse_source(path: str, source: str) -> ast.Module | Tree:
+    try:
+        if path.endswith(JAVASCRIPT_EXTENSIONS):
+            from models.javascript_model import parse_javascript
+
+            return parse_javascript(path, source)
+        # Silences SyntaxWarning, a warning is not a parse failure.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            return ast.parse(source, filename=path)
+    except SyntaxError as exc:
+        raise ParseFailed(path, exc.lineno, exc.msg) from None
+    except ValueError as exc:
+        raise ParseFailed(path, None, str(exc)) from None
+
+
+def lower_sources(parsed: dict[str, ast.Module | Tree]) -> dict[str, ast.Module]:
+    # Resolves JavaScript bindings, using only the files in this scope.
+    trees = {path: tree for path, tree in parsed.items() if isinstance(tree, ast.Module)}
+    if len(trees) != len(parsed):
         from models.javascript_model import lower_javascript
 
-        trees.update(lower_javascript(trees))
+        trees.update(lower_javascript(parsed))
+        return {path: trees[path] for path in parsed}
     return trees
 
 

@@ -23,9 +23,11 @@ from drifter.check import (
     differences,
     generate_one,
     in_scope,
+    stop_at_deadline,
     verbosity_of,
 )
 from models.common import ParseFailed
+from models.extraction import extract
 
 # names the committed model a snapshot reads for its scope; absent, DEFAULT_SCOPE applies
 SCOPE_FILE = "models/scope.json"
@@ -93,7 +95,9 @@ def snapshot(reader, commit: str, verbosity: int | None = None) -> dict[str, dic
     raw = _read(reader, paths, commit)
     try:
         files = {path: raw[path].decode("utf-8") for path in paths}
-        return {f"{name}.json": generate_one(name, files, level) for name in GENERATORS}
+        stop_at_deadline()
+        facts = extract(files)
+        return {f"{name}.json": generate_one(name, facts, level) for name in GENERATORS}
     except (ParseFailed, UnicodeDecodeError) as exc:
         raise SnapshotFailed(f"{commit[:7]} could not be parsed: {exc}") from None
 

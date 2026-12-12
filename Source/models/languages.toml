@@ -1,0 +1,6 @@
+[Go]
+extensions = [".go"]
+module = "tree_sitter_go"
+loader = "language"
+query = "go.scm"
+numbered_functions = ["init"]

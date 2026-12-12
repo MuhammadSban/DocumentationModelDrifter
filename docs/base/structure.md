@@ -4,7 +4,7 @@
 def generate_structural(files: dict[str, str], verbosity: int = FULL) -> dict
 ```
 
-The function reads Python and standalone JavaScript source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
+The function reads Python, standalone JavaScript and Go source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
 
 `verbosity` is a level from 1 to 4 that says how much of the code the model describes, read from `scope.json`'s `verbosity` key. 4, the default, is every node kind and every attribute below, which is what this function returned before the parameter existed. Each lower level keeps everything the level below it keeps: 3 drops `async`, `decorators` and `params`; 2 drops the `function` and `method` nodes with them; 1 drops the `class` nodes and the `inherits` edges too, leaving the modules and the imports between them. The ladder is tabulated in `docs/diagrams/models-folder.md`.
 
@@ -18,6 +18,12 @@ The adapter reads declared functions, variable-bound function expressions and ar
 
 Relative ES imports, re-exports and literal CommonJS `require` bindings create edges to in-scope JavaScript files. Exact file paths win; extension and directory-index candidates resolve only when there is exactly one match. Direct named/default export aliases support inheritance resolution. External packages, computed imports, bundler aliases and transitive re-export inheritance are not resolved. No analyzed code is installed or executed.
 
+### Go support
+
+Each `.go` file has a module ID such as `./shop/order.go`. Top-level structs use the existing `class` node kind. Named functions and receiver methods use `function` and `method`, respectively. A method's name includes the receiver type, such as `./shop/order.go:Order.Cancel`. Parameters retain their source names in order. The first file-level `init` uses its plain name, and subsequent declarations get suffixes `#2`, `#3` and so on. This slice covers struct, function and method definitions. Interfaces and embedded types have no edges, and Go package imports are deferred under O3.
+
+A proposed Go scope excludes `*_test.go`, Go filenames with a `.spec.` or `.test.` segment, and Go files under `test`, `tests`, `spec`, `fixtures`, `examples`, `testdata`, `vendor`, `deps` or `third_party` at any depth. Committed scopes may include those files. Go syntax errors identify the file and line and say it can be excluded in `scope.json`.
+
 ### What it is
 
 `files` holds the code at one commit.
@@ -28,11 +34,9 @@ It is a **dict** with one entry per supported source file:
 (for example `src/shop/orders.py`).
 - The **value** is the **file's** full **text**.
 
-`scope.json` in `/models` decides which files are "in scope"; by default every `**/*.py` file except those under `tests/`. The files that are "in scope" are the ones included in `files`.
+`scope.json` in `/models` decides which files are in scope. New scopes start with `**/*.py` outside `tests/` and add eligible JavaScript and Go paths when those languages are present.
 
-The behavioral generator gets the same dict.
-
-The orchestrator parses every file before calling the function and stops with `PARSE_FAILED` (naming the file and line) if one is not valid Python, so the function can assume every file parses.
+Direct callers can provide source text. The orchestrator parses each file once before sharing an extraction snapshot with the structural and behavioral generators. A syntax error stops with `PARSE_FAILED`, naming the file and line.
 
 ### Example
 
