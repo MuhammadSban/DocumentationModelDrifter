@@ -7,7 +7,7 @@ This page is the closer diagram of TB2 in `threat-model.md`, which holds the sco
 ```mermaid
 flowchart TB
     accTitle: Threat model, layer 1: the hosted service
-    accDescr: Inside the container, one uvicorn process running as uid 10001. Requests from the internet come through Railway's edge proxy to the routes of api.py. The check routes, analyze, generate and the models page, wait for one of 2 slots under an 80 second deadline in analysis.py, then fetch.py runs git against the analysed repository in one kept clone per repository, refreshed with one fetch rather than cloned again, held by one lock per repository and bounded by a count, a byte budget and a free-disk floor. The bytes go to the drifter core: read_sources, the parsers, the glob, the comparison and the ownership check, which run in the same process with no isolation. The models page reaches the generators through Frontend.model_drift, not through read_sources. analyze saves one run file to the result store and the analysis route reads it back. The course routes keep one session in memory. The tester routes keep up to 50 sessions in memory and call any public system URL through client.py, which refuses non-public addresses on Railway. One tester route starts a pytest subprocess and returns its results. client.py and uvicorn write log lines to stdout. In the browser, the console frames the models page and the two exchange postMessage.
+    accDescr: Inside the container, one uvicorn process running as uid 10001. Requests from the internet come through Railway's edge proxy to the routes of api.py. The check routes, analyze, generate and the models page, wait for one of 2 slots under an 80 second deadline in analysis.py, then fetch.py runs git against the analysed repository in one kept clone per repository on the container's disk, lost on every redeploy, refreshed with one fetch rather than cloned again, held by one lock per repository and bounded by a count, a byte budget and a free-disk floor. The bytes go to the drifter core: read_sources, the parsers, the glob, the comparison and the ownership check, which run in the same process with no isolation. The models page reaches the generators through Frontend.model_drift, not through read_sources. analyze saves one run file to the result store and the analysis route reads it back. The course routes keep one session in memory. The tester routes keep up to 50 sessions in memory and call any public system URL through client.py, which refuses non-public addresses on Railway. One tester route starts a pytest subprocess and returns its results. client.py and uvicorn write log lines to stdout. In the browser, the console frames the models page and the two exchange postMessage.
 
     Net(["Internet callers<br/>TL1, TL2"])
     Edge["Railway's edge proxy"]
@@ -21,6 +21,7 @@ flowchart TB
         Fetch["fetch.py<br/>git in one kept clone per repository"]
         Core["drifter core, same process, no isolation<br/>read_sources, parsers, glob,<br/>comparison, ownership"]
         Store[("Result store<br/>one file per run")]
+        Clones[("Kept clones, container disk<br/>at most 10 and 2 GiB, lost on redeploy")]
         Course["course.py routes"]
         CSess[("Course session<br/>one, in memory")]
         Tester["Tester routes<br/>/tester"]
@@ -37,6 +38,7 @@ flowchart TB
     Edge --> Tester
     Api -- analyze, generate, /models/view --> Analysis --> Fetch
     Fetch -- clone, fetch blobs --> Repo
+    Fetch -- one per repository --> Clones
     Fetch -- bytes --> Core
     Core -- answer --> Analysis
     Analysis -- saves once --> Store

@@ -61,7 +61,7 @@ flowchart TB
         Committed["/models/name.json, committed"] --> Valid["validate against the model's schema<br/>and unique ids<br/>no verdict: MODELS_NOT_FOUND, INVALID_MODELS"]
         Valid --> Old[committed model<br/>flattened to id: element]
         Fresh & Old --> Diff[diff by id, sorted by id<br/>ADDED, REMOVED, MODIFIED<br/>each: change, file, id, kind]
-        Base["when the push loosens scope.json:<br/>the files in scope at the base or the head,<br/>against the head's model<br/>a lowered level: the code at the base's level,<br/>against structural.json at the base"] --> Diff
+        Base["two extra comparisons, each only when needed<br/>1. the push loosens scope.json:<br/>the files in scope at the base or the head,<br/>against the head's model<br/>2. the push lowers the level:<br/>the code at the base's level,<br/>against structural.json at the base"] --> Diff
         Diff --> Merged[the lists merged, each difference once<br/>sorted by id, change, file, kind]
     end
 
