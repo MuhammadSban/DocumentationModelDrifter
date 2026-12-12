@@ -70,7 +70,7 @@ Needs no model format. Builds on `main` (contract-alignment is merged), where /h
 | --- | --- |
 | Durable store (D6): a Railway volume behind `runs.py`; `runs_dir` from `RAILWAY_VOLUME_MOUNT_PATH`; on Railway without a volume the app refuses to start; /health reports `storage: volume` (or `ephemeral` locally); the container starts as root, hands the volume to `drifter`, then drops to it with `setpriv` (fallback `RAILWAY_RUN_UID=0`); scheduled volume backups on | a result saved before a redeploy is returned byte for byte after it (T-14, T-16); /health says `volume` on Railway. **Done** (#27, tracker-gaps row 17) |
 | Base image (D11): from `python:3.12-slim` to `FROM python:3.12-slim-trixie`, which brings git 2.47 (`GIT_NO_LAZY_FETCH` needs 2.44 or later) | `git --version` in the container is 2.44 or later. Image pinned to `slim-trixie` (#26) |
-| Fresh blobless clone per check, no clone cache (D11) | step A's old "one clone per repository" check is dropped |
+| One kept blobless clone per repository, refreshed per check (D11, revised by Epic E30 on 2026-12-11) | step A's old "one clone per repository" check is dropped |
 | Our tester against Team 16's system, and against ours | T-01 to T-17 pass on both; one full run is timed and logs each call's time |
 
 ### v1.1: the drift core (Kaan, with structural plugged in)
@@ -104,7 +104,7 @@ Spec: issue #12. Status as of 2026-11-01, after #13 closed and Muhammad's push o
 
 - A retry of the batch blob fetch after a dropped connection.
 - A GitHub token for higher anonymous rate limits.
-- A clone cache per repository; a per-session warm-up in /test/setup.
+- ~~A clone cache per repository~~: built on 2026-12-11 by Epic E30. A per-session warm-up in /test/setup is still left out.
 - Detecting a file over 1 MB before downloading it.
 - A shallow clone for structural and behavioral if a real repository passes the deadline; `--no-renames` for /generate over long history.
 - A Storage Bucket instead of the volume, for zero-downtime deploys or replicas; `runs.py` is the only file to change.
