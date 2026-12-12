@@ -28,7 +28,7 @@ flowchart LR
         Store[(Result store<br/>hosted only, durable)]
     end
 
-    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope Python, JavaScript and Go,<br/>/models, history)]
+    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope Python, JavaScript, Go, PHP, Ruby and Lua,<br/>/models, history)]
 
     Dev -- runs --> CLI
     GH -- on push or PR --> Action
@@ -67,7 +67,7 @@ An import points down: a module imports from its own layer or a lower one, never
 | | `models.behavioral_model` | the behavioral generator and its schema |
 | | `models.ownership_model` | the ownership proposal, `CommitRecord` and its schema |
 | | `models.javascript_model` | pinned JavaScript parsing and internal AST normalization, reached through legacy parsing |
-| | `models.extraction` | shared source snapshots and the registry-backed Go definition query |
+| | `models.extraction` | shared source snapshots and registry-backed definition queries for Go, PHP, Ruby and Lua |
 | | `models.go_statements` | Go statement normalization for the shared behavioral generator |
 
 The GitHub Action, `.github/workflows/drifter.yml`, runs `python -m drifter.action` and then the `drifter` command; it adds no Python package.

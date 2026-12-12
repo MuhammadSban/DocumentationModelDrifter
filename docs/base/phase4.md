@@ -62,6 +62,8 @@ Decided 2026-11-01 in a design session (decisions D1 to D12 below). It replaces 
 
 The model owners start now, in parallel with v1 (D8). Behavioral comes first: fixture L0 to L7, and so T-24 to T-31 and T-33, wait on its format.
 
+Barshan's later behavioral and language rollout work is recorded in the [Phase 6 follow-up](../reports/phase6/evidence/language-rollout-follow-up.md#barshan-bhunias-contributions).
+
 ### v1: the contract service (Kaan)
 
 Needs no model format. Builds on `main` (contract-alignment is merged), where /health features, contract error codes, mapping-v1.1.yaml, the 80 s deadline, CHANGE_LIMIT_EXCEEDED and one active session are done.

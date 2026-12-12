@@ -36,11 +36,22 @@ MODEL_FILES = ("behavioral.json", "ownership.json", "scope.json", "structural.js
 # FULL, so init's bytes are what they were before the level existed, and only a repository that
 # asks for another level carries it (docs/closed/E02-model-parameters/EPIC.md, step 4)
 DEFAULT_SCOPE = {"exclude": ["tests/**"], "include": ["**/*.py"]}
-GO_EXCLUDE = [
-    *(f"**/{folder}/**/*.go" for folder in ("test", "tests", "spec", "fixtures", "examples", "testdata",
-                                            "vendor", "deps", "third_party")),
-    "**/*_test.go", "**/*.spec.go", "**/*.spec.*.go", "**/*.test.go", "**/*.test.*.go",
-]
+SOURCE_EXCLUDE_FOLDERS = ("test", "tests", "spec", "fixtures", "examples", "testdata", "vendor", "deps", "third_party")
+
+
+def _source_excludes(extension: str, *extra: str) -> list[str]:
+    return [
+        *(f"**/{folder}/**/*.{extension}" for folder in SOURCE_EXCLUDE_FOLDERS),
+        *extra,
+        f"**/*.spec.{extension}", f"**/*.spec.*.{extension}",
+        f"**/*.test.{extension}", f"**/*.test.*.{extension}",
+    ]
+
+
+GO_EXCLUDE = _source_excludes("go", "**/*_test.go")
+PHP_EXCLUDE = _source_excludes("php")
+RUBY_EXCLUDE = _source_excludes("rb", "**/*_spec.rb", "**/*_test.rb")
+LUA_EXCLUDE = _source_excludes("lua")
 
 # caps one in-scope file, over this there is no verdict (spec 5.2)
 MAX_FILE_BYTES = 1024 * 1024
@@ -329,6 +340,15 @@ def default_scope(paths) -> dict:
     if in_scope(paths, {"include": ["**/*.go"], "exclude": GO_EXCLUDE}):
         include.append("**/*.go")
         exclude.extend(GO_EXCLUDE)
+    if in_scope(paths, {"include": ["**/*.php"], "exclude": PHP_EXCLUDE}):
+        include.append("**/*.php")
+        exclude.extend(PHP_EXCLUDE)
+    if in_scope(paths, {"include": ["**/*.rb"], "exclude": RUBY_EXCLUDE}):
+        include.append("**/*.rb")
+        exclude.extend(RUBY_EXCLUDE)
+    if in_scope(paths, {"include": ["**/*.lua"], "exclude": LUA_EXCLUDE}):
+        include.append("**/*.lua")
+        exclude.extend(LUA_EXCLUDE)
     return {"include": include, "exclude": exclude}
 
 

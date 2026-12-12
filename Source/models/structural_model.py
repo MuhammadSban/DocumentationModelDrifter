@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+import posixpath
 
 from models.common import JAVASCRIPT_EXTENSIONS
 from models.extraction import Facts, extract
@@ -91,10 +92,10 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
         _collect(tree.body, mod, "", path, nodes, classes)
 
-    for path, definitions in facts.definitions.items():
+    for path, extracted in facts.registered.items():
         mod = module_id(path)
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
-        for definition in definitions:
+        for definition in extracted.definitions:
             node_id = f"{mod}:{definition.name}"
             node = {"file": path, "id": node_id, "kind": definition.kind}
             if definition.kind != "class":
@@ -118,7 +119,61 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
             if target in nodes and nodes[target]["kind"] == "class":
                 _edge(edges, "inherits", class_id, target, path)
 
+    _registered_edges(facts, edges, ".php")
+    _registered_edges(facts, edges, ".rb")
+    _lua_import_edges(facts, edges)
     return _at_level(nodes, edges, verbosity)
+
+
+def _registered_edges(facts: Facts, edges: dict[str, dict], suffix: str) -> None:
+    # Resolves relative imports and base types within each registered language.
+    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(suffix)}
+    case_key = str.casefold if suffix == ".php" else str
+    classes: dict[str, list[str]] = {}
+    for path, extracted in files.items():
+        for definition in extracted.definitions:
+            if definition.kind == "class":
+                classes.setdefault(case_key(definition.name), []).append(f"{module_id(path)}:{definition.name}")
+    for path, extracted in files.items():
+        mod = module_id(path)
+        for name in extracted.imports:
+            if suffix == ".rb" and not posixpath.splitext(name)[1]:
+                name += suffix
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+            if target in files and target != path:
+                _edge(edges, "imports", mod, module_id(target), path)
+        for definition in extracted.definitions:
+            source = f"{mod}:{definition.name}"
+            for base in definition.bases:
+                matches = classes.get(case_key(base), ())
+                if len(matches) == 1 and matches[0] != source:
+                    _edge(edges, "inherits", source, matches[0], path)
+                if suffix == ".rb" and matches:
+                    # Stops at the closest Ruby definition, including ambiguous matches.
+                    break
+
+
+def _lua_import_edges(facts: Facts, edges: dict[str, dict]) -> None:
+    # Resolves dotted modules when exactly one in-scope Lua path matches.
+    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(".lua")}
+    modules: dict[str, set[str]] = {}
+    for path in files:
+        parts = path.removesuffix(".lua").split("/")
+        for start in range(len(parts)):
+            name = "/".join(parts[start:])
+            modules.setdefault(name, set()).add(path)
+            if name.endswith("/init"):
+                modules.setdefault(name.removesuffix("/init"), set()).add(path)
+    for path, extracted in files.items():
+        for name in extracted.imports:
+            parts = name.split(".")
+            if not all(parts) or any(separator in name for separator in ("/", "\\", ":")):
+                continue
+            matches = modules.get("/".join(parts), ())
+            if len(matches) == 1:
+                target, = matches
+                if target != path:
+                    _edge(edges, "imports", module_id(path), module_id(target), path)
 
 
 def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) -> dict:
@@ -143,7 +198,7 @@ def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) ->
 def module_id(path: str) -> str:
     # turns a repo-relative path into a dotted module name: src/shop/orders.py -> shop.orders,
     # shop/__init__.py -> shop, src/__init__.py -> src, and a root __init__.py stays __init__
-    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go")):
+    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php", ".rb", ".lua")):
         # Keeps a slash in path-based IDs, separating them from Python's dotted IDs.
         return "./" + path
     path = path.removesuffix(".py")

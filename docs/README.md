@@ -160,6 +160,7 @@ Background: outside evidence and reviews. Read it for the reasoning behind a wor
 Evidence kept with a course report. A record of what was observed on the dates it names: read it to check a claim of the report; never build from it, and do not edit a file after the report is submitted.
 
 - `reports/phase6/evidence/history.md` — the fuller text of the Phase 6 report's answers before they were cut to length: earlier commits and tags, every pull request after `v1.2.0`, earlier run counts, first-attempt failures and their fixes, and what was or was not repeated on the final commit.
+- `reports/phase6/evidence/language-rollout-follow-up.md` — Barshan's language and behavioral model work through E33, REQ-02 verification and the behavioral coverage check on our own code.
 - `reports/phase6/evidence/t15-suite-vs-t15-system.json`, `t15-suite-vs-t16-system.json`, `t16-suite-vs-t15-system.json`, `t16-suite-vs-t16-system.json` — the four suite reports of the cross-team runs on the tag `v1.2.2` (`5c34ac3`), as each team's deployed tester returned them.
 - `reports/phase6/evidence/a858594/`, `5eff222/`, `7a4113b/` — the same four reports from the runs on those earlier commits.
 - `reports/phase6/evidence/b46b7a6/`, `37a2f58/` — our suite's report against our own system on those two commits of `main` past the tag; `37a2f58/limit-checks-L10-L13.json` holds the two limit checks repeated on the live service on 2026-12-10.

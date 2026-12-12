@@ -5,3 +5,24 @@ loader = "language"
 query = "go.scm"
 numbered_functions = ["init"]
 statement_syntax = "go"
+
+[PHP]
+extensions = [".php"]
+module = "tree_sitter_php"
+loader = "language_php"
+query = "php.scm"
+numbered_functions = []
+
+[Ruby]
+extensions = [".rb"]
+module = "tree_sitter_ruby"
+loader = "language"
+query = "ruby.scm"
+numbered_functions = []
+
+[Lua]
+extensions = [".lua"]
+module = "tree_sitter_lua"
+loader = "language"
+query = "lua.scm"
+numbered_functions = []
