@@ -9,11 +9,11 @@ The boxes are those of `dependency.md`: the CLI, the hosted `/system`, the git r
 ```mermaid
 flowchart TB
     accTitle: Data flow of one check
-    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code; in the GitHub Action, drifter.yml, a base step first picks base and head from the event, and drifter check runs on the runner's checkout. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against the ownership.json at the base. The scope.json at the base judges too, per key, and the structural.json at the base when the push lowers the level. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes only structural and behavioral, and a person edits ownership and scope by hand.
+    accDescr: Two ways lead into one check. The hosted POST /system/analyze clones the repository from GitHub without file contents, later fetching in one batch only the files the check reads, detects the changed files, and hands its git reader to drifter.check. The CLI command drifter check hands a reader of the local checkout to the same code; in the GitHub Action, drifter.yml, a base step first picks base and head from the event, and drifter check runs on the runner's checkout. Inside drifter.check, read_sources reads and validates the four files in /models, scope.json picks the in-scope files, those are read and parsed, the generators build fresh structural and behavioral models, the comparison diffs them by id against the committed ones, and the ownership check judges the commits between base and head against the ownership.json at the base. The scope.json at the base judges too, per key, and the structural.json at the base when the push lowers the level. The answer has four fields. The CLI prints it and exits with a code, saving nothing. The hosted service joins it with change detection into one result, saves that as one file in the result store, and returns the saved bytes. Separately, drifter init writes all four files in /models, drifter update writes structural and behavioral, and scope.json only when its --verbosity sets a new level, and a person edits ownership and scope by hand.
 
     subgraph HOSTED[Hosted way in]
         Req(["POST /system/analyze<br/>repository, commit, base"])
-        Clone["Git reader: one kept clone per repository<br/>commits and folder listings, no file contents<br/>refreshed with one fetch, kept for the next request"]
+        Clone["Git reader: one kept clone per repository<br/>cloned without file contents; fetches in one batch<br/>only the files the check reads<br/>refreshed with one fetch, kept for the next request"]
         Chg["Change detection<br/>diff base..head, classified by the mapping file<br/>changes, skipped, unmapped"]
         Req --> Clone --> Chg
     end
@@ -62,11 +62,11 @@ flowchart TB
     Chg --> Result
     Result -- saved once --> Store --> Out2
 
-    Init(["drifter init"])
     Update(["drifter update"])
+    Init(["drifter init"])
     Person(["A person, in a reviewed commit"])
+    Update -. writes structural, behavioral .-> Regen
     Init -. writes all 4 .-> Regen & Hand
-    Update -. writes .-> Regen
     Person -. edits .-> Hand
 ```
 

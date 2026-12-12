@@ -25,6 +25,7 @@ stateDiagram-v2
     state "One POST /system/analyze run" as Run {
         state "Validating the request" as Validating
         state "Waiting for a slot, 2 at once, within the deadline" as Waiting
+        state "Waiting for the repository's lock, one run per repository, within the deadline" as Locking
         state "Refreshing the kept clone, or cloning when there is none" as Cloning
         state "Resolving head and base" as Resolving
         state "Detecting changes" as Detecting
@@ -38,7 +39,8 @@ stateDiagram-v2
         [*] --> Validating
         Validating --> E400: malformed body, repository or SHA
         Validating --> Waiting: well formed
-        Waiting --> Cloning: a slot is free
+        Waiting --> Locking: a slot is free, and the run keeps it
+        Locking --> Cloning: the lock is free
         Cloning --> E404: the clone fails
         Cloning --> Resolving
         Resolving --> E404: a commit is unknown or ambiguous
@@ -48,6 +50,7 @@ stateDiagram-v2
         Saving --> Ok
         Saving --> E500: the deadline has passed, or the file cannot be written
         Waiting --> E500: the deadline passes before a slot is free
+        Locking --> E500: the deadline passes before the lock is free
         Cloning --> E500: deadline or git failure
         Resolving --> E500: deadline or git failure
         Detecting --> E500: deadline or git failure
