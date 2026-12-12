@@ -51,6 +51,11 @@ def _serve(tmp_path, name, files=None):
     _git(bare, "config", "uploadpack.allowFilter", "true")
     _git(bare, "config", "uploadpack.allowAnySHA1InWant", "true")
     _git(work, "push", "-q", str(bare), "main")
+    # points the bare repo's HEAD at the branch it actually has, as every real remote does. Without this
+    # the default branch of `git init --bare` decides it, which is `main` only where init.defaultBranch
+    # says so: on a runner with no global git config it is `master`, the clone then finds HEAD dangling
+    # and makes no local branch at all, and a bare branch name resolves to nothing.
+    _git(bare, "symbolic-ref", "HEAD", "refs/heads/main")
     return work, head, bare
 
 
