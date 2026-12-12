@@ -169,6 +169,8 @@ the change (ADDED, REMOVED, MODIFIED or VIOLATION), the element id or path, and 
 answer is true only when all three lists of differences are empty. Supports the documentation
 maintenance obligation in Article 53(1)(a) and the design content in Annex XI.
 
+[Verification evidence for REQ-02](requirements-to-tests.md#req-02-verification)
+
 #### REQ-03 - Keep people in charge of accepting drift
 
 A false answer asks a person for a decision and is never resolved by the tool. A person accepts

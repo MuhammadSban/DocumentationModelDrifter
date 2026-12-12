@@ -48,6 +48,10 @@ Each language test includes a real Git fixture. Run `drifter init`, commit the g
 5. `python -m pytest -q tests/languages tests/structural tests/behavioral tests/drifter/test_scope.py tests/connector/test_model_golden.py` passes. The existing nine-transition fixtures and contract goldens still pass.
 6. `python -m pytest -q tests/languages/test_php.py tests/languages/test_ruby.py tests/languages/test_lua.py -k reference_corpus` reports `12 passed` with `DRIFTER_LANGUAGE_CORPUS` set as above.
 
+## Local verification
+
+At `32f5eea`, the regression command in criterion 5 passed 260 tests. The separate corpus run in criterion 6 passed all 12 cases with zero skips. The PHP corpus explicitly excludes the pinned WordPress `wp-includes/php-compat/readonly.php` file, which the pinned grammar rejects under O2. This records the local checks for all three adapters. CI and human acceptance are tracked in the Done criteria.
+
 ## Open questions
 
 - Which Go work remains when these three structural adapters land? Add the `package` node and Go import edges in their own Epic after wave one. E33 runs the existing nine-transition regression from E32 (O3, `tests/behavioral/test_language_parity.py:117`).

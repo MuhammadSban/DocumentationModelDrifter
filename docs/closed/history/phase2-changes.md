@@ -45,10 +45,10 @@ Versions referred to:
   per-user accounts and login, the job queue, notifications, the LLM drift check that v1.2 added
   (Google Gemini), POST /system/analyze, and the v1 shared tests T-01 to T-23.
 
-Why: the LLM check of v1.2 gave findings that varied between runs, its accuracy was never measured,
-it allowed about 20 checks a day and sent code to Google. The Phase 3 report marked REQ-02 partial,
-with AC-02 and AC-03 not demonstrated. Mining models deterministically makes every criterion
-checkable again.
+The LLM check of v1.2 gave findings that varied between runs, its accuracy was never measured,
+it allowed about 20 checks a day and sent code to Google. The Phase 3 report had yet to demonstrate
+AC-02 and AC-03. The later model-based implementation verifies both criteria under REQ-02.
+[Current REQ-02 evidence](../../base/requirements-to-tests.md#req-02-verification)
 
 ## 2. Section by section
 

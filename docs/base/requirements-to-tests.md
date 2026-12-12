@@ -36,3 +36,9 @@ The tests are those that list one of the requirement's criteria in `contract/pod
 | REQ-07 | AC-03, AC-10 | T-17, T-20, T-24, T-25, T-29, T-33 |
 
 A requirement is covered only when one of its tests ended pass or fail. On our system T-18 to T-20 skip, T-21 runs its model version and T-22 and T-23 run, so all seven requirements can be covered.
+
+## REQ-02 verification
+
+**REQ-02 is met for model-based drift.** The deployed Team 15 run for `v1.2.2` (`5c34ac3`) passed T-24 through T-31. These cases cover structural and behavioral drift, an ownership violation, and alignment when the code and models agree. T-18 through T-20 are the expected prose-detector skips under the pod contract. [Saved suite result](../reports/phase6/evidence/t15-suite-vs-t15-system.json) · [Pod contract deviations](../contract/pod-contract.md#9-differences-from-team-16s-v11-package-in-one-place)
+
+The behavioral verdict covers the patterns the miner can extract. The parity fixtures pin nine transitions across three languages. N1 tracks how much behavior the miner recovers in real repositories. [Language rollout evidence](../reports/phase6/evidence/language-rollout-follow-up.md) · [Coverage risk](specifications.md#priority-2-behavioral-coverage)
