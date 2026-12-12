@@ -9,6 +9,7 @@ import json
 from collections import Counter
 
 from models.common import parse_files
+from models.javascript_lifecycle import lifecycle_transitions
 from models.structural_model import _absolute, _imported, _package, module_id
 
 SCHEMA_VERSION = 1
@@ -27,7 +28,12 @@ def generate_behavioral(files: dict[str, str]) -> dict:
     states: dict[str, dict] = {}
     transitions: dict[str, dict] = {}
     for path, tree in trees.items():
-        _collect(tree.body, module_id(path), "", path, states, transitions, enums.get(path, {}))
+        module = module_id(path)
+        _collect(tree.body, module, "", path, states, transitions, enums.get(path, {}))
+        javascript = getattr(tree, "javascript_root", None)
+        if javascript is not None:
+            for owner, trigger, variable, before, after in lifecycle_transitions(javascript):
+                _record(variable, before, after, f"{module}:{trigger}", f"{module}:{owner}", path, states, transitions)
     for edge in transitions.values():
         conditions = sorted(edge.pop("conditions", ()))
         if conditions:

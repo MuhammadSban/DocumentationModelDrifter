@@ -44,10 +44,13 @@ def lower_javascript(trees: dict) -> dict[str, ast.Module]:
     # indexes direct exports before imports, leaving Python trees untouched
     javascript = {path: tree for path, tree in trees.items() if path.endswith(EXTENSIONS)}
     exports = {path: _exports(tree.root_node) for path, tree in javascript.items()}
-    return {
-        path: ast.Module(body=_Lower(path, javascript, exports).statements(tree.root_node.named_children), type_ignores=[])
-        for path, tree in javascript.items()
-    }
+    modules = {}
+    for path, tree in javascript.items():
+        body = _Lower(path, javascript, exports).statements(tree.root_node.named_children)
+        module = ast.Module(body=body, type_ignores=[])
+        setattr(module, "javascript_root", tree.root_node)
+        modules[path] = module
+    return modules
 
 
 def _text(node) -> str:
