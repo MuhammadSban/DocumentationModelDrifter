@@ -6,6 +6,8 @@ def generate_behavioral(files: dict[str, str]) -> dict
 
 The function reads Python, JavaScript and Go source code and returns the inferred states and transitions. The same input files always produce the same model.
 
+The shared parity fixtures cover nine transitions in Python, JavaScript and Go. PHP, Ruby, Lua, TypeScript, Scala and Rust are scheduled to use the same behavioral model after each language gets structural support. Each behavioral adapter supplies the ordered statements the shared miner needs. [Parity fixtures](../../tests/behavioral/test_language_parity.py) · [Language rollout](../decisions/RULED/LANG-1-seven-languages.md) · [Shared behavioral model ruling](../decisions/RULED/O4-behavioral-models-are-inherited.md)
+
 The generator writes `schema_version` 1 for string-only output, including an empty model, and 2 when a state has a Boolean value. Readers accept both. The ID scheme preserves the JSON type of the value, so `true` and `"true"` are distinct and existing string IDs stay stable. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the v1 output. The Boolean reducer regression checks v2 against the schema, and the drift check compares both versions by element ID. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
 
 ## Input

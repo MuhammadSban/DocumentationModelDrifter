@@ -1,4 +1,4 @@
-# E30 design for shared transition checks
+# E32 design for shared transition checks
 
 ## What the seam needs to answer
 

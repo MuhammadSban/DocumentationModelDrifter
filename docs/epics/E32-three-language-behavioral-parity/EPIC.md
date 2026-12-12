@@ -1,8 +1,8 @@
-# E30: Check behavioral parity in Python, JavaScript and Go
+# E32: Check behavioral parity in Python, JavaScript and Go
 
 Status: ratified · Owner: Barshan
 
-W-row: W5-3 behavioral parity in `docs/state/WORK-ITEMS.md` · Branch: `E30-three-language-behavioral-parity`
+W-row: W5-3 behavioral parity in `docs/state/WORK-ITEMS.md` · Branch: `E32-three-language-behavioral-parity`
 
 ## Goal
 
@@ -27,7 +27,7 @@ Mine the same nine expected state transitions from equivalent small workflows wr
 
 1. CI green: `gh run list --commit $(git rev-parse HEAD) --limit 1 --json conclusion --jq ".[0].conclusion"` prints `success`.
 2. Spec and model lines updated: `git diff main...HEAD -- docs/base/specifications.md docs/base/behavioral.md docs/diagrams/model-seam.md docs/diagrams/dependency.md` describes the supported patterns and existing model format.
-3. No open row for this Epic: `git grep -n E30 -- docs/decisions/OPEN-DECISIONS.md` prints nothing.
+3. No open row for this Epic: `git grep -n E32 -- docs/decisions/OPEN-DECISIONS.md` prints nothing.
 4. The human accepts after the checks pass.
 5. `python -m pytest -q tests/behavioral tests/languages tests/common tests/structural tests/connector/test_model_golden.py` passes, keeping the existing structure and contract goldens.
 6. `python docs/research/javascript_behavioral_coverage.py` reports 9/9 found and zero extra.
@@ -44,4 +44,4 @@ RATIFY · design-reviewer at `62d9b21` · 2026-12-12
 
 - The shared parse and miner satisfy O4, with Go structural support already merged. This slice leaves N2 open and uses the existing version 2 Boolean state type (`Source/models/behavioral.schema.json:37`).
 - O1 applies to the reused structural identities. The normalizer stays in the models layer under INV-3, and the exact parity cases and deterministic contract goldens cover INV-1 (`docs/diagrams/dependency.md:76`, `docs/invariants/INVARIANTS.md:16` and `:18`).
-- The Go grammar check selects an existing conformance test (`tests/languages/test_go.py:24`). The proposed parity test checks the expected pairs and excludes extra output. The independent JavaScript benchmark covers its original inputs, and no E30 row is pending in the decision log.
+- The Go grammar check selects an existing conformance test (`tests/languages/test_go.py:24`). The proposed parity test checks the expected pairs and excludes extra output. The independent JavaScript benchmark covers its original inputs, and no E32 row is pending in the decision log.
