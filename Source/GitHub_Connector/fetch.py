@@ -42,6 +42,16 @@ CACHE_FOLDER = "drifter-clones"
 # keeps at most this many repositories cached, least recently used first out; a test lowers it
 CACHED_REPOS = 10
 
+# bounds the whole cache on disk. Auto-gc is off inside a kept clone, so nothing there ever reclaims and
+# each read leaves another promisor pack: without a budget one busy repository grows until the next
+# deploy. Threat T06 counted the clone's deletion as part of its resource-exhaustion mitigation, and this
+# is what replaces it.
+MAX_CACHE_BYTES = 2 * 1024**3
+
+# refuses to clone when the disk is this close to full, so exhaustion is a stated 500 and never a clone
+# failure read as "repository not found"
+MIN_FREE_BYTES = 256 * 1024**2
+
 # one lock per cached repository, so two checks never run git in one directory at once; the registry
 # itself is guarded, and each lock stays non-reentrant so a holder skips its own folder when evicting
 _locks_guard = threading.Lock()
@@ -329,6 +339,64 @@ def _cache_dir(repo: str) -> Path:
     return _cache_root() / hashlib.sha256(_remote_url(repo).encode()).hexdigest()[:32]
 
 
+def _folder_bytes(path: Path) -> int:
+    # adds up what one cached repository holds; a blobless clone is a handful of packs, so this is cheap
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.stat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _prune_to_budget(root: Path, current: Path, budget: int) -> int:
+    # keeps the cache under its byte budget, least recently used first, and returns what it holds after.
+    # The caller's own folder cannot be evicted, since the caller holds its lock, so when that folder is
+    # the one over budget its clone is dropped instead and the next check clones it clean. That is the
+    # only thing that reclaims what auto-gc never will.
+    sizes = {path: _folder_bytes(path) for path in root.iterdir() if path.is_dir()}
+    total = sum(sizes.values())
+    if total <= budget:
+        return total
+    for folder in sorted(sizes, key=lambda path: path.stat().st_mtime):
+        if total <= budget:
+            return total
+        if folder == current:
+            continue
+        lock = _lock_for(folder.name)
+        if not lock.acquire(blocking=False):
+            continue
+        try:
+            _rmtree(folder)
+            total -= sizes[folder]
+        except OSError:
+            pass
+        finally:
+            lock.release()
+    clone = current / "clone"
+    if total > budget and clone.exists():
+        _rmtree(clone)
+        total -= sizes.get(current, 0)
+    return total
+
+
+def _out_of_space(err: bytes) -> bool:
+    # tells a disk failure from a missing repository, so exhaustion is never answered 404
+    text = err.decode("utf-8", "replace").lower()
+    return any(mark in text for mark in ("no space left on device", "not enough space", "disk full"))
+
+
+def _log_cache(repo: str, hit: bool, total: int) -> None:
+    # one line per check on stderr, beside api.py's own, so a running deploy can be asked whether the
+    # cache is working and how much disk it holds
+    print(
+        f"clone-cache {'hit' if hit else 'miss'} repo={repo} bytes={total}",
+        file=sys.stderr, flush=True,
+    )
+
+
 def _lock_for(key: str) -> threading.Lock:
     # hands out the one lock of a cached repository, making it on first use
     with _locks_guard:
@@ -347,9 +415,41 @@ def _repo_lock(key: str, deadline: float | None) -> Iterator[None]:
     elif not lock.acquire(timeout=min(threading.TIMEOUT_MAX, max(0.0, deadline - time.monotonic()))):
         raise _deadline_passed()
     try:
-        yield
+        with _one_process_only(key):
+            yield
     finally:
         lock.release()
+
+
+@contextmanager
+def _one_process_only(key: str) -> Iterator[None]:
+    # the lock above is this process's only. The service runs one uvicorn worker with no replicas (the
+    # Dockerfile's CMD passes no --workers), and this folder is safe to share only under that. A second
+    # worker or copy would write git into one clone with nothing between them, so an flock makes the
+    # exclusion real across processes and, when it cannot be taken, says so instead of corrupting a read.
+    # Windows has no flock and never hosts the service, so there it is the in-process lock alone.
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    path = _cache_root() / f"{key}.lock"
+    handle = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise AnalysisError(
+                ErrorCode.ANALYSIS_FAILED,
+                "another process holds this repository's clone cache; the service supports one worker "
+                "with no replicas",
+            ) from None
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+    finally:
+        os.close(handle)
 
 
 def _evict(root: Path, keep: int) -> None:
@@ -382,6 +482,15 @@ def _ensure_clone(git: _Git, repo: str) -> bool:
         # a half-made clone from an attempt that failed; git clone refuses a folder with anything in it
         _rmtree(clone)
     _evict(git.workdir.parent, CACHED_REPOS)
+    free = shutil.disk_usage(git.workdir.parent).free
+    if free < MIN_FREE_BYTES:
+        # a clone started here would fail on write, and a failed clone reads as REPOSITORY_NOT_FOUND,
+        # which would report a healthy public repository as missing
+        raise AnalysisError(
+            ErrorCode.ANALYSIS_FAILED,
+            f"the clone cache has {free // 1024**2} MiB of disk left, under the "
+            f"{MIN_FREE_BYTES // 1024**2} MiB a clone needs",
+        )
     git.workdir.mkdir(parents=True, exist_ok=True)
     try:
         _clone(git, repo)
@@ -404,6 +513,8 @@ def _refresh(git: _Git, repo: str) -> None:
         "fetch", "--quiet", "--filter=blob:none", "--prune", "--tags", "origin", check=False
     )
     if proc.returncode != 0:
+        if _out_of_space(proc.stderr):
+            raise AnalysisError(ErrorCode.ANALYSIS_FAILED, "the refresh ran out of disk space")
         raise AnalysisError(
             ErrorCode.REPOSITORY_NOT_FOUND,
             f"repository {repo} was not found or is not public",
@@ -442,15 +553,19 @@ def fetch(
     # git calls past deadline (monotonic) fail with ANALYSIS_FAILED
     cache = _cache_dir(repo)
     with _repo_lock(cache.name, deadline):
+        # every check, not only a miss: a hit leaves another promisor pack behind, and auto-gc is off
+        total = _prune_to_budget(_cache_root(), cache, MAX_CACHE_BYTES)
         git = _Git(cache, deadline)
         # a clone made just now is already current, so refreshing it would pay a round trip for nothing.
         # The flag is this context's, not the folder's: a later context that found a half-made folder
         # must still refresh.
-        if not _ensure_clone(git, repo):
+        hit = not _ensure_clone(git, repo)
+        if hit:
             _refresh(git, repo)
             _sync_local_head(git)
         # stamps the folder as used, which is the order _evict reads
         os.utime(cache, None)
+        _log_cache(repo, hit, total)
         head_sha = _resolve(git, head, repo)
         base_sha = _resolve(git, base, repo) if base is not None else _first_parent(git, head_sha)
         cmp = Comparison(repo=repo, head=head_sha, base=base_sha, _git=git)
@@ -469,6 +584,8 @@ def _clone(git: _Git, repo: str) -> None:
         cwd=git.workdir, check=False,
     )
     if proc.returncode != 0:
+        if _out_of_space(proc.stderr):
+            raise AnalysisError(ErrorCode.ANALYSIS_FAILED, "the clone ran out of disk space")
         raise AnalysisError(
             ErrorCode.REPOSITORY_NOT_FOUND,
             f"repository {repo} was not found or is not public",
