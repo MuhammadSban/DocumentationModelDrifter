@@ -35,6 +35,11 @@ def generate_behavioral(files: dict[str, str] | Facts) -> dict:
         if javascript is not None:
             for owner, trigger, variable, before, after in lifecycle_transitions(javascript):
                 _record(variable, before, after, f"{module}:{trigger}", f"{module}:{owner}", path, states, transitions)
+    for path, flows in facts.flows.items():
+        module = module_id(path)
+        for flow in flows:
+            owner = f"{module}:{flow.owner}" if flow.owner else None
+            _scan(flow.body, f"{module}:{flow.name}", owner, path, states, transitions)
     for edge in transitions.values():
         conditions = sorted(edge.pop("conditions", ()))
         if conditions:
@@ -410,7 +415,7 @@ def _record(variable, before, after, trigger, owner, path, states, transitions, 
 
 
 def _guard(expr, negate=False):
-    # reads a single comparison between a variable and a string literal
+    # Reads a single comparison between a variable and a literal state.
     if negate and isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
         return _guard(expr.operand)
     if not isinstance(expr, ast.Compare) or len(expr.ops) != 1:
@@ -420,7 +425,7 @@ def _guard(expr, negate=False):
     left, right = expr.left, expr.comparators[0]
     for variable, value in ((left, right), (right, left)):
         name = _variable(variable)
-        if name and isinstance(value, ast.Constant) and isinstance(value.value, str):
+        if name and isinstance(value, ast.Constant) and isinstance(value.value, (str, bool)):
             return name, value.value
     return None
 
@@ -442,10 +447,10 @@ def _variable(expr) -> str | None:
     return None
 
 
-def _destination(body, variable) -> str | None:
-    # reads a literal string destination for the equality and exit-guard rules
+def _destination(body, variable) -> str | bool | None:
+    # Reads a literal destination for the equality and exit-guard rules.
     value = _destination_value(body, variable)
-    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
+    return value.value if isinstance(value, ast.Constant) and isinstance(value.value, (str, bool)) else None
 
 
 def _destination_value(body, variable):

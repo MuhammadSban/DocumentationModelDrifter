@@ -133,7 +133,8 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
 - The hosted service supports public GitHub repositories. The CLI works on any checkout. The
   Action runs on github.com: it needs the job.workflow_repository and job.workflow_sha context,
   which GitHub Enterprise Server lacks. Code and /models live in the same repository.
-- The tool supports Python, standalone JavaScript (.js, .mjs, .cjs and .jsx), and structural extraction for Go (.go). Files are read as text and parsed, never
+- The tool supports structural and behavioral extraction for Python, standalone JavaScript
+  (.js, .mjs, .cjs and .jsx), and Go (.go). Files are read as text and parsed, never
   imported or executed. This specification names no parser: each team chooses its own, and each
   release pins its parser and Python version.
 - Both teams use the pod contract (Section 5).
@@ -223,8 +224,8 @@ leaves it to this specification. The orchestrator parses and validates each in-s
 before any generator runs and stops with PARSE_FAILED on invalid syntax. Both generators use a
 shared extraction snapshot for the effective scope. Python uses CPython ast. JavaScript uses
 pinned Tree-sitter and lowers supported syntax to the internal AST subset. Go uses pinned
-Tree-sitter and a registry query that extracts structural definitions. No analyzed code is
-compiled or executed.
+Tree-sitter and a registry query that extracts structural definitions, then lowers supported
+guarded statements to the same AST subset. No analyzed code is compiled or executed.
 
 - **Structural**
   - Question: What exists, and how do the parts relate?
