@@ -16,7 +16,7 @@ import json
 import subprocess
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 from typing import Callable, Protocol
@@ -122,16 +122,19 @@ ADMIN_PATTERN = "models/ownership.json"
 @dataclass(frozen=True)
 class Sources:
     # everything one check reads at one commit, gathered before any model is built
-    facts: Facts  # shared extraction for in-scope files at the commit
+    files: dict[str, str]  # in-scope path -> text at the commit
     models: dict[str, dict]  # the committed /models, parsed
     commits: list[CommitRecord]  # the commits between base and head, newest first
     base_models: dict[str, dict]  # each of BASE_FILES at the base, or the head's where the base has none
     # the files in scope at the base or at the head, read only when the base's and the head's include
     # or exclude differ, so a narrowed scope cannot hide drift in the same push (W0-7, D8.2 = a)
-    wide_facts: Facts | None = None
+    wide_files: dict[str, str] | None = None
     # structural.json at the base, read only when the push lowers the level, so a lowered level
     # cannot hide drift in the same push (W0-7, D8.2 = a; E21-a)
     base_structural: dict | None = None
+    # Caches the extraction, source equality depends on text.
+    facts: Facts | None = field(default=None, compare=False, repr=False)
+    wide_facts: Facts | None = field(default=None, compare=False, repr=False)
 
 
 # ------------------------------------------------------------------------------- the pure check
@@ -248,9 +251,10 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
         # the level the commit itself declares, so the fresh model and the committed one are at the
         # same level and a level the repository lowered is not read as every element disappearing
         level = verbosity_of(sources.models["scope.json"])
-        found = differences(generate_one(name, sources.facts, level), sources.models[f"{name}.json"])
-        wide = sources.facts if sources.wide_facts is None else sources.wide_facts
-        if sources.wide_facts is not None:
+        files = sources.facts if sources.facts is not None else sources.files
+        wide = sources.wide_facts if sources.wide_facts is not None else sources.wide_files
+        found = differences(generate_one(name, files, level), sources.models[f"{name}.json"])
+        if wide is not None:
             # the code under the wider scope too, against the same models; the head's own scope
             # above still catches a scope narrowed without regenerating (E21-d)
             found += differences(generate_one(name, wide, level), sources.models[f"{name}.json"])
@@ -258,7 +262,7 @@ def model_differences(name: str, sources: Sources) -> list[dict]:
             # the code at the base's higher level against the base's model; the head's level above
             # still catches a level lowered without regenerating (E21-c)
             base_level = verbosity_of(sources.base_models["scope.json"])
-            found += differences(generate_one(name, wide, base_level), sources.base_structural)
+            found += differences(generate_one(name, files if wide is None else wide, base_level), sources.base_structural)
     except ParseFailed as exc:
         raise DriftError(exc.code, str(exc)) from None
     return merged(found)
@@ -438,16 +442,19 @@ def read_sources(reader: Reader) -> Sources:
     paths = in_scope(sorted(tree), models["scope.json"])
     wide = sorted(set(paths) | set(in_scope(sorted(tree), base_models["scope.json"])))
     if _patterns(base_models["scope.json"]) == _patterns(models["scope.json"]) or wide == paths:
-        facts, wide_facts = assemble(_read_files(reader, paths)), None
+        files, parsed = _read_files(reader, paths)
+        facts, wide_files, wide_facts = assemble(parsed), None, None
     else:
         # one read of the wider set: a file only the base's scope keeps must parse too (spec 3.2)
-        parsed = _read_files(reader, wide)
+        wide_files, parsed = _read_files(reader, wide)
+        files = {path: wide_files[path] for path in paths}
         facts = assemble({path: parsed[path] for path in paths})
         stop_at_deadline()
         wide_facts = assemble(parsed)
     return Sources(
-        facts=facts, models=models, commits=_parse_history(reader.log()), base_models=base_models,
-        wide_facts=wide_facts, base_structural=_base_structural(reader, tree, models, base_models),
+        files=files, models=models, commits=_parse_history(reader.log()), base_models=base_models,
+        wide_files=wide_files, base_structural=_base_structural(reader, tree, models, base_models),
+        facts=facts, wide_facts=wide_facts,
     )
 
 
@@ -495,7 +502,7 @@ def _base_model(name: str, raw: bytes, base: str | None) -> dict:
     return model
 
 
-def _read_files(reader: Reader, paths: list[str]) -> dict[str, ParsedFile]:
+def _read_files(reader: Reader, paths: list[str]) -> tuple[dict[str, str], dict[str, ParsedFile]]:
     # judges each file in path order by size, then encoding, then syntax, so the first bad file
     # is the one reported (phase4.md Q2). Size comes from git before any bytes are read, so the
     # first file over the limit, and every file after it, never reaches memory (T04). Parsing
@@ -505,18 +512,20 @@ def _read_files(reader: Reader, paths: list[str]) -> dict[str, ParsedFile]:
     over = next((path for path in order if sizes[path] > MAX_FILE_BYTES), None)
     wanted = order[:order.index(over)] if over else order
     raw = reader.read(wanted)
-    files = {}
+    files: dict[str, str] = {}
+    parsed: dict[str, ParsedFile] = {}
     for path in wanted:
         stop_at_deadline()
         source = _decode(path, raw[path])
         try:
-            files[path] = extract_file(path, source)
+            parsed[path] = extract_file(path, source)
         except ParseFailed as exc:
             raise DriftError(exc.code, str(exc)) from None
+        files[path] = source
     stop_at_deadline()
     if over:
         raise DriftError("FILE_TOO_LARGE", f"{over} is {sizes[over]} bytes, over 1 MB")
-    return files
+    return files, parsed
 
 
 # ------------------------------------------------------------ the first models, for drifter init
@@ -545,8 +554,8 @@ def generate_models(reader: HistoryReader, verbosity: int | None = FULL, admin: 
         _schema_rule("scope.json", scope)
         _scope_rule(scope)
     level = verbosity_of(scope) if verbosity is None else verbosity
-    files = _read_files(reader, in_scope(sorted(tree), scope))
-    models = _regenerate(assemble(files), level)
+    _, parsed = _read_files(reader, in_scope(sorted(tree), scope))
+    models = _regenerate(assemble(parsed), level)
     models["ownership.json"] = proposed_ownership(reader)
     if admin is not None:
         models["ownership.json"]["rules"].insert(0, {"owners": [admin], "pattern": ADMIN_PATTERN})
@@ -571,13 +580,13 @@ def regenerate_models(reader: Reader, verbosity: int | None = None) -> dict[str,
     scope = _model("models/scope.json", reader.read(["models/scope.json"])["models/scope.json"])
     _schema_rule("scope.json", scope)
     _scope_rule(scope)
-    files = _read_files(reader, in_scope(sorted(reader.tree()), scope))
+    _, parsed = _read_files(reader, in_scope(sorted(reader.tree()), scope))
     # a level given here overrides the committed one and is written back beside the models, so
     # changing the level is one commit; without it the committed level decides, and scope.json is
     # left exactly as the person left it
     if verbosity is not None:
         scope = {**scope, "verbosity": verbosity}
-    regenerated = _regenerate(assemble(files), verbosity_of(scope))
+    regenerated = _regenerate(assemble(parsed), verbosity_of(scope))
     written = {name: write_model(model) for name, model in regenerated.items()}
     if verbosity is not None:
         written["scope.json"] = write_model(scope)
