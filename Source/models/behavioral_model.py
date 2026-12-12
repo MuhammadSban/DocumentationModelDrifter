@@ -8,7 +8,7 @@ import ast
 import json
 from collections import Counter
 
-from models.common import parse_files
+from models.extraction import Facts, extract
 from models.javascript_lifecycle import lifecycle_transitions
 from models.structural_model import _absolute, _imported, _package, module_id
 
@@ -20,10 +20,11 @@ EXITS = (ast.Return, ast.Raise, ast.Break, ast.Continue)
 LOG_METHODS = frozenset({"debug", "info", "warning", "warn", "error", "exception", "critical", "log"})
 
 
-def generate_behavioral(files: dict[str, str]) -> dict:
+def generate_behavioral(files: dict[str, str] | Facts) -> dict:
     # returns the behavioral model of files (repo-relative path -> text), raises ParseFailed
     # if any file is not valid source; states and transitions are each sorted by id
-    trees = parse_files(files)
+    facts = files if isinstance(files, Facts) else extract(files)
+    trees = facts.legacy
     enums = _enum_references(trees)
     states: dict[str, dict] = {}
     transitions: dict[str, dict] = {}

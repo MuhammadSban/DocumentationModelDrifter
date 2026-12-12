@@ -119,15 +119,15 @@ def _slow_generators(monkeypatch, seconds, clock=None):
 def _slow_parse(monkeypatch, clock):
     # makes the core's per-file parse sleep 0.01 s, and counts its calls
     calls = []
-    real = check.parse_files
+    real = check.extract_file
 
-    def slow(files):
+    def slow(path, source):
         clock.started()
         calls.append(1)
         time.sleep(0.01)
-        return real(files)
+        return real(path, source)
 
-    monkeypatch.setattr(check, "parse_files", slow)
+    monkeypatch.setattr(check, "extract_file", slow)
     return calls
 
 

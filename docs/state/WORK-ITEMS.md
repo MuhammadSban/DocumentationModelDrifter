@@ -19,6 +19,7 @@
 - **W5-3-JS, delivered in PR #66 (`0407ac8`):** Epic E08 added Python behavioral improvements and standalone JavaScript extraction through the existing model generators. CI passed on the Epic branch and on the merge commit. The closeout record is `docs/closed/E08-javascript-extraction/EPIC.md`. Final audit and human acceptance are pending. The multi-language engine remains under W5-2 and W5-3.
 - **W5-3-JS follow-up:** `docs/epics/E27-guarded-javascript-symbol-states/EPIC.md` covers the three missed transitions in the pinned p-cancelable workflow.
 - **W5-3-JS connection lifecycle:** `docs/epics/E28-javascript-connection-lifecycle/EPIC.md` covers the remaining four transitions in the pinned ws workflow.
+- **W5-2 and W5-3, first Go implementation:** `docs/epics/E29-go-structural-extraction/EPIC.md` covers shared extraction and the first structural Go adapter.
 
 Read this first after a memory loss. It wins over what an agent remembers. Direction is in `STRATEGY.md`; status is only here.
 

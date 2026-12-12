@@ -28,7 +28,7 @@ flowchart LR
         Store[(Result store<br/>hosted only, durable)]
     end
 
-    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope Python and JavaScript,<br/>/models, history)]
+    Repo[(Analysed repository<br/>one commit, read-only:<br/>in-scope Python, JavaScript and Go,<br/>/models, history)]
 
     Dev -- runs --> CLI
     GH -- on push or PR --> Action
@@ -62,11 +62,12 @@ An import points down: a module imports from its own layer or a lower one, never
 | | `Frontend` | the pages: loading, comparing and drawing models |
 | 3. Core | `drifter.check` | one check, the readers, scope, the diff and the ownership checker |
 | | `drifter.report` | turns a saved answer into GitHub annotations, a job summary and an exit code; imports neither `drifter.check` nor `models` |
-| 4. Generators | `models.common` | `parse_files`, `write_model`, the glob |
+| 4. Generators | `models.common` | legacy parsing, `write_model`, the glob |
 | | `models.structural_model` | the structural generator and its schema |
 | | `models.behavioral_model` | the behavioral generator and its schema |
 | | `models.ownership_model` | the ownership proposal, `CommitRecord` and its schema |
-| | `models.javascript_model` | pinned JavaScript parsing and internal AST normalization, reached through `common.parse_files` |
+| | `models.javascript_model` | pinned JavaScript parsing and internal AST normalization, reached through legacy parsing |
+| | `models.extraction` | shared source snapshots and the registry-backed Go structural query |
 
 The GitHub Action, `.github/workflows/drifter.yml`, runs `python -m drifter.action` and then the `drifter` command; it adds no Python package.
 
@@ -91,7 +92,7 @@ What a module in another package may use. `import-linter` checks modules, not na
 
 | Package | Public names |
 |---|---|
-| `models` | `common`: `parse_files`, `write_model`, `glob`, `Glob`, `ParseFailed`. `structural_model`: `generate_structural`. `behavioral_model`: `generate_behavioral`. `ownership_model`: `propose_ownership`, `CommitRecord`, `PathTouch`, `WINDOW`. |
+| `models` | `extraction`: `extract`, `extract_file`, `assemble`, `Facts`. `common`: `write_model`, `glob`, `Glob`, `ParseFailed`. `structural_model`: `generate_structural`. `behavioral_model`: `generate_behavioral`. `ownership_model`: `propose_ownership`, `CommitRecord`, `PathTouch`, `WINDOW`. |
 | `drifter` | `check`: `answer`, `read_sources`, `local_sources`, `generate_models`, `regenerate_models`, `proposed_ownership`, `LocalReader`, `DriftError`, `DEADLINE`, `DeadlinePassed`, `stop_at_deadline`, `MODEL_FILES`, `DEFAULT_SCOPE`, `GENERATORS`, `in_scope`, `LOG_ARGS`, `REGULAR`, `MAX_FILE_BYTES`. `report`: `report`. `cli`: `main`. `action`: `main`, run by `drifter.yml` as `python -m drifter.action`. |
 | `GitHub_Connector` | `api`: `app`, the object `uvicorn` serves. Nothing else: no other package imports it. |
 | `Frontend` | `model_drift`: `committed`, `snapshot`, `drifted`, `SnapshotFailed`, `FileTooLarge`, `Verdict`. `model_loader`: `OWNERSHIP_FILE`, `SCOPE_FILE`, `models_from_dicts`. `model_viewer`: `render`. |

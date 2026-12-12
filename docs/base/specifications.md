@@ -133,7 +133,7 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
 - The hosted service supports public GitHub repositories. The CLI works on any checkout. The
   Action runs on github.com: it needs the job.workflow_repository and job.workflow_sha context,
   which GitHub Enterprise Server lacks. Code and /models live in the same repository.
-- The tool supports Python and standalone JavaScript (.js, .mjs, .cjs and .jsx). Files are read as text and parsed, never
+- The tool supports Python, standalone JavaScript (.js, .mjs, .cjs and .jsx), and structural extraction for Go (.go). Files are read as text and parsed, never
   imported or executed. This specification names no parser: each team chooses its own, and each
   release pins its parser and Python version.
 - Both teams use the pod contract (Section 5).
@@ -219,11 +219,12 @@ legal-compliance certification are excluded.
 /models holds four files: structural.json, behavioral.json, ownership.json and scope.json.
 
 The model format is Team 15's: only Team 15's system reads and writes /models, so the pod contract
-leaves it to this specification. Both generators take the in-scope files as a dict of path to
-text. The orchestrator validates every in-scope file before any generator runs and stops with
-PARSE_FAILED, so generators may assume every file parses. The shared parser uses CPython ast for
-Python and pinned Tree-sitter for JavaScript, lowering recognized JavaScript syntax into the AST
-subset the existing generators consume. That representation is never compiled or executed.
+leaves it to this specification. The orchestrator parses and validates each in-scope file once
+before any generator runs and stops with PARSE_FAILED on invalid syntax. Both generators use a
+shared extraction snapshot for the effective scope. Python uses CPython ast. JavaScript uses
+pinned Tree-sitter and lowers supported syntax to the internal AST subset. Go uses pinned
+Tree-sitter and a registry query that extracts structural definitions. No analyzed code is
+compiled or executed.
 
 - **Structural**
   - Question: What exists, and how do the parts relate?
@@ -324,6 +325,8 @@ value: a person edits it in scope.json. A value of either key outside 1 to 4 is 
 Without a committed scope, drifter init preserves the Python defaults, include `**/*.py` and exclude
 `tests/**`, for Python-only repositories. When standalone JavaScript exists outside tests and vendored
 folders, it adds JavaScript extensions and excludes node_modules, vendor and third_party at any depth.
+When eligible Go files exist, it adds `**/*.go` and excludes Go test files, fixture directories and
+vendored Go source using the M1 paths defined in `base/structure.md`.
 An existing committed scope is reused, including an empty object's legacy Python defaults; it is never
 widened silently. Hosted generation also preserves its committed verbosity; the CLI init level
 overrides that level. Ownership rules apply to every path, whatever the scope says. Editing the scope without
@@ -666,7 +669,7 @@ generators, comparison, gate and review loop stay.
 | Comparison | baseline model and fresh model -> differences |
 | Change detection | base and head -> changes, skipped and unmapped, classified by the pod's mapping-v1.1.yaml (hosted service only) |
 | Result store | one /analyze result -> a saved run, durable across restarts (hosted service only) |
-| Orchestrator | one request -> one four-field answer, and in the hosted service one /analyze result with it as drift; validates every in-scope file (PARSE_FAILED), then calls the generators, which use the same parser dispatch |
+| Orchestrator | one request -> one four-field answer, and in the hosted service one /analyze result with it as drift; parses each in-scope file once (PARSE_FAILED), then passes the shared extraction to the generators |
 | Tester | a system's URL -> the course's report, with what each test got |
 
 One codebase, three ways to run it, all through the orchestrator:

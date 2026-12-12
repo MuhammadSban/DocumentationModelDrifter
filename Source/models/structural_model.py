@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import ast
 
-from models.common import JAVASCRIPT_EXTENSIONS, parse_files
+from models.common import JAVASCRIPT_EXTENSIONS
+from models.extraction import Facts, extract
 
 SCHEMA_VERSION = 1
 
@@ -72,13 +73,14 @@ def _by_kind(kept: list[dict]) -> dict[str, list[dict]]:
     return groups
 
 
-def generate_structural(files: dict[str, str], verbosity: int = FULL) -> dict:
+def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) -> dict:
     # returns the structural model of files (repo-relative path -> text), raises ParseFailed
     # if any file is not valid source. verbosity trims what the model describes, FULL being
     # everything; the core validates the committed value before calling.
     if verbosity not in KEPT_KINDS:
         raise ValueError(f"verbosity {verbosity!r} is not one of {sorted(KEPT_KINDS)}")
-    trees = parse_files(files)
+    facts = files if isinstance(files, Facts) else extract(files)
+    trees = facts.legacy
     modules = {path: module_id(path) for path in trees}
     known = set(modules.values())
 
@@ -88,6 +90,16 @@ def generate_structural(files: dict[str, str], verbosity: int = FULL) -> dict:
         mod = modules[path]
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
         _collect(tree.body, mod, "", path, nodes, classes)
+
+    for path, definitions in facts.definitions.items():
+        mod = "./" + path
+        nodes[mod] = {"file": path, "id": mod, "kind": "module"}
+        for definition in definitions:
+            node_id = f"{mod}:{definition.name}"
+            node = {"file": path, "id": node_id, "kind": definition.kind}
+            if definition.kind != "class":
+                node.update({"async": False, "decorators": [], "params": list(definition.params)})
+            nodes[node_id] = node
 
     edges: dict[str, dict] = {}
     names: dict[str, dict[str, str]] = {}
