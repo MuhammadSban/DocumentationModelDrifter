@@ -710,7 +710,9 @@ Ownership is a rule check, for the reason given in 3.2.
 ### 7.3 Operation and observability
 
 The service has no accounts, no login and no job queue, and the repository holds the models. Its
-one piece of state is the result store, which keeps every /analyze result durably. It runs at
+state is the result store, which keeps every /analyze result durably, and a clone cache: one blobless
+clone per repository, on the container's own disk, kept between requests so a check refreshes it instead
+of cloning again. The cache holds no answer and is lost on every redeploy. It runs at
 most 2 checks at once, stops each check at its deadline, and reports that it is up at
 GET /system/health. A third check waits for a free slot within its own deadline, and gets 500
 ANALYSIS_FAILED if the deadline passes while it waits; waiting in the request is not a job queue.
