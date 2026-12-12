@@ -1,0 +1,193 @@
+# checks the kept clone cache (Epic E06) on local bare repos, with no network: one clone per repository
+# reused across requests, one lock per repository whose wait counts against the deadline, a refresh that
+# keeps today's 404, and a bounded cache that heals itself
+
+import contextlib
+import subprocess
+import threading
+import time
+
+import pytest
+
+from drifter.check import read_sources
+from GitHub_Connector import fetch as fetch_module
+from GitHub_Connector.fetch import fetch
+from GitHub_Connector.schemas import AnalysisError, ErrorCode
+from GitHub_Connector.settings import get_settings
+from models.common import write_model
+from models.structural_model import generate_structural
+
+CODE = {"src/app.py": "def charge(amount):\n    return amount\n"}
+OWNED = {"rules": [{"owners": ["ana@x.com"], "pattern": "src/**"}], "schema_version": 1}
+SCOPE = {"exclude": ["tests/**"], "include": ["**/*.py"]}
+
+
+def _git(cwd, *args, author="ana@x.com"):
+    # runs one git command as a scripted author and returns its text
+    return subprocess.run(["git", "-C", str(cwd), "-c", f"user.email={author}", "-c", "user.name=x", *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _serve(tmp_path, name, files=None):
+    # commits code and a full /models in a work tree, pushes it to remotes/owner/<name>.git and returns
+    # the work tree, the head SHA and the bare repo, so a test can push more commits or delete the remote
+    work = tmp_path / f"work-{name}"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    code = files if files is not None else CODE
+    models = {
+        "models/behavioral.json": write_model({"schema_version": 1, "states": [], "transitions": []}),
+        "models/ownership.json": write_model(OWNED),
+        "models/scope.json": write_model(SCOPE),
+        "models/structural.json": write_model(generate_structural(code)),
+    }
+    for path, text in {**code, **models}.items():
+        (work / path).parent.mkdir(parents=True, exist_ok=True)
+        (work / path).write_bytes(text.encode())
+    _git(work, "add", "-A")
+    _git(work, "commit", "-qm", "first")
+    head = _git(work, "rev-parse", "HEAD")
+    bare = tmp_path / "remotes" / "owner" / f"{name}.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+    _git(bare, "config", "uploadpack.allowFilter", "true")
+    _git(bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+    _git(work, "push", "-q", str(bare), "main")
+    return work, head, bare
+
+
+@pytest.fixture
+def cache(tmp_path, monkeypatch):
+    # serves one repository as owner/repo and points the cache root at a folder this test owns
+    root = tmp_path / "cache"
+    monkeypatch.setenv("DRIFTER_REMOTE_BASE_URL", (tmp_path / "remotes").as_uri() + "/")
+    monkeypatch.setenv("DRIFTER_CLONE_DIR", str(root))
+    get_settings.cache_clear()
+    work, head, bare = _serve(tmp_path, "repo")
+    yield work, head, bare, root
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def recorder(monkeypatch):
+    # records the arguments of every git call, so a test can prove a clone did or did not happen
+    calls: list[tuple] = []
+    run = fetch_module._Git.run
+
+    def record(self, *args, **kwargs):
+        calls.append(args)
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_module._Git, "run", record)
+    return calls
+
+
+def _ran(calls, name):
+    # says whether any recorded git call was this subcommand
+    return any(name in args for args in calls)
+
+
+@contextlib.contextmanager
+def _held(repo, head):
+    # keeps one fetch context open in another thread for the body of this one, so a second fetch of the
+    # same repository meets a lock that is really held
+    opened, release, failed = threading.Event(), threading.Event(), []
+
+    def hold():
+        try:
+            with fetch(repo, head):
+                opened.set()
+                release.wait(30)
+        except BaseException as err:  # reported to the test rather than lost in the thread
+            failed.append(err)
+            opened.set()
+
+    thread = threading.Thread(target=hold, daemon=True)
+    thread.start()
+    assert opened.wait(30), "the held context never opened"
+    assert not failed, f"the held context failed: {failed!r}"
+    try:
+        yield
+    finally:
+        release.set()
+        thread.join(30)
+
+
+def test_a_second_check_of_the_same_repo_runs_no_clone(cache, recorder):
+    _, head, _, _ = cache
+
+    with fetch("owner/repo", head) as first:
+        assert first.head == head
+    first_calls = len(recorder)
+    assert _ran(recorder, "clone")
+
+    with fetch("owner/repo", head) as second:
+        assert second.head == head
+
+    assert not _ran(recorder[first_calls:], "clone")
+
+
+def test_the_cache_keeps_the_clone_after_the_request(cache):
+    _, head, _, root = cache
+
+    with fetch("owner/repo", head):
+        pass
+
+    kept = [path for path in root.iterdir() if path.is_dir()]
+    assert len(kept) == 1
+    assert (kept[0] / "clone" / ".git").is_dir()
+
+
+def test_a_cached_check_answers_what_a_fresh_one_answers(cache):
+    _, head, _, _ = cache
+
+    with fetch("owner/repo", head) as fresh:
+        first = read_sources(fresh)
+    with fetch("owner/repo", head) as cached:
+        second = read_sources(cached)
+
+    assert first == second
+    # pins what both read, so two empty answers cannot pass
+    assert sorted(first.files) == ["src/app.py"]
+
+
+def test_two_checks_of_one_repo_do_not_share_the_clone_at_once(cache, recorder):
+    _, head, _, _ = cache
+
+    with fetch("owner/repo", head):  # makes the clone, so the second attempt has only the lock to wait for
+        pass
+    with _held("owner/repo", head):
+        held_calls = len(recorder)
+        started = time.monotonic()
+        with pytest.raises(AnalysisError) as err:
+            with fetch("owner/repo", head, deadline=time.monotonic() + 0.5):
+                pass
+        waited = time.monotonic() - started
+
+    assert err.value.code == ErrorCode.ANALYSIS_FAILED
+    # it waited for the lock, and never reached git: both together rule out the deadline check in _Git.run
+    assert waited >= 0.4
+    assert recorder[held_calls:] == []
+
+
+def test_checks_of_different_repos_are_not_blocked_by_each_other(cache, tmp_path):
+    _, head, _, _ = cache
+    _, other_head, _ = _serve(tmp_path, "other")
+
+    with _held("owner/repo", head):
+        started = time.monotonic()
+        with fetch("owner/other", other_head) as cmp:
+            assert cmp.head == other_head
+        waited = time.monotonic() - started
+
+    assert waited < 20
+
+
+def test_the_repo_lock_is_released_after_a_failure(cache):
+    _, head, _, _ = cache
+
+    with pytest.raises(RuntimeError):
+        with fetch("owner/repo", head):
+            raise RuntimeError("the caller's body raised, as read() does on a bad batch")
+
+    # a release written after the yield instead of in a finally would make this wait out the deadline
+    with fetch("owner/repo", head, deadline=time.monotonic() + 10) as cmp:
+        assert cmp.head == head

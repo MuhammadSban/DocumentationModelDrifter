@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -33,6 +35,14 @@ LINKS = {"120000", "160000"}
 
 # names the one skip reason v1.1 allows, for a path off the mapping's allowlist (v1.1 SPEC section 5.1)
 SKIP_UNSUPPORTED = "UNSUPPORTED_FILE_TYPE"
+
+# holds the kept clones when no clone_dir is set, one folder per repository inside it (Epic E06)
+CACHE_FOLDER = "drifter-clones"
+
+# one lock per cached repository, so two checks never run git in one directory at once; the registry
+# itself is guarded, and each lock stays non-reentrant so a holder skips its own folder when evicting
+_locks_guard = threading.Lock()
+_locks: dict[str, threading.Lock] = {}
 
 
 @dataclass(frozen=True)
@@ -253,18 +263,74 @@ def _rmtree(path: Path) -> None:
         shutil.rmtree(path, onerror=_retry)
 
 
+def _cache_root() -> Path:
+    # names the folder the kept clones live in: the container's own disk, never the run store's volume
+    root = get_settings().clone_dir or Path(tempfile.gettempdir()) / CACHE_FOLDER
+    # 0700 because the system temp folder is world-writable and the service reads repository code out of this one
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return root
+
+
+def _cache_dir(repo: str) -> Path:
+    # names one repository's folder by its clone URL, so the same owner/name on two remotes never share one
+    return _cache_root() / hashlib.sha256(_remote_url(repo).encode()).hexdigest()[:32]
+
+
+def _lock_for(key: str) -> threading.Lock:
+    # hands out the one lock of a cached repository, making it on first use
+    with _locks_guard:
+        return _locks.setdefault(key, threading.Lock())
+
+
+@contextmanager
+def _repo_lock(key: str, deadline: float | None) -> Iterator[None]:
+    # holds one repository's lock for a whole context, because read() writes blobs into the clone after
+    # fetch() has yielded, so the write window is the context and nothing finer would be honest. The wait
+    # counts against the deadline, as the slot wait does (E05); the clamp is needed at both ends, since a
+    # deadline far away overflows the platform's time type and one gone by is a negative timeout.
+    lock = _lock_for(key)
+    if deadline is None:
+        lock.acquire()
+    elif not lock.acquire(timeout=min(threading.TIMEOUT_MAX, max(0.0, deadline - time.monotonic()))):
+        raise _deadline_passed()
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _ensure_clone(git: _Git, repo: str) -> bool:
+    # clones a repository the cache does not hold yet and keeps it; says whether this call made the clone
+    clone = git.workdir / "clone"
+    if (clone / ".git").is_dir():
+        return False
+    if clone.exists():
+        # a half-made clone from an attempt that failed; git clone refuses a folder with anything in it
+        _rmtree(clone)
+    git.workdir.mkdir(parents=True, exist_ok=True)
+    try:
+        _clone(git, repo)
+    except BaseException:
+        # leaves nothing half-made, so the next request clones afresh instead of inheriting it
+        _rmtree(git.workdir)
+        raise
+    # keeps git from repacking or pruning objects another request is reading, the one way a kept clone
+    # can spoil a read that a fresh one never could
+    git.run("config", "gc.auto", "0")
+    git.run("config", "maintenance.auto", "false")
+    return True
+
+
 @contextmanager
 def fetch(
     repo: str, head: str, base: str | None = None, deadline: float | None = None
 ) -> Iterator[Comparison]:
-    # clones repo blobless and yields the comparison, git calls past deadline (monotonic) fail with ANALYSIS_FAILED
-    clone_root = get_settings().clone_dir
-    if clone_root is not None:
-        clone_root.mkdir(parents=True, exist_ok=True)
-    workdir = Path(tempfile.mkdtemp(prefix="drifter-", dir=clone_root))
-    try:
-        git = _Git(workdir, deadline)
-        _clone(git, repo)
+    # yields the comparison on this repository's kept blobless clone, cloning it only the first time;
+    # git calls past deadline (monotonic) fail with ANALYSIS_FAILED
+    cache = _cache_dir(repo)
+    with _repo_lock(cache.name, deadline):
+        git = _Git(cache, deadline)
+        _ensure_clone(git, repo)
         head_sha = _resolve(git, head, repo)
         base_sha = _resolve(git, base, repo) if base is not None else _first_parent(git, head_sha)
         cmp = Comparison(repo=repo, head=head_sha, base=base_sha, _git=git)
@@ -273,8 +339,6 @@ def fetch(
         cmp.changes = _diff(git, old, head_sha)
         cmp.skipped = _skipped(cmp.changes)
         yield cmp
-    finally:
-        _rmtree(workdir)
 
 
 def _clone(git: _Git, repo: str) -> None:
