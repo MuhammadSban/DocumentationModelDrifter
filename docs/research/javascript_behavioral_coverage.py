@@ -10,6 +10,7 @@ and ws 0/4 (1,388 lines), with zero extra transitions in all three. The cases we
 to cover different state representations, so these counts describe those three workflows.
 With the Boolean reducer and guarded private-method rules, Redux scores 2/2, p-cancelable 3/3,
 and ws 0/4, with zero extra transitions.
+The connection lifecycle rule raises ws to 4/4, for 9/9 overall with zero extra transitions.
 """
 
 from dataclasses import dataclass
