@@ -1,0 +1,18 @@
+mypy 2.4.1 on Source/ at 83b82fe (tag v1.3.0), 2026-12-12, macOS, Python 3.12.13, settings from pyproject.toml.
+Source/models/javascript_model.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Source/models/javascript_lifecycle.py:162: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+Source/models/extraction.py:103: error: No overload variant of "range" matches argument type "Callable[[], int]"  [call-overload]
+Source/models/extraction.py:103: note: Possible overload variants:
+Source/models/extraction.py:103: note:     def range(SupportsIndex, /) -> range
+Source/models/extraction.py:103: note:     def range(SupportsIndex, SupportsIndex, SupportsIndex = ..., /) -> range
+Source/models/extraction.py:301: error: Need type annotation for "imports" (hint: "imports: set[<type>] = ...")  [var-annotated]
+Source/models/extraction.py:336: error: Item "None" of "Node | None" has no attribute "parent"  [union-attr]
+Source/models/extraction.py:336: error: Incompatible types in assignment (expression has type "Node | Any | None", variable has type "Node")  [assignment]
+Source/models/extraction.py:344: error: Incompatible types in assignment (expression has type "_RubyScope | None", variable has type "_PhpScope | None")  [assignment]
+Source/models/extraction.py:349: error: "_PhpScope" has no attribute "candidates"  [attr-defined]
+Source/models/extraction.py:351: error: "_PhpScope" has no attribute "owners"  [attr-defined]
+Source/models/extraction.py:352: error: "_PhpScope" has no attribute "singleton"  [attr-defined]
+Source/models/structural_model.py:102: error: Dict entry 0 has incompatible type "str": "bool"; expected "str": "str"  [dict-item]
+Source/models/structural_model.py:102: error: Dict entry 1 has incompatible type "str": "list[Never]"; expected "str": "str"  [dict-item]
+Source/models/structural_model.py:102: error: Dict entry 2 has incompatible type "str": "list[str]"; expected "str": "str"  [dict-item]
+Found 11 errors in 2 files (checked 33 source files)

@@ -1,0 +1,61 @@
+pyright 1.1.414 on Source/ at 83b82fe (tag v1.3.0), 2026-12-12, macOS, Python 3.12.13.
+Source/Frontend/ui.py
+  Source/Frontend/ui.py:82:9 - error: Method "log_message" overrides class "BaseHTTPRequestHandler" in an incompatible manner
+    Parameter 2 name mismatch: base parameter is named "format", override parameter is named "fmt" (reportIncompatibleMethodOverride)
+Source/drifter/check.py
+  Source/drifter/check.py:722:24 - error: "exceptions" is not a known attribute of module "jsonschema" (reportAttributeAccessIssue)
+  Source/drifter/check.py:722:68 - error: Argument of type "object" cannot be assigned to parameter "instance" of type "_JsonParameter" in function "iter_errors"
+    Type "object" is not assignable to type "_JsonParameter"
+      "object" is not assignable to "str"
+      "object" is not assignable to "int"
+      "object" is not assignable to "float"
+      "object" is not assignable to "bool"
+      "object" is not assignable to "None"
+      "object" is not assignable to "Mapping[str, _JsonParameter]"
+      "object" is not assignable to "Sequence[_JsonParameter]" (reportArgumentType)
+Source/drifter/report.py
+  Source/drifter/report.py:211:29 - error: Argument of type "Unknown | str | None" cannot be assigned to parameter "level" of type "str" in function "_command"
+    Type "Unknown | str | None" is not assignable to type "str"
+      "None" is not assignable to "str" (reportArgumentType)
+  Source/drifter/report.py:211:29 - error: Argument of type "Unknown | str | None" cannot be assigned to parameter "message" of type "str" in function "_command"
+    Type "Unknown | str | None" is not assignable to type "str"
+      "None" is not assignable to "str" (reportArgumentType)
+Source/models/extraction.py
+  Source/models/extraction.py:103:61 - error: Argument of type "() -> int" cannot be assigned to parameter "stop" of type "SupportsIndex" in function "__new__"
+    "MethodType" is incompatible with protocol "SupportsIndex"
+      "__index__" is not present (reportArgumentType)
+  Source/models/extraction.py:336:50 - error: "parent" is not a known attribute of "None" (reportOptionalMemberAccess)
+  Source/models/extraction.py:337:48 - error: "start_byte" is not a known attribute of "None" (reportOptionalMemberAccess)
+Source/models/javascript_lifecycle.py
+  Source/models/javascript_lifecycle.py:317:17 - error: "type" is not a known attribute of "None" (reportOptionalMemberAccess)
+  Source/models/javascript_lifecycle.py:318:33 - error: "child_by_field_name" is not a known attribute of "None" (reportOptionalMemberAccess)
+  Source/models/javascript_lifecycle.py:328:17 - error: "type" is not a known attribute of "None" (reportOptionalMemberAccess)
+Source/models/javascript_model.py
+  Source/models/javascript_model.py:310:40 - error: Argument of type "str | None" cannot be assigned to parameter "key" of type "str" in function "setdefault"
+    Type "str | None" is not assignable to type "str"
+      "None" is not assignable to "str" (reportArgumentType)
+  Source/models/javascript_model.py:491:16 - error: No overloads for "__init__" match the provided arguments (reportCallIssue)
+  Source/models/javascript_model.py:492:26 - error: Argument of type "list[Unknown] | Unknown | list[Return]" cannot be assigned to parameter "body" of type "list[stmt]" in function "__init__"
+    Type "list[Unknown] | Unknown | list[Return]" is not assignable to type "list[stmt]"
+      "list[Return]" is not assignable to "list[stmt]"
+        Type parameter "_T@list" is invariant, but "Return" is not the same as "stmt"
+        Consider switching from "list" to "Sequence" which is covariant (reportArgumentType)
+  Source/models/javascript_model.py:508:32 - error: Cannot assign to attribute "javascript_symbol_transitions" for class "AsyncFunctionDef"
+    Attribute "javascript_symbol_transitions" is unknown (reportAttributeAccessIssue)
+  Source/models/javascript_model.py:508:32 - error: Cannot assign to attribute "javascript_symbol_transitions" for class "FunctionDef"
+    Attribute "javascript_symbol_transitions" is unknown (reportAttributeAccessIssue)
+  Source/models/javascript_model.py:552:38 - error: Cannot assign to attribute "javascript_reducer" for class "AsyncFunctionDef"
+    Attribute "javascript_reducer" is unknown (reportAttributeAccessIssue)
+  Source/models/javascript_model.py:552:38 - error: Cannot assign to attribute "javascript_reducer" for class "FunctionDef"
+    Attribute "javascript_reducer" is unknown (reportAttributeAccessIssue)
+  Source/models/javascript_model.py:613:20 - error: Cannot assign to attribute "javascript_member" for class "Attribute"
+    Attribute "javascript_member" is unknown (reportAttributeAccessIssue)
+  Source/models/javascript_model.py:620:20 - error: Cannot assign to attribute "javascript_member" for class "Subscript"
+    Attribute "javascript_member" is unknown (reportAttributeAccessIssue)
+Source/models/structural_model.py
+  Source/models/structural_model.py:102:17 - error: No overloads for "update" match the provided arguments (reportCallIssue)
+  Source/models/structural_model.py:102:29 - error: Argument of type "dict[str, bool | list[str]]" cannot be assigned to parameter "m" of type "Iterable[tuple[str, str]]" in function "update"
+    "Literal['async']" is not assignable to "tuple[str, str]"
+    "Literal['decorators']" is not assignable to "tuple[str, str]"
+    "Literal['params']" is not assignable to "tuple[str, str]" (reportArgumentType)
+22 errors, 0 warnings, 0 informations
