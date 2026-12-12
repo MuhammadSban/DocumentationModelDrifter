@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -33,6 +35,17 @@ LINKS = {"120000", "160000"}
 
 # names the one skip reason v1.1 allows, for a path off the mapping's allowlist (v1.1 SPEC section 5.1)
 SKIP_UNSUPPORTED = "UNSUPPORTED_FILE_TYPE"
+
+# holds the kept clones when no clone_dir is set, one folder per repository inside it (Epic E30)
+CACHE_FOLDER = "drifter-clones"
+
+# keeps at most this many repositories cached, least recently used first out; a test lowers it
+CACHED_REPOS = 10
+
+# one lock per cached repository, so two checks never run git in one directory at once; the registry
+# itself is guarded, and each lock stays non-reentrant so a holder skips its own folder when evicting
+_locks_guard = threading.Lock()
+_locks: dict[str, threading.Lock] = {}
 
 
 @dataclass(frozen=True)
@@ -303,18 +316,141 @@ def _rmtree(path: Path) -> None:
         shutil.rmtree(path, onerror=_retry)
 
 
+def _cache_root() -> Path:
+    # names the folder the kept clones live in: the container's own disk, never the run store's volume
+    root = get_settings().clone_dir or Path(tempfile.gettempdir()) / CACHE_FOLDER
+    # 0700 because the system temp folder is world-writable and the service reads repository code out of this one
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return root
+
+
+def _cache_dir(repo: str) -> Path:
+    # names one repository's folder by its clone URL, so the same owner/name on two remotes never share one
+    return _cache_root() / hashlib.sha256(_remote_url(repo).encode()).hexdigest()[:32]
+
+
+def _lock_for(key: str) -> threading.Lock:
+    # hands out the one lock of a cached repository, making it on first use
+    with _locks_guard:
+        return _locks.setdefault(key, threading.Lock())
+
+
+@contextmanager
+def _repo_lock(key: str, deadline: float | None) -> Iterator[None]:
+    # holds one repository's lock for a whole context, because read() writes blobs into the clone after
+    # fetch() has yielded, so the write window is the context and nothing finer would be honest. The wait
+    # counts against the deadline, as the slot wait does; the clamp is needed at both ends, since a
+    # deadline far away overflows the platform's time type and one gone by is a negative timeout.
+    lock = _lock_for(key)
+    if deadline is None:
+        lock.acquire()
+    elif not lock.acquire(timeout=min(threading.TIMEOUT_MAX, max(0.0, deadline - time.monotonic()))):
+        raise _deadline_passed()
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _evict(root: Path, keep: int) -> None:
+    # makes room before a new clone, oldest first by the stamp each context leaves. A folder whose lock
+    # is held is skipped, so one another request is reading is never removed; the caller's own folder is
+    # skipped the same way, because a non-reentrant lock refuses the thread that already holds it.
+    folders = [path for path in root.iterdir() if path.is_dir()]
+    excess = len(folders) - max(0, keep - 1)
+    for folder in sorted(folders, key=lambda path: path.stat().st_mtime):
+        if excess <= 0:
+            return
+        lock = _lock_for(folder.name)
+        if not lock.acquire(blocking=False):
+            continue
+        try:
+            _rmtree(folder)
+            excess -= 1
+        except OSError:
+            pass
+        finally:
+            lock.release()
+
+
+def _ensure_clone(git: _Git, repo: str) -> bool:
+    # clones a repository the cache does not hold yet and keeps it; says whether this call made the clone
+    clone = git.workdir / "clone"
+    if (clone / ".git").is_dir():
+        return False
+    if clone.exists():
+        # a half-made clone from an attempt that failed; git clone refuses a folder with anything in it
+        _rmtree(clone)
+    _evict(git.workdir.parent, CACHED_REPOS)
+    git.workdir.mkdir(parents=True, exist_ok=True)
+    try:
+        _clone(git, repo)
+    except BaseException:
+        # leaves nothing half-made, so the next request clones afresh instead of inheriting it
+        _rmtree(git.workdir)
+        raise
+    # keeps git from repacking or pruning objects another request is reading, the one way a kept clone
+    # can spoil a read that a fresh one never could
+    git.run("config", "gc.auto", "0")
+    git.run("config", "maintenance.auto", "false")
+    return True
+
+
+def _refresh(git: _Git, repo: str) -> None:
+    # brings the kept clone up to date before anything resolves. A refresh that exits non-zero is the
+    # 404 a failed clone is, which is what keeps "missing or private repository" a 404 for a cached
+    # repository too (docs/contract/spec-v1.1.md:63), since a cached repository never clones.
+    proc = git.run(
+        "fetch", "--quiet", "--filter=blob:none", "--prune", "--tags", "origin", check=False
+    )
+    if proc.returncode != 0:
+        raise AnalysisError(
+            ErrorCode.REPOSITORY_NOT_FOUND,
+            f"repository {repo} was not found or is not public",
+        )
+
+
+def _sync_local_head(git: _Git) -> None:
+    # fast-forwards the one local branch the clone made. A plain fetch updates only the remote-tracking
+    # reference, and rev-parse of a bare branch name prefers the local head, so without this a branch
+    # name would resolve to the commit the clone was made at. No route can send one, so this serves
+    # fetch()'s own callers.
+    proc = git.run("symbolic-ref", "--short", "HEAD", check=False)
+    if proc.returncode != 0:
+        return
+    name = proc.stdout.decode("utf-8", "surrogateescape").strip()
+    if name and git.ok("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{name}"):
+        git.run("update-ref", f"refs/heads/{name}", f"refs/remotes/origin/{name}", check=False)
+
+
+def _reachable(git: _Git, sha: str) -> bool:
+    # says whether any refreshed reference contains this commit, which is what a fresh clone would hold.
+    # Runs on the resolved 40-character SHA: --contains on an abbreviation exits 129 with "malformed
+    # object name", and a non-zero exit counts as not found, so an unresolved name stays a 404 and does
+    # not become a 500.
+    proc = git.run(
+        "for-each-ref", f"--contains={sha}", "--count=1", "refs/remotes/", "refs/tags/", check=False
+    )
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
 @contextmanager
 def fetch(
     repo: str, head: str, base: str | None = None, deadline: float | None = None
 ) -> Iterator[Comparison]:
-    # clones repo blobless and yields the comparison, git calls past deadline (monotonic) fail with ANALYSIS_FAILED
-    clone_root = get_settings().clone_dir
-    if clone_root is not None:
-        clone_root.mkdir(parents=True, exist_ok=True)
-    workdir = Path(tempfile.mkdtemp(prefix="drifter-", dir=clone_root))
-    try:
-        git = _Git(workdir, deadline)
-        _clone(git, repo)
+    # yields the comparison on this repository's kept blobless clone, cloning it only the first time;
+    # git calls past deadline (monotonic) fail with ANALYSIS_FAILED
+    cache = _cache_dir(repo)
+    with _repo_lock(cache.name, deadline):
+        git = _Git(cache, deadline)
+        # a clone made just now is already current, so refreshing it would pay a round trip for nothing.
+        # The flag is this context's, not the folder's: a later context that found a half-made folder
+        # must still refresh.
+        if not _ensure_clone(git, repo):
+            _refresh(git, repo)
+            _sync_local_head(git)
+        # stamps the folder as used, which is the order _evict reads
+        os.utime(cache, None)
         head_sha = _resolve(git, head, repo)
         base_sha = _resolve(git, base, repo) if base is not None else _first_parent(git, head_sha)
         cmp = Comparison(repo=repo, head=head_sha, base=base_sha, _git=git)
@@ -323,8 +459,6 @@ def fetch(
         cmp.changes = _diff(git, old, head_sha)
         cmp.skipped = _skipped(cmp.changes)
         yield cmp
-    finally:
-        _rmtree(workdir)
 
 
 def _clone(git: _Git, repo: str) -> None:
@@ -349,15 +483,22 @@ def _resolve(git: _Git, sha: str, repo: str) -> str:
         # asks for the commit by id, GitHub serves any commit in the repo this way
         git.run("fetch", "--quiet", "--no-tags", "--filter=blob:none", "origin", sha, check=False)
     proc = git.run("rev-parse", "--verify", "--quiet", "--end-of-options", f"{sha}^{{commit}}", check=False)
+    short = AnalysisError(
+        ErrorCode.COMMIT_NOT_FOUND,
+        f"Commit {sha} not found or ambiguous; a short SHA only works for a commit on a "
+        "branch or tag, so send the full 40-character SHA",
+    )
     if proc.returncode != 0:
         if full:
             raise AnalysisError(ErrorCode.COMMIT_NOT_FOUND, f"commit {sha} was not found in {repo}")
-        raise AnalysisError(
-            ErrorCode.COMMIT_NOT_FOUND,
-            f"Commit {sha} not found or ambiguous; a short SHA only works for a commit on a "
-            "branch or tag, so send the full 40-character SHA",
-        )
-    return proc.stdout.decode().strip()
+        raise short
+    resolved = proc.stdout.decode().strip()
+    # auto-gc is off, so a commit once fetched by its full id stays resolvable by an abbreviation after
+    # it becomes unreachable upstream, where a fresh clone answers 404. A full SHA keeps today's
+    # meaning: an unreachable one is fetched by id and accepted.
+    if not full and not _reachable(git, resolved):
+        raise short
+    return resolved
 
 
 def _present(git: _Git, sha: str) -> bool:

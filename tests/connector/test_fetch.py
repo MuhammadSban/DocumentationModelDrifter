@@ -1,6 +1,6 @@
 # checks the batched blob reader on a fresh blobless clone of a local bare repo (D11, issue #18):
 # the same sources as a local checkout, a failed batch that fails at once, one download per read,
-# and git calls held to the deadline with the clone deleted afterwards
+# and git calls held to the deadline with the clone kept afterwards (E30 keeps it; it used to be deleted)
 
 import subprocess
 from types import SimpleNamespace
@@ -62,6 +62,12 @@ def served(tmp_path, monkeypatch):
     get_settings.cache_clear()
     yield work, head, clones
     get_settings.cache_clear()
+
+
+def _kept(clones):
+    # says whether the cache kept this repository's clone, which it does whatever the ending (E30)
+    folders = [path for path in clones.iterdir() if path.is_dir()]
+    return len(folders) == 1 and (folders[0] / "clone" / ".git").is_dir()
 
 
 def test_the_remote_reader_reads_what_the_local_reader_reads(served):
@@ -163,7 +169,7 @@ def test_one_read_leaves_exactly_two_promisor_packs(served):
 
     assert blobs["src/util.py"] == b"X = 2\n"
     assert len(packs) == 2
-    assert list(clones.iterdir()) == []
+    assert _kept(clones)
 
 
 def test_the_batch_tells_the_server_no_commits_it_has(served, tmp_path):
@@ -191,10 +197,10 @@ def test_a_git_call_over_its_timeout_fails_the_read(served):
 
     assert err.value.code == ErrorCode.ANALYSIS_FAILED
     assert "A git call took longer than" in err.value.message
-    assert list(clones.iterdir()) == []
+    assert _kept(clones)
 
 
-def test_a_read_past_the_deadline_fails_and_the_clone_is_deleted(served, monkeypatch):
+def test_a_read_past_the_deadline_fails(served, monkeypatch):
     _, head, clones = served
 
     with pytest.raises(AnalysisError) as err:
@@ -205,7 +211,7 @@ def test_a_read_past_the_deadline_fails_and_the_clone_is_deleted(served, monkeyp
 
     assert err.value.code == ErrorCode.ANALYSIS_FAILED
     assert f"longer than {get_settings().analysis_deadline:g} s" in err.value.message
-    assert list(clones.iterdir()) == []
+    assert _kept(clones)
 
 
 def test_a_comparison_built_without_a_clone_says_so_when_asked_to_read():

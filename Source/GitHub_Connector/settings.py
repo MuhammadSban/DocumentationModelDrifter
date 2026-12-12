@@ -29,7 +29,8 @@ class AnalysisSettings(BaseSettings):
     # stores run files when no Railway volume is attached, wiped on redeploy and restart
     runs_dir: Path = REPO_ROOT / "runs"
 
-    # holds temporary clones, None means the system temp folder
+    # holds the kept clone cache, one folder per repository (Epic E30); None means a fixed folder in
+    # the system temp dir, so the cache is the container's own disk and is lost on every redeploy
     clone_dir: Path | None = None
 
     # points at the pod's shared mapping, loaded at runtime (contract section 1)
