@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ast
+import posixpath
 
 from models.common import JAVASCRIPT_EXTENSIONS
 from models.extraction import Facts, extract
@@ -91,10 +92,10 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
         _collect(tree.body, mod, "", path, nodes, classes)
 
-    for path, definitions in facts.definitions.items():
+    for path, extracted in facts.registered.items():
         mod = module_id(path)
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
-        for definition in definitions:
+        for definition in extracted.definitions:
             node_id = f"{mod}:{definition.name}"
             node = {"file": path, "id": node_id, "kind": definition.kind}
             if definition.kind != "class":
@@ -118,7 +119,30 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
             if target in nodes and nodes[target]["kind"] == "class":
                 _edge(edges, "inherits", class_id, target, path)
 
+    _php_edges(facts, edges)
     return _at_level(nodes, edges, verbosity)
+
+
+def _php_edges(facts: Facts, edges: dict[str, dict]) -> None:
+    # Resolves literal PHP includes and uniquely named in-scope base types.
+    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(".php")}
+    classes: dict[str, list[str]] = {}
+    for path, extracted in files.items():
+        for definition in extracted.definitions:
+            if definition.kind == "class":
+                classes.setdefault(definition.name.casefold(), []).append(f"{module_id(path)}:{definition.name}")
+    for path, extracted in files.items():
+        mod = module_id(path)
+        for name in extracted.imports:
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+            if target in files and target != path:
+                _edge(edges, "imports", mod, module_id(target), path)
+        for definition in extracted.definitions:
+            source = f"{mod}:{definition.name}"
+            for base in definition.bases:
+                matches = classes.get(base.casefold(), ())
+                if len(matches) == 1 and matches[0] != source:
+                    _edge(edges, "inherits", source, matches[0], path)
 
 
 def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) -> dict:
@@ -143,7 +167,7 @@ def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) ->
 def module_id(path: str) -> str:
     # turns a repo-relative path into a dotted module name: src/shop/orders.py -> shop.orders,
     # shop/__init__.py -> shop, src/__init__.py -> src, and a root __init__.py stays __init__
-    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go")):
+    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php")):
         # Keeps a slash in path-based IDs, separating them from Python's dotted IDs.
         return "./" + path
     path = path.removesuffix(".py")

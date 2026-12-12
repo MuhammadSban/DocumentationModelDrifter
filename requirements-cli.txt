@@ -216,6 +216,16 @@ tree-sitter-javascript==0.25.0 \
     --hash=sha256:dfcf789064c58dc13c0a4edb550acacfc6f0f280577f1e7a00de3e89fc7f8ddc \
     --hash=sha256:e5ed840f5bd4a3f0272e441d19429b26eedc257abe5574c8546da6b556865e3c
     # via -r requirements-cli.in
+tree-sitter-php==0.25.2 \
+    --hash=sha256:024fc0cab9fd6fc189d738859de075cbb830103c1e9335703ba5b6d90d1f700f \
+    --hash=sha256:3510792de02afa2903573efbb96353cf9e66e164d5967a0721e392e7ceed591b \
+    --hash=sha256:4ecc2f39988615922856de4313adc3eef6f9072c82f4f9098b90e645680c4128 \
+    --hash=sha256:7286d54a54a955feb24cc24ba5c0cd64c3ddd6a64ec97ffcfcb8675520cc23c1 \
+    --hash=sha256:915f7049c38eb4730452333876810b14182f50668d4d99b387e9364b8fc5057a \
+    --hash=sha256:e75b5f4044e74bb56798daf31d9c613ac1f5f59ae0eac53f73d009ed2d0387ab \
+    --hash=sha256:f08f52fcc0660cdc417f5361fb74134f45eea3cdd7b1377f02aa2615329a5c06 \
+    --hash=sha256:f8e6904ecc51d62d5424fa6167356574d1faec6717ea4dbd9894873335b8a4d6
+    # via -r requirements-cli.in
 typing-extensions==4.16.0 ; python_full_version < '3.13' \
     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5

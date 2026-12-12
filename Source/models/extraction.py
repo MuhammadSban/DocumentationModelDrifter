@@ -21,6 +21,7 @@ class Definition:
     name: str
     kind: str
     params: tuple[str, ...] = ()
+    bases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class Flow:
 class RegisteredFile:
     definitions: tuple[Definition, ...]
     flows: tuple[Flow, ...]
+    imports: tuple[str, ...] = ()
 
 
 ParsedFile = ast.Module | Tree | RegisteredFile
@@ -42,7 +44,7 @@ ParsedFile = ast.Module | Tree | RegisteredFile
 @dataclass(frozen=True)
 class Facts:
     legacy: dict[str, ast.Module]
-    definitions: dict[str, tuple[Definition, ...]]
+    registered: dict[str, RegisteredFile]
     flows: dict[str, tuple[Flow, ...]]
 
 
@@ -63,9 +65,10 @@ class _Captures:
     name: str = ""
     owner: str = ""
     params: dict[int, str] = field(default_factory=dict)
+    bases: set[str] = field(default_factory=set)
 
 
-VOCABULARY = {"def.class", "def.function", "name", "owner", "param"}
+VOCABULARY = {"def.class", "def.function", "name", "owner", "param", "base", "import"}
 
 
 def extract(files: dict[str, str]) -> Facts:
@@ -77,7 +80,7 @@ def assemble(files: dict[str, ParsedFile]) -> Facts:
     registered = {path: parsed for path, parsed in files.items() if isinstance(parsed, RegisteredFile)}
     return Facts(
         lower_sources(legacy),
-        {path: parsed.definitions for path, parsed in registered.items()},
+        registered,
         {path: parsed.flows for path, parsed in registered.items() if parsed.flows},
     )
 
@@ -119,7 +122,7 @@ def extract_file(path: str, source: str) -> ParsedFile:
         encoded = source.encode("utf-8")
     except UnicodeEncodeError:
         raise ParseFailed(path, None, "invalid UTF-8. Exclude this file in scope.json") from None
-    # Parses once, retaining only declarations and normalized statements.
+    # Parses once, retaining structural facts and normalized statements.
     tree = Parser(language).parse(encoded)
     if tree.root_node.has_error:
         line = _error_line(tree.root_node)
@@ -137,13 +140,76 @@ def _error_line(root: Node) -> int:
     return root.start_point.row + 1
 
 
-def _text(node: Node) -> str:
-    return (node.text or b"").decode("utf-8")
+def _text(node: Node | None) -> str:
+    return (node.text or b"").decode("utf-8") if node is not None else ""
+
+
+@dataclass(frozen=True)
+class _PhpScope:
+    namespace: str
+    aliases: dict[str, str] = field(default_factory=dict)
+
+    def qualify(self, name: str) -> str:
+        return f"{self.namespace}\\{name}" if self.namespace else name
+
+    def resolve(self, name: str) -> str:
+        if name.startswith("\\"):
+            return name[1:]
+        first, _, rest = name.partition("\\")
+        if first.casefold() == "namespace":
+            return self.qualify(rest)
+        alias = self.aliases.get(first.casefold())
+        return alias + name[len(first):] if alias else self.qualify(name)
+
+
+def _php_aliases(node: Node) -> dict[str, str]:
+    # Reads class aliases, including grouped imports.
+    if any(child.type in ("function", "const") for child in node.children):
+        return {}
+    group = node.child_by_field_name("body")
+    prefix = ""
+    if group is not None:
+        namespace = next((child for child in node.named_children if child.type == "namespace_name"), None)
+        prefix = _text(namespace).strip("\\") + "\\"
+    aliases = {}
+    for clause in (group or node).named_children:
+        if clause.type != "namespace_use_clause" or any(c.type in ("function", "const") for c in clause.children):
+            continue
+        name = next(child for child in clause.named_children if child.type in ("name", "qualified_name"))
+        target = prefix + _text(name).lstrip("\\")
+        alias = _text(clause.child_by_field_name("alias")) or target.rsplit("\\", 1)[-1]
+        aliases[alias.casefold()] = target
+    return aliases
+
+
+def _php_scopes(root: Node) -> dict[int, _PhpScope]:
+    # Associates direct declarations with their namespace and previously bound aliases.
+    scopes = {}
+    pending = [(root, _PhpScope(""))]
+    while pending:
+        block, scope = pending.pop()
+        for node in block.named_children:
+            if node.type == "namespace_definition":
+                namespace = _PhpScope(_text(node.child_by_field_name("name")))
+                body = node.child_by_field_name("body")
+                if body is None:
+                    scope = namespace
+                else:
+                    pending.append((body, namespace))
+            elif node.type == "namespace_use_declaration":
+                scope = _PhpScope(scope.namespace, scope.aliases | _php_aliases(node))
+            elif node.type in ("class_declaration", "interface_declaration", "function_definition"):
+                scopes[node.start_byte] = scope
+    return scopes
 
 
 def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredFile:
     captured: dict[tuple[int, int], _Captures] = {}
+    imports = set()
     for _, matches in QueryCursor(query).matches(root):
+        if "import" in matches:
+            imports.update(_text(node) for node in matches["import"])
+            continue
         kind = "class" if "def.class" in matches else "function"
         node, = matches[f"def.{kind}"]
         definition = captured.setdefault((node.start_byte, node.end_byte), _Captures(kind, node))
@@ -152,9 +218,11 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
         if "owner" in matches:
             definition.owner = _text(matches["owner"][0])
         definition.params.update((param.start_byte, _text(param)) for param in matches.get("param", ()))
+        definition.bases.update(_text(node) for node in matches.get("base", ()))
     result: dict[str, Definition] = {}
     functions: dict[str, _Captures] = {}
     counts: Counter[str] = Counter()
+    php_scopes = _php_scopes(root) if row.name == "PHP" else None
     for _, definition in sorted(captured.items()):
         if not definition.name:
             continue
@@ -165,7 +233,17 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
             counts[name] += 1
             if counts[name] > 1:
                 name = f"{name}#{counts[name]}"
-        result[name] = Definition(name, kind, tuple(param for _, param in sorted(definition.params.items())))
+        bases: tuple[str, ...] = ()
+        if php_scopes is not None:
+            declaration = definition.node
+            if kind == "method":
+                declaration = declaration.parent.parent
+            scope = php_scopes.get(declaration.start_byte)
+            if scope is None:
+                continue
+            name = scope.qualify(name)
+            bases = tuple(sorted({scope.resolve(base) for base in definition.bases}))
+        result[name] = Definition(name, kind, tuple(param for _, param in sorted(definition.params.items())), bases)
         if kind in ("function", "method"):
             functions[name] = definition
     flows = []
@@ -174,4 +252,4 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
         for name, definition in functions.items():
             if result[name].kind != "class" and (body := normalizer.body(definition.node)):
                 flows.append(Flow(name, definition.owner, body))
-    return RegisteredFile(tuple(result.values()), tuple(flows))
+    return RegisteredFile(tuple(result.values()), tuple(flows), tuple(sorted(imports)))

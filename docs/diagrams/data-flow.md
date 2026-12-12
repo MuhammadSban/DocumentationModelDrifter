@@ -32,7 +32,7 @@ flowchart TB
     subgraph CHECK[drifter.check: the same steps for both ways in]
         Read["read_sources<br/>reads and validates the 4 files in /models"]
         Scope["scope.json picks the in-scope files"]
-        Files["Read and parse each in-scope file once<br/>at most 1 MB, sized by git before it is read, UTF-8<br/>Python, JavaScript or Go"]
+        Files["Read and parse each in-scope file once<br/>at most 1 MB, sized by git before it is read, UTF-8<br/>Python, JavaScript, Go or PHP"]
         Gen["Generators<br/>fresh structural and behavioral, in memory"]
         Cmp["Comparison<br/>diff by id: ADDED, REMOVED, MODIFIED"]
         Hist["Commits base..head"]
@@ -122,7 +122,7 @@ Every arrow, store and limit above, checked against the code on 2026-11-21 at `2
 | `read_sources` reads the 4 files in `/models` first, validates them, then reads the in-scope files that `scope.json` picks, after asking git their sizes: two reads, the second sized first. | `drifter/check.py:read_sources`, `_read_files` | yes |
 | On the hosted way each read is one batched download; asking the sizes first runs that download, so the read after it brings nothing again. | `GitHub_Connector/fetch.py:89-126`, `Comparison.sizes`; `:128-150`, `Comparison.read` | yes |
 | An in-scope file is judged by size (1 MB), then UTF-8, then syntax. The size is git's, judged before the bytes are read, so a file over the limit, and every file after it in path order, is never read into memory. | `drifter/check.py:MAX_FILE_BYTES`, `_read_files`, `_decode`; `Comparison.sizes`, `LocalReader.sizes` | yes |
-| Python uses `ast.parse` of the running Python. Standalone JavaScript uses pinned Tree-sitter and lowers supported syntax into the internal AST subset. Go uses pinned Tree-sitter and a query to extract structural definitions. The package asks for Python 3.12 or newer; the image and CI use 3.12. | `models/common.py:parse_source`, `models/javascript_model.py`, `models/extraction.py:extract_file`; `pyproject.toml`; `Dockerfile`; `.github/workflows/ci.yml` | yes |
+| Python uses `ast.parse` of the running Python. Standalone JavaScript uses pinned Tree-sitter and lowers supported syntax into the internal AST subset. Go and PHP use pinned Tree-sitter and registry queries to extract structural definitions. Go also lowers supported behavioral statements, and PHP captures literal includes and base types. The package asks for Python 3.12 or newer; the image and CI use 3.12. | `models/common.py:parse_source`, `models/javascript_model.py`, `models/extraction.py:extract_file`; `pyproject.toml`; `Dockerfile`; `.github/workflows/ci.yml` | yes |
 | The structural generator also writes text made by `ast.unparse` of the running Python. | `models/structural_model.py:_decorator` | yes |
 | Both generators receive the extraction snapshot from the core or the models preview. | `drifter/check.py:generate_one`; `Frontend/model_drift.py:snapshot` | yes |
 | Structural and behavioral are regenerated and diffed by id; ownership is judged, never regenerated. | `drifter/check.py:answer`, `model_differences`, `check_ownership` | yes |

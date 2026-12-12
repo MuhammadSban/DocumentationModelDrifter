@@ -5,3 +5,10 @@ loader = "language"
 query = "go.scm"
 numbered_functions = ["init"]
 statement_syntax = "go"
+
+[PHP]
+extensions = [".php"]
+module = "tree_sitter_php"
+loader = "language_php"
+query = "php.scm"
+numbered_functions = []
