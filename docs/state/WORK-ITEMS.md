@@ -18,6 +18,7 @@
 - **Done 2026-12-07: W7-8 (Phase 6 build order step 7.8 for the CLI), Epic E17.** The auditor passed every Done line at `223326f` and the human accepted (PR #75, merged as `f8002bc` before the audit; Epic `docs/closed/E17-cli-crash-exits-2/EPIC.md`). In `drifter check`, `init` and `update` every error that is not a `drift_error` prints one line to stderr, nothing to stdout, and exits 2 (CLI-1). T32 and the CLI's part of T05 are mitigated, and `docs/diagrams/threat-model.md` records them since 2026-12-08 (T32 fully, T05 partly); T05's hosted part stays with step 7.10.
 - **W5-3-JS, delivered in PR #66 (`0407ac8`):** Epic E08 added Python behavioral improvements and standalone JavaScript extraction through the existing model generators. CI passed on the Epic branch and on the merge commit. The closeout record is `docs/closed/E08-javascript-extraction/EPIC.md`. Final audit and human acceptance are pending. The multi-language engine remains under W5-2 and W5-3.
 - **W5-3-JS follow-up:** `docs/epics/E27-guarded-javascript-symbol-states/EPIC.md` covers the three missed transitions in the pinned p-cancelable workflow.
+- **W5-2 and W5-3, first Go implementation:** `docs/epics/E29-go-structural-extraction/EPIC.md` covers shared extraction and the first structural Go adapter.
 
 Read this first after a memory loss. It wins over what an agent remembers. Direction is in `STRATEGY.md`; status is only here.
 
