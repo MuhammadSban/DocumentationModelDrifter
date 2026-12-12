@@ -3,6 +3,8 @@
 # keeps today's 404, and a bounded cache that heals itself
 
 import contextlib
+import os
+import shutil
 import subprocess
 import threading
 import time
@@ -303,3 +305,105 @@ def test_a_cache_directory_without_a_clone_is_remade(cache):
     with fetch("owner/repo", head) as cmp:
         assert cmp.head == head
     assert (folder / "clone" / ".git").is_dir()
+
+
+def test_a_disk_too_full_to_clone_is_a_500_not_a_404(cache, monkeypatch):
+    _, head, _, _ = cache
+    low = shutil.disk_usage(".")._replace(free=fetch_module.MIN_FREE_BYTES - 1)
+    monkeypatch.setattr(fetch_module.shutil, "disk_usage", lambda _path: low)
+
+    with pytest.raises(AnalysisError) as err:
+        with fetch("owner/repo", head):
+            pass
+
+    # a clone started on a full disk fails, and a failed clone reads as REPOSITORY_NOT_FOUND, which
+    # would report a healthy public repository as missing
+    assert err.value.code == ErrorCode.ANALYSIS_FAILED
+    assert "MiB of disk left" in err.value.message
+
+
+def test_a_clone_that_runs_out_of_space_is_a_500_not_a_404(cache, monkeypatch):
+    _, head, _, _ = cache
+    run = fetch_module._Git.run
+
+    def out_of_space(self, *args, **kwargs):
+        if "clone" in args:
+            return subprocess.CompletedProcess(args, 128, b"", b"fatal: write error: No space left on device")
+        return run(self, *args, **kwargs)
+
+    monkeypatch.setattr(fetch_module._Git, "run", out_of_space)
+
+    with pytest.raises(AnalysisError) as err:
+        with fetch("owner/repo", head):
+            pass
+
+    assert err.value.code == ErrorCode.ANALYSIS_FAILED
+    assert "out of disk space" in err.value.message
+
+
+def test_the_budget_evicts_another_repo_before_it_clones(cache, tmp_path, monkeypatch):
+    _, head, _, root = cache
+    _, other_head, _ = _serve(tmp_path, "other")
+
+    with fetch("owner/repo", head):
+        pass
+    first = {path.name for path in root.iterdir() if path.is_dir()}
+    monkeypatch.setattr(fetch_module, "MAX_CACHE_BYTES", 1)
+
+    with fetch("owner/other", other_head):
+        pass
+
+    kept = {path.name for path in root.iterdir() if path.is_dir()}
+    assert first - kept == first, "the over-budget repository should be gone"
+
+
+def test_an_over_budget_repo_drops_its_own_clone_and_clones_again(cache, recorder, monkeypatch):
+    _, head, _, root = cache
+
+    with fetch("owner/repo", head):
+        pass
+    monkeypatch.setattr(fetch_module, "MAX_CACHE_BYTES", 1)
+    before = len(recorder)
+
+    # auto-gc never reclaims inside a kept clone, so the only way back under budget is a fresh clone
+    with fetch("owner/repo", head) as cmp:
+        assert cmp.head == head
+
+    assert _ran(recorder[before:], "clone")
+
+
+def test_each_check_logs_whether_the_cache_was_hit(cache, capfd):
+    _, head, _, _ = cache
+
+    with fetch("owner/repo", head):
+        pass
+    with fetch("owner/repo", head):
+        pass
+
+    lines = [line for line in capfd.readouterr().err.splitlines() if line.startswith("clone-cache ")]
+    assert len(lines) == 2
+    assert lines[0].startswith("clone-cache miss repo=owner/repo bytes=")
+    assert lines[1].startswith("clone-cache hit repo=owner/repo bytes=")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="flock is POSIX; the service runs on Linux only")
+def test_a_second_process_holding_the_clone_is_a_500(cache):
+    _, head, _, root = cache
+
+    with fetch("owner/repo", head):
+        pass
+    # flock belongs to the open file description, so a second descriptor stands in for a second worker
+    import fcntl
+
+    held = os.open(root / f"{fetch_module._cache_dir('owner/repo').name}.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        with pytest.raises(AnalysisError) as err:
+            with fetch("owner/repo", head):
+                pass
+    finally:
+        fcntl.flock(held, fcntl.LOCK_UN)
+        os.close(held)
+
+    assert err.value.code == ErrorCode.ANALYSIS_FAILED
+    assert "one worker" in err.value.message
