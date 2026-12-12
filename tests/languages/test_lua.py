@@ -9,7 +9,7 @@ from drifter import check, cli
 from models.behavioral_model import generate_behavioral
 from models.extraction import _compile_query, assemble
 from models.structural_model import generate_structural
-from tests.languages.test_go import _commit, _git
+from test_go import _commit, _git
 
 
 ROOT = Path(__file__).resolve().parents[2]
