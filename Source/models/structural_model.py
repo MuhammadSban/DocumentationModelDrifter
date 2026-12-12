@@ -92,7 +92,7 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
         _collect(tree.body, mod, "", path, nodes, classes)
 
     for path, definitions in facts.definitions.items():
-        mod = "./" + path
+        mod = module_id(path)
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
         for definition in definitions:
             node_id = f"{mod}:{definition.name}"
@@ -143,8 +143,8 @@ def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) ->
 def module_id(path: str) -> str:
     # turns a repo-relative path into a dotted module name: src/shop/orders.py -> shop.orders,
     # shop/__init__.py -> shop, src/__init__.py -> src, and a root __init__.py stays __init__
-    if path.endswith(JAVASCRIPT_EXTENSIONS):
-        # keeps a slash in JavaScript IDs, so they cannot collide with Python's dotted IDs
+    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go")):
+        # Keeps a slash in path-based IDs, separating them from Python's dotted IDs.
         return "./" + path
     path = path.removesuffix(".py")
     if path != "src/__init__":

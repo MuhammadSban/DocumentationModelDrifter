@@ -67,7 +67,8 @@ An import points down: a module imports from its own layer or a lower one, never
 | | `models.behavioral_model` | the behavioral generator and its schema |
 | | `models.ownership_model` | the ownership proposal, `CommitRecord` and its schema |
 | | `models.javascript_model` | pinned JavaScript parsing and internal AST normalization, reached through legacy parsing |
-| | `models.extraction` | shared source snapshots and the registry-backed Go structural query |
+| | `models.extraction` | shared source snapshots and the registry-backed Go definition query |
+| | `models.go_statements` | Go statement normalization for the shared behavioral generator |
 
 The GitHub Action, `.github/workflows/drifter.yml`, runs `python -m drifter.action` and then the `drifter` command; it adds no Python package.
 

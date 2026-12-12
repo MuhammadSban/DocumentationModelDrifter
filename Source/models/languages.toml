@@ -4,3 +4,4 @@ module = "tree_sitter_go"
 loader = "language"
 query = "go.scm"
 numbered_functions = ["init"]
+statement_syntax = "go"

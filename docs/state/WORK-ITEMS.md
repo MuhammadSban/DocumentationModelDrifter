@@ -20,6 +20,7 @@
 - **W5-3-JS follow-up:** `docs/epics/E27-guarded-javascript-symbol-states/EPIC.md` covers the three missed transitions in the pinned p-cancelable workflow.
 - **W5-3-JS connection lifecycle:** `docs/epics/E28-javascript-connection-lifecycle/EPIC.md` covers the remaining four transitions in the pinned ws workflow.
 - **W5-2 and W5-3, first Go implementation:** `docs/epics/E29-go-structural-extraction/EPIC.md` covers shared extraction and the first structural Go adapter.
+- **W5-3 behavioral parity:** `docs/epics/E32-three-language-behavioral-parity/EPIC.md` covers matching nine transition pairs across Python, JavaScript and Go.
 
 Read this first after a memory loss. It wins over what an agent remembers. Direction is in `STRATEGY.md`; status is only here.
 
