@@ -75,7 +75,8 @@ What to do when the hosted service fails.
 
 One file per tagged release.
 
-- `releases/v1.2.2.md` — the release notes of v1.2.2, the current release: what `main` gained since v1.2.1 on the hosted service and in the tester. Read it before telling an adopter which line to add.
+- `releases/v1.3.0.md` — the release notes of v1.3.0, the current release: what `main` gained since v1.2.2 (Go, PHP, Ruby and Lua, more JavaScript states, and the hosted clone cache), how to upgrade, and the known limits. Read it before telling an adopter which line to add.
+- `releases/v1.2.2.md` — the release notes of v1.2.2: what `main` gained since v1.2.1 on the hosted service and in the tester. Read it before telling an adopter which line to add.
 - `releases/v1.2.1.md` — the release notes of v1.2.1: the workflow can be called by its tag, and what `main` gained since v1.2.0. Read it before telling an adopter which line to add.
 - `releases/v1.2.0.md` — the release notes of v1.2.0, the first tagged release: how to install it, what it holds and its known limits. Read it before telling an adopter what the release does or does not promise. The root `README.md`, section "Adopt the check", holds the short adopter instructions (REL-2).
 
