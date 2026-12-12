@@ -19,3 +19,10 @@ module = "tree_sitter_ruby"
 loader = "language"
 query = "ruby.scm"
 numbered_functions = []
+
+[Lua]
+extensions = [".lua"]
+module = "tree_sitter_lua"
+loader = "language"
+query = "lua.scm"
+numbered_functions = []

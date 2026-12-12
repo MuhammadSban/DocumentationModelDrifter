@@ -134,9 +134,9 @@ Outside: the analysed repository, read-only. The tool never writes to it, /model
   Action runs on github.com: it needs the job.workflow_repository and job.workflow_sha context,
   which GitHub Enterprise Server lacks. Code and /models live in the same repository.
 - The tool supports structural and behavioral extraction for Python, standalone JavaScript
-  (.js, .mjs, .cjs and .jsx), and Go (.go). PHP (.php) and Ruby (.rb) have structural support. Files are read as text and parsed, never
-  imported or executed. This specification names no parser: each team chooses its own, and each
-  release pins its parser and Python version.
+  (.js, .mjs, .cjs and .jsx), and Go (.go). PHP (.php), Ruby (.rb) and Lua (.lua) have structural
+  support. Files are read as text and parsed, never imported or executed. This specification names
+  no parser: each team chooses its own, and each release pins its parser and Python version.
 - Both teams use the pod contract (Section 5).
 - Testing uses small public fixture repositories (4.2).
 - Limits: 80 s per check, under the pod's 90 s limit per project call, so a check past its
@@ -225,8 +225,9 @@ before any generator runs and stops with PARSE_FAILED on invalid syntax. Both ge
 shared extraction snapshot for the effective scope. Python uses CPython ast. JavaScript uses
 pinned Tree-sitter and lowers supported syntax to the internal AST subset. Go uses pinned
 Tree-sitter and a registry query that extracts structural definitions, then lowers supported
-guarded statements to the same AST subset. PHP and Ruby use pinned Tree-sitter grammars and registry queries
-for structural definitions, literal local dependencies and base types. No analyzed code is compiled or executed.
+guarded statements to the same AST subset. PHP, Ruby and Lua use pinned Tree-sitter grammars and registry
+queries for structural definitions and literal local dependencies. PHP and Ruby also extract supported base
+types. No analyzed code is compiled or executed.
 
 - **Structural**
   - Question: What exists, and how do the parts relate?
@@ -332,6 +333,7 @@ vendored Go source using the M1 paths defined in `base/structure.md`.
 When eligible PHP files exist, it adds `**/*.php` with the same M1 directory and filename exclusions for PHP.
 When eligible Ruby files exist, it adds `**/*.rb` with the M1 directory and filename exclusions for Ruby,
 including `*_spec.rb` and `*_test.rb`.
+When eligible Lua files exist, it adds `**/*.lua` with the M1 directory and filename exclusions for Lua.
 An existing committed scope is reused, including an empty object's legacy Python defaults; it is never
 widened silently. Hosted generation also preserves its committed verbosity; the CLI init level
 overrides that level. Ownership rules apply to every path, whatever the scope says. Editing the scope without

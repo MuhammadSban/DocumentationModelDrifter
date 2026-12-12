@@ -51,6 +51,7 @@ def _source_excludes(extension: str, *extra: str) -> list[str]:
 GO_EXCLUDE = _source_excludes("go", "**/*_test.go")
 PHP_EXCLUDE = _source_excludes("php")
 RUBY_EXCLUDE = _source_excludes("rb", "**/*_spec.rb", "**/*_test.rb")
+LUA_EXCLUDE = _source_excludes("lua")
 
 # caps one in-scope file, over this there is no verdict (spec 5.2)
 MAX_FILE_BYTES = 1024 * 1024
@@ -345,6 +346,9 @@ def default_scope(paths) -> dict:
     if in_scope(paths, {"include": ["**/*.rb"], "exclude": RUBY_EXCLUDE}):
         include.append("**/*.rb")
         exclude.extend(RUBY_EXCLUDE)
+    if in_scope(paths, {"include": ["**/*.lua"], "exclude": LUA_EXCLUDE}):
+        include.append("**/*.lua")
+        exclude.extend(LUA_EXCLUDE)
     return {"include": include, "exclude": exclude}
 
 

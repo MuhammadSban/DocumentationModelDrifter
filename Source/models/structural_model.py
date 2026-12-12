@@ -121,6 +121,7 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
 
     _registered_edges(facts, edges, ".php")
     _registered_edges(facts, edges, ".rb")
+    _lua_import_edges(facts, edges)
     return _at_level(nodes, edges, verbosity)
 
 
@@ -152,6 +153,29 @@ def _registered_edges(facts: Facts, edges: dict[str, dict], suffix: str) -> None
                     break
 
 
+def _lua_import_edges(facts: Facts, edges: dict[str, dict]) -> None:
+    # Resolves dotted modules when exactly one in-scope Lua path matches.
+    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(".lua")}
+    modules: dict[str, set[str]] = {}
+    for path in files:
+        parts = path.removesuffix(".lua").split("/")
+        for start in range(len(parts)):
+            name = "/".join(parts[start:])
+            modules.setdefault(name, set()).add(path)
+            if name.endswith("/init"):
+                modules.setdefault(name.removesuffix("/init"), set()).add(path)
+    for path, extracted in files.items():
+        for name in extracted.imports:
+            parts = name.split(".")
+            if not all(parts) or any(separator in name for separator in ("/", "\\", ":")):
+                continue
+            matches = modules.get("/".join(parts), ())
+            if len(matches) == 1:
+                target, = matches
+                if target != path:
+                    _edge(edges, "imports", module_id(path), module_id(target), path)
+
+
 def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) -> dict:
     # trims the model to one level: how many nodes of each kind it keeps, the kinds it keeps at
     # all, the signature attributes only FULL carries, and the edges whose both ends survived. At
@@ -174,7 +198,7 @@ def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) ->
 def module_id(path: str) -> str:
     # turns a repo-relative path into a dotted module name: src/shop/orders.py -> shop.orders,
     # shop/__init__.py -> shop, src/__init__.py -> src, and a root __init__.py stays __init__
-    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php", ".rb")):
+    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php", ".rb", ".lua")):
         # Keeps a slash in path-based IDs, separating them from Python's dotted IDs.
         return "./" + path
     path = path.removesuffix(".py")

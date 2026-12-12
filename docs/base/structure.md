@@ -4,7 +4,7 @@
 def generate_structural(files: dict[str, str], verbosity: int = FULL) -> dict
 ```
 
-The function reads Python, standalone JavaScript, Go, PHP and Ruby source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
+The function reads Python, standalone JavaScript, Go, PHP, Ruby and Lua source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
 
 `verbosity` is a level from 1 to 4 that says how much of the code the model describes, read from `scope.json`'s `verbosity` key. 4, the default, is every node kind and every attribute below, which is what this function returned before the parameter existed. Each lower level keeps everything the level below it keeps: 3 drops `async`, `decorators` and `params`; 2 drops the `function` and `method` nodes with them; 1 drops the `class` nodes and the `inherits` edges too, leaving the modules and the imports between them. The ladder is tabulated in `docs/diagrams/models-folder.md`.
 
@@ -40,6 +40,12 @@ A receiverless `require_relative` with a literal path resolves from the importin
 
 A proposed Ruby scope applies the M1 directory and filename exclusions listed for PHP and also excludes `*_spec.rb` and `*_test.rb`. A Ruby syntax error in a committed scope produces `PARSE_FAILED` with the file, line and guidance on excluding it in `scope.json`.
 
+### Lua support
+
+Each `.lua` file uses a module ID such as `./shop/order.lua`. The model records file-level named functions, table methods, and function literals assigned directly to a single name or table field. It records named parameters and `...` in source order. Dot and colon declarations of the same table field use the same method ID, such as `./shop/order.lua:Order.cancel`. A repeated name keeps its last definition. Table owners appear in the method IDs.
+
+A bare `require` with one literal dotted name creates an `imports` edge when the name matches exactly one in-scope Lua file. For example, `shop.base` can match a path ending in `shop/base.lua` or `shop/base/init.lua`. A proposed Lua scope applies the M1 directory and filename exclusions listed for PHP. A Lua syntax error in a committed scope produces `PARSE_FAILED` with the file, line and guidance on excluding it in `scope.json`.
+
 ### What it is
 
 `files` holds the code at one commit.
@@ -50,7 +56,7 @@ It is a **dict** with one entry per supported source file:
 (for example `src/shop/orders.py`).
 - The **value** is the **file's** full **text**.
 
-`scope.json` in `/models` decides which files are in scope. New scopes start with `**/*.py` outside `tests/` and add eligible JavaScript, Go, PHP and Ruby paths when those languages are present.
+`scope.json` in `/models` decides which files are in scope. New scopes start with `**/*.py` outside `tests/` and add eligible JavaScript, Go, PHP, Ruby and Lua paths when those languages are present.
 
 Direct callers can provide source text. The orchestrator parses each file once before sharing an extraction snapshot with the structural and behavioral generators. A syntax error stops with `PARSE_FAILED`, naming the file and line.
 

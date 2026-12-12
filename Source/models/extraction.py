@@ -273,10 +273,34 @@ def _ruby_params(node: Node) -> tuple[str, ...]:
     return tuple(name for name in names if name)
 
 
+def _lua_name(node: Node | None) -> str:
+    # Reads a named table path, using the same ID for dot and colon declarations.
+    parts = []
+    while node is not None and node.type in ("dot_index_expression", "method_index_expression"):
+        field = "field" if node.type == "dot_index_expression" else "method"
+        parts.append(_text(node.child_by_field_name(field)))
+        node = node.child_by_field_name("table")
+    if node is None or node.type != "identifier":
+        return ""
+    parts.append(_text(node))
+    return ".".join(reversed(parts))
+
+
+def _lua_at_file_level(node: Node) -> bool:
+    scope = node.parent
+    if node.type == "function_definition" and scope is not None:
+        assignment = scope.parent
+        scope = assignment.parent if assignment is not None else None
+    if scope is not None and scope.type == "variable_declaration":
+        scope = scope.parent
+    return scope is not None and scope.type == "chunk"
+
+
 def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredFile:
     captured: dict[tuple[int, int], _Captures] = {}
     imports = set()
     base_name = _ruby_constant if row.name == "Ruby" else _text
+    declaration_name = _lua_name if row.name == "Lua" else _text
     for _, matches in QueryCursor(query).matches(root):
         if "import" in matches:
             imports.update(_text(node) for node in matches["import"])
@@ -285,7 +309,7 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
         node, = matches[f"def.{kind}"]
         definition = captured.setdefault((node.start_byte, node.end_byte), _Captures(kind, node))
         if "name" in matches:
-            definition.name = _text(matches["name"][0])
+            definition.name = declaration_name(matches["name"][0])
         if "owner" in matches:
             definition.owner = _text(matches["owner"][0])
         definition.params.update((param.start_byte, _text(param)) for param in matches.get("param", ()))
@@ -329,6 +353,15 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
                     name = f"self.{name}"
                 params = _ruby_params(definition.node)
             name = scope.qualify(name)
+        if row.name == "Lua":
+            if not _lua_at_file_level(definition.node):
+                continue
+            kind = "method" if "." in name else "function"
+            parameters = definition.node.child_by_field_name("parameters")
+            if parameters is not None:
+                params = tuple(
+                    _text(param) for param in parameters.named_children if param.type in ("identifier", "vararg_expression")
+                )
         result[name] = Definition(name, kind, params, bases)
         if kind in ("function", "method"):
             functions[name] = definition
