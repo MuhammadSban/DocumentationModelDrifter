@@ -12,3 +12,10 @@ module = "tree_sitter_php"
 loader = "language_php"
 query = "php.scm"
 numbered_functions = []
+
+[Ruby]
+extensions = [".rb"]
+module = "tree_sitter_ruby"
+loader = "language"
+query = "ruby.scm"
+numbered_functions = []

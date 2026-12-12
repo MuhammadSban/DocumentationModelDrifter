@@ -4,7 +4,7 @@
 def generate_structural(files: dict[str, str], verbosity: int = FULL) -> dict
 ```
 
-The function reads Python, standalone JavaScript, Go and PHP source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
+The function reads Python, standalone JavaScript, Go, PHP and Ruby source and returns the structural model of that code. It is a pure function: it runs no git, network, clock or randomness, so the same files always give the same model.
 
 `verbosity` is a level from 1 to 4 that says how much of the code the model describes, read from `scope.json`'s `verbosity` key. 4, the default, is every node kind and every attribute below, which is what this function returned before the parameter existed. Each lower level keeps everything the level below it keeps: 3 drops `async`, `decorators` and `params`; 2 drops the `function` and `method` nodes with them; 1 drops the `class` nodes and the `inherits` edges too, leaving the modules and the imports between them. The ladder is tabulated in `docs/diagrams/models-folder.md`.
 
@@ -32,6 +32,14 @@ Literal relative `include`, `include_once`, `require` and `require_once` stateme
 
 A proposed PHP scope excludes PHP files under the same M1 directories listed for Go and PHP filenames with a `.spec.` or `.test.` segment. A PHP syntax error in a committed scope produces `PARSE_FAILED` with the file, line and guidance on excluding it in `scope.json`. The pinned WordPress corpus test verifies this response for `wp-includes/php-compat/readonly.php`, then explicitly excludes that one file from its fixture scope to check the rest of the repository.
 
+### Ruby support
+
+Each `.rb` file uses a module ID such as `./shop/order.rb`. Named Ruby classes and modules use the `class` kind. Direct declarations use dot-separated names such as `Shop.Order`. Methods declared with `def self.find` or inside `class << self` use `Shop.Order.self.find`. An instance method uses `Shop.Order.find`. Reopening an owner preserves its methods, and repeating one method in a file keeps the last definition of that ID. The signature records the named parameters in source order.
+
+A receiverless `require_relative` with a literal path resolves from the importing file's directory. Extensionless paths resolve to `.rb`. An inheritance edge uses the closest lexical constant path that has a definition, provided the match is unique in scope. An explicit `::` starts the lookup at the root. The model covers direct named declarations, these static relations and the singleton methods of a named lexical owner.
+
+A proposed Ruby scope applies the M1 directory and filename exclusions listed for PHP and also excludes `*_spec.rb` and `*_test.rb`. A Ruby syntax error in a committed scope produces `PARSE_FAILED` with the file, line and guidance on excluding it in `scope.json`.
+
 ### What it is
 
 `files` holds the code at one commit.
@@ -42,7 +50,7 @@ It is a **dict** with one entry per supported source file:
 (for example `src/shop/orders.py`).
 - The **value** is the **file's** full **text**.
 
-`scope.json` in `/models` decides which files are in scope. New scopes start with `**/*.py` outside `tests/` and add eligible JavaScript, Go and PHP paths when those languages are present.
+`scope.json` in `/models` decides which files are in scope. New scopes start with `**/*.py` outside `tests/` and add eligible JavaScript, Go, PHP and Ruby paths when those languages are present.
 
 Direct callers can provide source text. The orchestrator parses each file once before sharing an extraction snapshot with the structural and behavioral generators. A syntax error stops with `PARSE_FAILED`, naming the file and line.
 

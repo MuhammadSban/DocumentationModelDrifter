@@ -119,30 +119,37 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
             if target in nodes and nodes[target]["kind"] == "class":
                 _edge(edges, "inherits", class_id, target, path)
 
-    _php_edges(facts, edges)
+    _registered_edges(facts, edges, ".php")
+    _registered_edges(facts, edges, ".rb")
     return _at_level(nodes, edges, verbosity)
 
 
-def _php_edges(facts: Facts, edges: dict[str, dict]) -> None:
-    # Resolves literal PHP includes and uniquely named in-scope base types.
-    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(".php")}
+def _registered_edges(facts: Facts, edges: dict[str, dict], suffix: str) -> None:
+    # Resolves relative imports and base types within each registered language.
+    files = {path: extracted for path, extracted in facts.registered.items() if path.endswith(suffix)}
+    case_key = str.casefold if suffix == ".php" else str
     classes: dict[str, list[str]] = {}
     for path, extracted in files.items():
         for definition in extracted.definitions:
             if definition.kind == "class":
-                classes.setdefault(definition.name.casefold(), []).append(f"{module_id(path)}:{definition.name}")
+                classes.setdefault(case_key(definition.name), []).append(f"{module_id(path)}:{definition.name}")
     for path, extracted in files.items():
         mod = module_id(path)
         for name in extracted.imports:
+            if suffix == ".rb" and not posixpath.splitext(name)[1]:
+                name += suffix
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
             if target in files and target != path:
                 _edge(edges, "imports", mod, module_id(target), path)
         for definition in extracted.definitions:
             source = f"{mod}:{definition.name}"
             for base in definition.bases:
-                matches = classes.get(base.casefold(), ())
+                matches = classes.get(case_key(base), ())
                 if len(matches) == 1 and matches[0] != source:
                     _edge(edges, "inherits", source, matches[0], path)
+                if suffix == ".rb" and matches:
+                    # Stops at the closest Ruby definition, including ambiguous matches.
+                    break
 
 
 def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) -> dict:
@@ -167,7 +174,7 @@ def _at_level(nodes: dict[str, dict], edges: dict[str, dict], verbosity: int) ->
 def module_id(path: str) -> str:
     # turns a repo-relative path into a dotted module name: src/shop/orders.py -> shop.orders,
     # shop/__init__.py -> shop, src/__init__.py -> src, and a root __init__.py stays __init__
-    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php")):
+    if path.endswith((*JAVASCRIPT_EXTENSIONS, ".go", ".php", ".rb")):
         # Keeps a slash in path-based IDs, separating them from Python's dotted IDs.
         return "./" + path
     path = path.removesuffix(".py")

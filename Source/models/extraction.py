@@ -68,7 +68,7 @@ class _Captures:
     bases: set[str] = field(default_factory=set)
 
 
-VOCABULARY = {"def.class", "def.function", "name", "owner", "param", "base", "import"}
+VOCABULARY = {"def.class", "def.function", "name", "owner", "param", "base", "import", "_call"}
 
 
 def extract(files: dict[str, str]) -> Facts:
@@ -203,9 +203,80 @@ def _php_scopes(root: Node) -> dict[int, _PhpScope]:
     return scopes
 
 
+@dataclass(frozen=True)
+class _RubyScope:
+    owners: tuple[str, ...] = ()
+    singleton: bool = False
+
+    def qualify(self, name: str) -> str:
+        if name.startswith("."):
+            return name[1:]
+        return f"{self.owners[0]}.{name}" if self.owners else name
+
+    def candidates(self, name: str) -> tuple[str, ...]:
+        if name.startswith("."):
+            return (name[1:],)
+        return (*(f"{owner}.{name}" for owner in self.owners), name)
+
+
+def _ruby_constant(node: Node | None) -> str:
+    # Reads a constant path without carrying whitespace or comments into the model ID.
+    parts = []
+    while node is not None and node.type == "scope_resolution":
+        parts.append(_text(node.child_by_field_name("name")))
+        node = node.child_by_field_name("scope")
+    if node is not None and node.type != "constant":
+        return ""
+    parts.append(_text(node))
+    return ".".join(reversed(parts))
+
+
+def _ruby_scopes(root: Node) -> dict[int, _RubyScope]:
+    # Visits direct declarations and the singleton body of a named lexical owner.
+    scopes = {}
+    pending = [(root, _RubyScope())]
+    while pending:
+        block, scope = pending.pop()
+        for node in block.named_children:
+            if node.type in ("class", "module") and not scope.singleton:
+                name = _ruby_constant(node.child_by_field_name("name"))
+                if not name or (scope.owners and "." in name and not name.startswith(".")):
+                    continue
+                scopes[node.start_byte] = scope
+                body = node.child_by_field_name("body")
+                if body is not None:
+                    pending.append((body, _RubyScope((scope.qualify(name), *scope.owners))))
+            elif node.type == "method":
+                scopes[node.start_byte] = scope
+            elif node.type in ("singleton_class", "singleton_method") and scope.owners and not scope.singleton:
+                receiver = node.child_by_field_name("value" if node.type == "singleton_class" else "object")
+                if receiver is None or receiver.type != "self":
+                    continue
+                singleton = _RubyScope(scope.owners, singleton=True)
+                if node.type == "singleton_method":
+                    scopes[node.start_byte] = singleton
+                else:
+                    body = node.child_by_field_name("body")
+                    if body is not None:
+                        pending.append((body, singleton))
+    return scopes
+
+
+def _ruby_params(node: Node) -> tuple[str, ...]:
+    parameters = node.child_by_field_name("parameters")
+    if parameters is None:
+        return ()
+    names = (
+        _text(param if param.type == "identifier" else param.child_by_field_name("name"))
+        for param in parameters.named_children
+    )
+    return tuple(name for name in names if name)
+
+
 def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredFile:
     captured: dict[tuple[int, int], _Captures] = {}
     imports = set()
+    base_name = _ruby_constant if row.name == "Ruby" else _text
     for _, matches in QueryCursor(query).matches(root):
         if "import" in matches:
             imports.update(_text(node) for node in matches["import"])
@@ -218,11 +289,12 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
         if "owner" in matches:
             definition.owner = _text(matches["owner"][0])
         definition.params.update((param.start_byte, _text(param)) for param in matches.get("param", ()))
-        definition.bases.update(_text(node) for node in matches.get("base", ()))
+        definition.bases.update(base_name(node) for node in matches.get("base", ()))
     result: dict[str, Definition] = {}
     functions: dict[str, _Captures] = {}
     counts: Counter[str] = Counter()
     php_scopes = _php_scopes(root) if row.name == "PHP" else None
+    ruby_scopes = _ruby_scopes(root) if row.name == "Ruby" else None
     for _, definition in sorted(captured.items()):
         if not definition.name:
             continue
@@ -243,7 +315,21 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
                 continue
             name = scope.qualify(name)
             bases = tuple(sorted({scope.resolve(base) for base in definition.bases}))
-        result[name] = Definition(name, kind, tuple(param for _, param in sorted(definition.params.items())), bases)
+        params = tuple(param for _, param in sorted(definition.params.items()))
+        if ruby_scopes is not None:
+            scope = ruby_scopes.get(definition.node.start_byte)
+            if scope is None:
+                continue
+            if kind == "class":
+                name = _ruby_constant(definition.node.child_by_field_name("name"))
+                bases = tuple(candidate for base in sorted(definition.bases) if base for candidate in scope.candidates(base))
+            else:
+                kind = "method" if scope.owners else "function"
+                if scope.singleton:
+                    name = f"self.{name}"
+                params = _ruby_params(definition.node)
+            name = scope.qualify(name)
+        result[name] = Definition(name, kind, params, bases)
         if kind in ("function", "method"):
             functions[name] = definition
     flows = []
