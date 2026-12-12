@@ -257,3 +257,44 @@ def test_a_repo_that_disappeared_is_a_404(cache):
             pass
 
     assert err.value.code == ErrorCode.REPOSITORY_NOT_FOUND
+
+
+def test_the_cache_keeps_at_most_the_configured_repos(cache, tmp_path, monkeypatch):
+    _, head, _, root = cache
+    _, other_head, _ = _serve(tmp_path, "other")
+    monkeypatch.setattr(fetch_module, "CACHED_REPOS", 1)
+
+    with fetch("owner/repo", head):
+        pass
+    first = {path.name for path in root.iterdir() if path.is_dir()}
+    with fetch("owner/other", other_head):
+        pass
+
+    kept = {path.name for path in root.iterdir() if path.is_dir()}
+    assert len(kept) == 1
+    assert kept != first
+
+
+def test_a_failed_clone_leaves_no_cache_directory(cache):
+    _, _, _, root = cache
+
+    with pytest.raises(AnalysisError) as err:
+        with fetch("owner/missing", "0" * 40):
+            pass
+
+    assert err.value.code == ErrorCode.REPOSITORY_NOT_FOUND
+    # nothing half-made is left, so the next attempt clones afresh instead of inheriting it
+    assert [path for path in root.iterdir() if path.is_dir()] == []
+
+
+def test_a_cache_directory_without_a_clone_is_remade(cache):
+    _, head, _, root = cache
+
+    with fetch("owner/repo", head):
+        pass
+    folder = next(path for path in root.iterdir() if path.is_dir())
+    fetch_module._rmtree(folder / "clone")
+
+    with fetch("owner/repo", head) as cmp:
+        assert cmp.head == head
+    assert (folder / "clone" / ".git").is_dir()

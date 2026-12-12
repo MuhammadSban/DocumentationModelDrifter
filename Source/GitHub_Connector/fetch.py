@@ -39,6 +39,9 @@ SKIP_UNSUPPORTED = "UNSUPPORTED_FILE_TYPE"
 # holds the kept clones when no clone_dir is set, one folder per repository inside it (Epic E06)
 CACHE_FOLDER = "drifter-clones"
 
+# keeps at most this many repositories cached, least recently used first out; a test lowers it
+CACHED_REPOS = 10
+
 # one lock per cached repository, so two checks never run git in one directory at once; the registry
 # itself is guarded, and each lock stays non-reentrant so a holder skips its own folder when evicting
 _locks_guard = threading.Lock()
@@ -299,6 +302,27 @@ def _repo_lock(key: str, deadline: float | None) -> Iterator[None]:
         lock.release()
 
 
+def _evict(root: Path, keep: int) -> None:
+    # makes room before a new clone, oldest first by the stamp each context leaves. A folder whose lock
+    # is held is skipped, so one another request is reading is never removed; the caller's own folder is
+    # skipped the same way, because a non-reentrant lock refuses the thread that already holds it.
+    folders = [path for path in root.iterdir() if path.is_dir()]
+    excess = len(folders) - max(0, keep - 1)
+    for folder in sorted(folders, key=lambda path: path.stat().st_mtime):
+        if excess <= 0:
+            return
+        lock = _lock_for(folder.name)
+        if not lock.acquire(blocking=False):
+            continue
+        try:
+            _rmtree(folder)
+            excess -= 1
+        except OSError:
+            pass
+        finally:
+            lock.release()
+
+
 def _ensure_clone(git: _Git, repo: str) -> bool:
     # clones a repository the cache does not hold yet and keeps it; says whether this call made the clone
     clone = git.workdir / "clone"
@@ -307,6 +331,7 @@ def _ensure_clone(git: _Git, repo: str) -> bool:
     if clone.exists():
         # a half-made clone from an attempt that failed; git clone refuses a folder with anything in it
         _rmtree(clone)
+    _evict(git.workdir.parent, CACHED_REPOS)
     git.workdir.mkdir(parents=True, exist_ok=True)
     try:
         _clone(git, repo)
@@ -374,6 +399,8 @@ def fetch(
         if not _ensure_clone(git, repo):
             _refresh(git, repo)
             _sync_local_head(git)
+        # stamps the folder as used, which is the order _evict reads
+        os.utime(cache, None)
         head_sha = _resolve(git, head, repo)
         base_sha = _resolve(git, base, repo) if base is not None else _first_parent(git, head_sha)
         cmp = Comparison(repo=repo, head=head_sha, base=base_sha, _git=git)
