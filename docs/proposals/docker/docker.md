@@ -1,6 +1,6 @@
 # Docker build: a .dockerignore and better layer caching
 
-Questions: should the repo add a `.dockerignore` and reorder the `Dockerfile` so builds reuse more cached layers? And should the backend, frontend and database run in separate containers, now or in Phase 5? Written 2026-11-04. A proposal, not yet applied.
+Questions: should the repo add a `.dockerignore` and reorder the `Dockerfile` so builds reuse more cached layers? And should the backend, frontend and database run in separate containers, now or in Phase 5? Written 2026-11-04 as a proposal. **R1 and R2 were applied on 2026-12-11** (W1-2 and W1-3): the build context measured 15.29 MB before the `.dockerignore` and 137.67 kB after, and a one-line change in `Source/` now rebuilds only `COPY Source/`. The container split below is still a proposal and waits for W3-6's signal.
 
 ## Short answer
 

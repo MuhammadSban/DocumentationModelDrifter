@@ -1,0 +1,11 @@
+# keeps the build context to what the Dockerfile copies, and secrets out of the image
+.git
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.import_linter_cache
+.env*
+docs/diagrams/*.png
+**/.DS_Store
