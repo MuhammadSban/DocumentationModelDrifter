@@ -1,6 +1,6 @@
 # E06: The clone cache
 
-Status: draft · Owner: Muhammad
+Status: ratified · Owner: Muhammad
 
 W-row: W3-9 in `docs/state/WORK-ITEMS.md` · Branch: `E06-clone-cache`
 
@@ -136,10 +136,35 @@ The Railway timing is not a Done line, because it needs the deploy. It is work a
 
 The timings of steps 1 and 5, taken the same way on the same machine. Filled in as those steps run.
 
-| When | Repository | Commit | Run 1 | Run 2 | Run 3 |
+Taken with the committed `scripts/time_check.py`, three runs each, on one machine, over one home
+connection, with the cache root emptied before the "after" rows so run 1 is always cold. "Before" is the
+code at `546ebd0`; "after" is the code at the commit of step 4.
+
+| When | Repository | Commit | Run 1 (cold) | Run 2 (warm) | Run 3 (warm) |
 |---|---|---|---|---|---|
-| Before, step 1 | not yet run | not yet run | not yet run | not yet run | not yet run |
-| After, step 5 | not yet run | not yet run | not yet run | not yet run | not yet run |
+| Before | `kaan-kanadasi/doc-tracker-model-fixtures` | `c8058c2` | 5.43 s | 1.05 s | 1.05 s |
+| After | `kaan-kanadasi/doc-tracker-model-fixtures` | `c8058c2` | 1.72 s | 0.44 s | 0.45 s |
+| Before | `psf/requests` | `76dfda3` | 1.12 s | 1.19 s | 1.57 s |
+| After | `psf/requests` | `76dfda3` | 1.18 s | 0.41 s | 0.47 s |
+| Before | `django/django` | `f608b24` | 19.41 s | 17.90 s | 16.66 s |
+| After | `django/django` | `f608b24` | 17.74 s | **0.57 s** | **0.54 s** |
+
+What the numbers say. A warm check of `django/django` went from 17.28 s, the mean of the two warm runs
+before, to 0.55 s: **31 times faster, 97% less time**. `psf/requests` went from 1.38 s to 0.44 s (3.1
+times) and the fixture repository from 1.05 s to 0.44 s (2.4 times). The gain grows with the repository,
+because what the cache removes is the blobless clone, and that is the part that scales with a repository's
+history.
+
+A cold check is unchanged, as the design intends: 17.74 s against 19.41 s for `django/django` is the same
+clone, inside the run-to-run spread of this connection. So the cache is worth what a repository is checked
+more than once, which is every repository the tool watches, and a tester run that asks about one fixture
+repository ten times in a row.
+
+Two honest limits on these numbers. They are local, not Railway: the Railway timing needs the deploy and
+stays in the W3-9 row, and it is also the open half of `docs/base/phase4.md` item #22. And none of the
+three repositories has a committed `/models`, so each check ends in `MODELS_NOT_FOUND` after the clone and
+the diff; that isolates exactly what this Epic changes, the fetch, but it leaves out the regenerate-and-
+compare work a repository with models would also do, which the cache does not speed up at all.
 
 ## Out of scope
 
@@ -164,6 +189,15 @@ Each question the draft could not answer, one per line.
 - Should `/models/view`, which is heavier than a check and clones the same way, keep sharing the repository lock with real checks? Settled by the code and the models, yes: the route opens the same `fetch()` context on the same cache directory (`Source/GitHub_Connector/api.py:191`), so the lock belongs to the directory and not to the route, and the view already ranks with real checks for every hosted limit — it is one of the three routes that clone through `GitHub_Connector.fetch` (`docs/diagrams/data-flow.md:87`) and it waits for the same 2 slots under the same deadline (`docs/diagrams/behavior.md:90`; `docs/base/specifications.md:614-615`).
 
 ## Review
+
+RATIFY · design-reviewer at 546ebd0 · 2026-12-11
+
+- The blocking finding of the review at `d1113db` is resolved, and it is answered where it was raised. Step 6's `behavior.md` bullet and `DESIGN.md`'s Models bullet no longer claim `:83` and `:127` stay true: both now say the 404 row and its premise give a clone as the cause of `REPOSITORY_NOT_FOUND`, that a cached repository never clones, so the refresh is the other way in and is what keeps the contract's 404; and `:128` gains an unreachable short SHA as the second way into `COMMIT_NOT_FOUND`. Step 6's `data-flow.md` bullet names `:110` with both the repository lock and the refresh. Asked whether that is specific enough to edit by, with a grep that cannot police prose: yes — for each of the four lines the step names the proposition to add, not merely the line. A builder writing `the clone or the refresh exits with an error, whatever the cause` at `:83`, `A clone or a refresh that exits non-zero is 404 REPOSITORY_NOT_FOUND` at `:127`, `or a short SHA that resolves in the kept store but that no refreshed reference contains` at `:128`, and `waits for a slot, then for the repository's lock, within the same deadline, then refreshes the kept clone or clones when there is none` at `:110` would be following the step, not guessing. One nicety while editing `:127`: its second sentence, "A clone that runs out of time is a 500", holds of a refresh cut off by the deadline for the same reason and through the same code (`Source/GitHub_Connector/fetch.py:171-182`), which the 500 row at `:85` already covers generically.
+- Asked whether step 3's "skip the refresh when this context has just cloned" opens a gap: it does not, and the reason is stronger than the absence of one. The skip makes the cold path byte-for-byte what the code does today — clone, then resolve — so it can open no gap today's code does not already have. I checked the three things the refresh would otherwise have done, on a just-made `git clone --filter=blob:none --no-checkout` at git 2.50.1: `refs/heads/main` already equals `refs/remotes/origin/main`, so there is nothing to fast-forward; `git fetch --prune --dry-run origin` prints nothing, so there is nothing to prune; and the clone already holds every reference the reachability rule tests against — `refs/remotes/origin/HEAD`, `refs/remotes/origin/main`, a second branch at `refs/remotes/origin/dev` and an annotated `refs/tags/v1` — with `for-each-ref --contains --count=1` finding both a commit on the non-default branch and a commit reachable only through the tag. One implementation caveat: "just cloned" has to be a flag local to that context, not a property of the directory such as a fresh modification time, or a later context that found a half-made directory could skip a refresh it needs; step 4's reclone of a directory without `clone/.git` and this flag then compose safely. The skip also retires the last risk I had flagged against `test_one_read_leaves_exactly_two_promisor_packs`: with no refresh on the cold path, that test's clone-plus-one-read still leaves exactly 2 promisor packs, as it does today.
+- Every claim in both files holds on disk at `546ebd0`, where nothing under `Source/` or `tests/` has changed from `main` (`git diff --name-only 0ff024b 546ebd0 -- Source tests` prints nothing; the branch touches the two Epic files and `docs/state/WORK-ITEMS.md`). The five non-blocking notes are taken up and each one's evidence checks out: step 2's fixture clears the `@lru_cache` on both sides of its `yield` (`settings.py:46`; the dance at `tests/connector/test_fetch.py:62`, `:64`, and the same in the function-scoped `service` fixture at `tests/connector/test_model_golden.py:44-51`, whose module-scoped neighbour touches no settings); step 3 runs the reachability test after `rev-parse`, on the full SHA, treating a non-zero exit as "not found", with the 129 and `malformed object name` behaviour and the 404-becomes-500 consequence written in and cited correctly (`docs/contract/spec-v1.1.md:64`, "Unknown commit → 404 COMMIT_NOT_FOUND"; T-13 at `docs/contract/pod-contract.md:181`); step 3 records that an annotated tag counts; Out of scope names `docs/base/overview_phase4.html` at `:905`, `:914`, `:1435`, `:1437` and `:1552`, all five of which say what they are cited for, and leaves the page alone consciously under `docs/README.md:19`; and the W3-9 row now cites the `Dockerfile` CMD, which passes no `--workers`, with `CLAUDE.md`'s Commands, keeping `docs/proposals/docker/docker.md:82` only for what it does say. No count moved and the arithmetic still adds up: 6 + 4 + 3 = 13 new, 6 + 6 = 12 for step 2, 10 for step 3, 13 for step 4, 444 + 13 = 457 for Done line 5, 13 for Done line 6, 6 for Done line 7, 1 for Done line 10, 2 for Done line 11, 3 for E06-3. The `-k` line is byte-identical to the one I ran at `d1113db`, where it gave `no tests collected (444 deselected) in 80.74s`, and no test name moved in this commit, so it still covers all 13 new names and collides with none. The step 6 and Done line 13 pipeline runs on this checkout's `grep` and on `/usr/bin/grep`, and prints the six old phrases today (eight matches, "fresh clone" three times). Everything else I verified at `c13261f` and `d1113db` stands: every `file:line` in Relies on, Facts, the steps, the Done criteria and every `DESIGN.md` premise; `ruff check` → `All checks passed!` and `PYTHONPATH=Source lint-imports` → `Contracts: 5 kept, 0 broken.`, with no file under `Source/` moved since; and the four git premises I re-ran — the stale local head, `for-each-ref --contains` on an unreachable commit and on an annotated tag, a refresh against a deleted remote exiting 128, and a no-op refresh adding no promisor pack.
+- Open questions: both lines carry the answers and the sources settled at `c13261f`, unchanged. Neither needs a row, `git grep -n "E06" -- docs/decisions/OPEN-DECISIONS.md` prints nothing, so Done line 3 holds, and no contract contradiction is left to record, the no-network call having been withdrawn.
+- Form: the filled-copy grep of `docs/templates/README.md` prints nothing for `EPIC.md` and for `DESIGN.md`; every step names its files, one check command with the output that means done, and its trailer; every Done line but line 4, the human's, is a command with its expected output; `DESIGN.md` sits beside this file, as two changed models require; the W-row and the Epic name each other (`docs/state/WORK-ITEMS.md:200`); and nothing contradicts a higher level of the authority order — the contract's 404 and 404-for-an-unknown-commit are both kept, the one spec line this Epic makes untrue is named in step 6 with Done line 2 expecting it, and REQ-07 is argued from the refresh and the reachability rule rather than from immutability.
+- Code may start, at step 1, on this branch, one commit per step with its `Step: i/N` trailer, and no pull request until the last step is committed (`docs/epics/README.md`, lifecycle 3; R7). For the builder, in one place: the three notes above — the `:127` time-out sentence, the "just cloned" flag being local to the context, and the reachability test's reference scope being the remote references and tags, which is what a fresh clone holds.
 
 Revised after the verdict below, at the commit that follows `d1113db`. The one blocking finding is answered: step 6 and `DESIGN.md` no longer claim `behavior.md:83` and `:127` stay true, and both now name `:83`, `:127`, `:128` and `data-flow.md:110` among the lines the Epic rewrites, since a cached repository never clones and the refresh becomes the way into that 404. The non-blocking notes are taken up as well: step 2's fixture calls `get_settings.cache_clear()` on both sides of its `yield`, without which the `@lru_cache` makes it a no-op; step 3 runs the reachability test on the resolved 40-character SHA and treats a non-zero exit as "not found", so an unresolved abbreviation stays a 404 rather than becoming a 500; step 3 skips the refresh when the same context has just cloned; and Out of scope now says, consciously, that `docs/base/overview_phase4.html` keeps its retired claims at level 8. The W3-9 row's `docker.md:82` citation is corrected in the same commit. No count moves: 13 new tests, 12 for step 2, 10 for step 3, 13 for step 4, 457 for Done line 5. The next reviewer writes its verdict above this paragraph.
 
