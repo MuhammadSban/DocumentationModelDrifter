@@ -54,4 +54,4 @@ The audit ran on a clean checkout of the implementation head `2afb96a`. CI passe
 - The spec, structural guide and three diagrams describe shared parsing and Go extraction. The open decisions log had no E29 entry.
 - The 8 Go fixture tests, 4 pinned Go corpus tests and 221 regression tests passed. The regression run included the contract goldens with `CI=true`.
 
-The closeout PR tracks human acceptance and the required W5-2 seam review. PR #106 has no submitted review. [closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)
+On 2026-12-13, Barshan confirmed that a human reviewed the W5-2 shared extraction seam. [Closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)
