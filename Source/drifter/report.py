@@ -204,7 +204,7 @@ def _capped(findings: list[tuple[str, str, str | None]]) -> list[str]:
     # level with more shows its first 9 and says how many it left out
     lines = []
     for level in ("error", "warning", "notice"):
-        own = [finding for finding in findings if finding[0] == level]
+        own: list[tuple[str, str, str | None]] = [finding for finding in findings if finding[0] == level]
         if len(own) > ANNOTATIONS:
             more = f"… and {len(own) - ANNOTATIONS + 1} more, see the job summary"
             own = [*own[: ANNOTATIONS - 1], (level, more, None)]

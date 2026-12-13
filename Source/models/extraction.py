@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib import import_module, resources
 from pathlib import PurePosixPath
+from typing import cast
 
 from tree_sitter import Language, Node, Parser, Query, QueryCursor, Tree
 
@@ -100,7 +101,9 @@ def _registry() -> dict[str, LanguageRow]:
 
 def _compile_query(language: Language, source: str) -> Query:
     query = Query(language, source)
-    unknown = {query.capture_name(index) for index in range(query.capture_count)} - VOCABULARY
+    # Read the integer property exposed by the pinned Tree-sitter runtime.
+    capture_count = cast(int, query.capture_count)
+    unknown = {query.capture_name(index) for index in range(capture_count)} - VOCABULARY
     if unknown:
         raise ValueError(f"unknown structural query captures: {', '.join(sorted(unknown))}")
     return query
@@ -298,7 +301,7 @@ def _lua_at_file_level(node: Node) -> bool:
 
 def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredFile:
     captured: dict[tuple[int, int], _Captures] = {}
-    imports = set()
+    imports: set[str] = set()
     base_name = _ruby_constant if row.name == "Ruby" else _text
     declaration_name = _lua_name if row.name == "Lua" else _text
     for _, matches in QueryCursor(query).matches(root):
@@ -333,26 +336,32 @@ def _definition_facts(root: Node, query: Query, row: LanguageRow) -> RegisteredF
         if php_scopes is not None:
             declaration = definition.node
             if kind == "method":
-                declaration = declaration.parent.parent
-            scope = php_scopes.get(declaration.start_byte)
-            if scope is None:
+                declaration_list = declaration.parent
+                owner = declaration_list.parent if declaration_list is not None else None
+                if owner is None:
+                    continue
+                declaration = owner
+            php_scope = php_scopes.get(declaration.start_byte)
+            if php_scope is None:
                 continue
-            name = scope.qualify(name)
-            bases = tuple(sorted({scope.resolve(base) for base in definition.bases}))
+            name = php_scope.qualify(name)
+            bases = tuple(sorted({php_scope.resolve(base) for base in definition.bases}))
         params = tuple(param for _, param in sorted(definition.params.items()))
         if ruby_scopes is not None:
-            scope = ruby_scopes.get(definition.node.start_byte)
-            if scope is None:
+            ruby_scope = ruby_scopes.get(definition.node.start_byte)
+            if ruby_scope is None:
                 continue
             if kind == "class":
                 name = _ruby_constant(definition.node.child_by_field_name("name"))
-                bases = tuple(candidate for base in sorted(definition.bases) if base for candidate in scope.candidates(base))
+                bases = tuple(
+                    candidate for base in sorted(definition.bases) if base for candidate in ruby_scope.candidates(base)
+                )
             else:
-                kind = "method" if scope.owners else "function"
-                if scope.singleton:
+                kind = "method" if ruby_scope.owners else "function"
+                if ruby_scope.singleton:
                     name = f"self.{name}"
                 params = _ruby_params(definition.node)
-            name = scope.qualify(name)
+            name = ruby_scope.qualify(name)
         if row.name == "Lua":
             if not _lua_at_file_level(definition.node):
                 continue

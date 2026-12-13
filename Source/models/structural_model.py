@@ -97,7 +97,7 @@ def generate_structural(files: dict[str, str] | Facts, verbosity: int = FULL) ->
         nodes[mod] = {"file": path, "id": mod, "kind": "module"}
         for definition in extracted.definitions:
             node_id = f"{mod}:{definition.name}"
-            node = {"file": path, "id": node_id, "kind": definition.kind}
+            node: dict[str, str | bool | list[str]] = {"file": path, "id": node_id, "kind": definition.kind}
             if definition.kind != "class":
                 node.update({"async": False, "decorators": [], "params": list(definition.params)})
             nodes[node_id] = node

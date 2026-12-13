@@ -19,9 +19,10 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 
-import jsonschema  # type: ignore[import-untyped]
+from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
+from jsonschema.exceptions import best_match  # type: ignore[import-untyped]
 
 from models.common import JAVASCRIPT_EXTENSIONS, ParseFailed, glob, write_model
 from models.behavioral_model import generate_behavioral
@@ -714,12 +715,12 @@ def _element_rule(path: str, model: object) -> None:
             seen.add(element["id"])
 
 
-def _schema_rule(name: str, model: object) -> None:
+def _schema_rule(name: str, model: Any) -> None:
     # rejects a model that breaks its <name>.schema.json in the models package. All four files have
     # one, so a missing schema raises as a packaging fault, never INVALID_MODELS (model-seam.md)
     schema = resources.files("models") / name.replace(".json", ".schema.json")
-    validator = jsonschema.Draft202012Validator(json.loads(schema.read_text("utf-8")))
-    error = jsonschema.exceptions.best_match(validator.iter_errors(model))
+    validator = Draft202012Validator(json.loads(schema.read_text("utf-8")))
+    error = best_match(validator.iter_errors(model))
     if error is not None:
         where = "/".join(str(p) for p in error.absolute_path) or "top level"
         raise DriftError("INVALID_MODELS", f"models/{name} breaks its schema at {where}: {error.message}")

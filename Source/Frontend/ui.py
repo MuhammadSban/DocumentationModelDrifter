@@ -79,9 +79,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def log_message(self, fmt: str, *args) -> None:
+    def log_message(self, format: str, *args) -> None:
         # keeps the console readable, one line per request without the date prefix
-        print(f"  {fmt % args}")
+        print(f"  {format % args}")
 
 
 def main() -> None:
