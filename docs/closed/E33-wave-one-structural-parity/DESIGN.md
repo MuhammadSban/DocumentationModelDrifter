@@ -1,6 +1,6 @@
 # Wave-one structural adapter design
 
-Epic `docs/epics/E33-wave-one-structural-parity/EPIC.md`
+Epic `docs/closed/E33-wave-one-structural-parity/EPIC.md`
 
 ## Intended structure
 
