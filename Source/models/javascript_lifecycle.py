@@ -314,6 +314,8 @@ class _Lifecycle:
 
     def _expression(self, node, root, states, stack):
         node = _unwrap(node)
+        if node is None:
+            return self.unknown
         if node.type == "assignment_expression":
             left, right = (node.child_by_field_name(side) for side in ("left", "right"))
             if _written_property(left) == (root, self.field):

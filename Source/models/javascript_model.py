@@ -302,7 +302,7 @@ def _class_symbol_transitions(members, tables):
             if len(args) != 1:
                 continue
             name = _member(node.child_by_field_name("function"), "this")
-            if name not in setters:
+            if name is None or name not in setters:
                 continue
             field, table, before = setters[name]
             after = tables[table].get(_member(args[0], table))
@@ -486,7 +486,10 @@ class _Lower:
                 parameter = parameter.child_by_field_name("left")
             args.append(ast.arg(arg=_compact(parameter)))
         body = node.child_by_field_name("body")
-        statements = self.body(body) if body is not None and body.type == "statement_block" else [ast.Return(value=self.expression(body))]
+        statements: list[ast.stmt] = (
+            self.body(body) if body is not None and body.type == "statement_block"
+            else [ast.Return(value=self.expression(body))]
+        )
         kind = ast.AsyncFunctionDef if any(child.type == "async" for child in node.children) else ast.FunctionDef
         return kind(name=name, args=ast.arguments(posonlyargs=[], args=args, vararg=None, kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[]),
                     body=statements, decorator_list=[], returns=None, type_comment=None, type_params=[])
@@ -505,7 +508,7 @@ class _Lower:
                 if item.type == "method_definition":
                     method = self.function(item, _text(label))
                     if _text(label) in transitions:
-                        method.javascript_symbol_transitions = sorted(transitions[_text(label)])
+                        setattr(method, "javascript_symbol_transitions", sorted(transitions[_text(label)]))
                     members.append(method)
                 elif item.type == "field_definition":
                     value = item.child_by_field_name("value")
@@ -549,7 +552,7 @@ class _Lower:
                             and declaration.parent.type == "program"):
                         reducer = _boolean_reducer(value)
                         if reducer is not None:
-                            function.javascript_reducer = reducer
+                            setattr(function, "javascript_reducer", reducer)
                     return [function]
                 if value.type in CLASSES:
                     return [self.class_(value, _text(name))]
@@ -610,14 +613,13 @@ class _Lower:
             member = ast.Attribute(value=self.expression(node.child_by_field_name("object")),
                                    attr=_text(property_name), ctx=ast.Load())
             # marks plain JavaScript properties, preserving the attribute for import resolution
-            member.javascript_member = (
-                property_name is not None and property_name.type == "property_identifier" and "\\" not in member.attr
-            )
+            is_plain = property_name is not None and property_name.type == "property_identifier" and "\\" not in member.attr
+            setattr(member, "javascript_member", is_plain)
             return member
         if kind == "subscript_expression":
             member = ast.Subscript(value=self.expression(node.child_by_field_name("object")),
                                    slice=self.expression(node.child_by_field_name("index")), ctx=ast.Load())
-            member.javascript_member = True
+            setattr(member, "javascript_member", True)
             return member
         if kind == "binary_expression":
             operator = _text(node.child_by_field_name("operator"))
