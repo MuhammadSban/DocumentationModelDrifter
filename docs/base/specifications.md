@@ -171,6 +171,10 @@ maintenance obligation in Article 53(1)(a) and the design content in Annex XI.
 
 [Verification evidence for REQ-02](requirements-to-tests.md#req-02-verification)
 
+In `v1.3.0`, behavioral drift covers the state transitions recognized by the generator in
+Python, JavaScript and Go. PHP, Ruby and Lua contribute structural elements only. See
+[the behavioral coverage risk](#priority-2-behavioral-coverage) for the limits of this evidence.
+
 #### REQ-03 - Keep people in charge of accepting drift
 
 A false answer asks a person for a decision and is never resolved by the tool. A person accepts
@@ -803,10 +807,15 @@ narrows the models through the scope or by dropping kinds of element.
 
 #### Priority 2: behavioral coverage
 
-The behavioral model only captures the patterns this specification defines. A repository without
-them gets an empty model whose list of differences is always empty. Investigation: run the
-generators on the fixture repository and on two or three real Python repositories in Phase 4. If
-most come back empty, Team 15 decides whether to add a broader pattern.
+The behavioral model captures the patterns documented in [behavioral.md](behavioral.md).
+A source change outside those patterns may leave the generated behavioral model unchanged.
+An empty generated model gives zero behavioral differences when the committed baseline is also
+empty. In `v1.3.0` the parity tests recover all nine expected transitions in each of Python,
+JavaScript and Go. A scan of Drifter's 33 in-scope source files produced five states and three
+transitions. That scan counts model elements. Estimating coverage on other repositories requires
+the broader experiment tracked by N1. N2 tracks the choice between generated and authored models.
+[Validation evidence](requirements-to-tests.md#req-02-verification) ·
+[Open decisions](../decisions/OPEN-DECISIONS.md#not-yet-in-a-wave)
 
 #### Priority 3: determinism across environments
 
