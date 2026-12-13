@@ -1,6 +1,6 @@
 # E28: Mine JavaScript connection lifecycle transitions
 
-Status: ratified · Owner: Barshan
+Status: closed · Owner: Barshan
 
 W-row: W5-3-JS connection lifecycle in `docs/state/WORK-ITEMS.md` · Branch: `E28-javascript-connection-lifecycle`
 
@@ -44,3 +44,12 @@ RATIFY · design-reviewer at b168164 · 2026-12-11
 - The pinned benchmark names four ws transitions alongside the five covered by the reducer and guarded private-method rules. The queue records E28 as a follow-up to E27. The step adds offline checks for those four paths and the Done criteria keep the pinned score and zero-extra requirement (`docs/research/javascript_behavioral_coverage.py:11`, `docs/research/javascript_behavioral_coverage.py:53`, `docs/state/WORK-ITEMS.md:21`).
 - The mining stays inside the behavioral generator. Its inputs, element IDs, schema and the part boundaries in the model seam still apply, so this Epic needs no separate design file. O4 and INV-1 remain in force (`docs/diagrams/model-seam.md:5`, `docs/base/specifications.md:238`, `docs/invariants/INVARIANTS.md:16`, ruling O4).
 - The filled-copy check found no placeholders. No open question requires a human ruling.
+
+## Audit
+
+The audit ran on a clean checkout of the implementation head `a894828`. CI passed at that commit. [PR #105](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/105) · [CI run 48901497124](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/48901497124)
+
+- The specification diff was empty and the open decisions log had no E28 entry.
+- The pinned JavaScript benchmark recovered all 9 transitions with zero extras.
+
+The closeout PR tracks human acceptance. [closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)

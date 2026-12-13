@@ -6,7 +6,7 @@ def generate_behavioral(files: dict[str, str]) -> dict
 
 The function reads Python, JavaScript and Go source code and returns the inferred states and transitions. The same input files always produce the same model.
 
-The shared parity fixtures recover all nine expected transitions with zero extras in Python, JavaScript and Go. E33 adds structural adapters for PHP, Ruby and Lua. Their behavioral adapters follow the structural release. TypeScript, Scala and Rust are in wave two. Each behavioral adapter supplies the ordered statements the shared miner needs. [Parity fixtures](../../tests/behavioral/test_language_parity.py) · [Language rollout evidence](../reports/phase6/evidence/language-rollout-follow-up.md) · [Shared behavioral model ruling](../decisions/RULED/O4-behavioral-models-are-inherited.md)
+The shared parity fixtures recover all nine expected transitions with zero extras in each of Python, JavaScript and Go. E33 adds structural adapters for PHP, Ruby and Lua. In `v1.3.0` those files contribute structural elements and contribute no states or transitions. Behavioral adapters for those languages are follow-up work under O4. Each behavioral adapter supplies the ordered statements the shared miner needs. [Parity fixtures](../../tests/behavioral/test_language_parity.py) · [Language rollout evidence](../reports/phase6/evidence/language-rollout-follow-up.md) · [Shared behavioral model ruling](../decisions/RULED/O4-behavioral-models-are-inherited.md)
 
 The generator writes `schema_version` 1 for string-only output, including an empty model, and 2 when a state has a Boolean value. Readers accept both. The ID scheme preserves the JSON type of the value, so `true` and `"true"` are distinct and existing string IDs stay stable. Snippet goldens in `tests/behavioral/test_behavioral_model.py` lock the v1 output. The Boolean reducer regression checks v2 against the schema, and the drift check compares both versions by element ID. Expanding which source patterns are recognized may add elements and requires regenerating affected baselines. The spec wins where this file disagrees with it.
 
@@ -90,7 +90,7 @@ A value holding quotes or commas is escaped inside the array, so two different s
 The miner does not see:
 
 - `else` branches (except an `else:` holding only an `if`, see rule 3), conditions nested inside another condition or loop, and general exception handling beyond rule 7;
-- compound conditions beyond rule 3, including source disjunctions, calls in the condition, and chained comparisons, as well as `!=`, `in`, and `match`;
+- compound conditions beyond rule 3, including source disjunctions, calls in the condition, and chained comparisons, plus `in`, `match`, and inequalities outside the supported exit guards and JavaScript lifecycle rules;
 - computed or unresolved state values such as `make()` and enum members declared with `auto()`;
 - aliases (`s = self.status`), computed keys, and attribute forms beyond direct `self.<attr>` and plain dot properties on a local JavaScript object;
 - any function containing `global` or `nonlocal`;

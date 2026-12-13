@@ -1,6 +1,6 @@
 # E27: Mine guarded JavaScript Symbol state transitions
 
-Status: ratified · Owner: Barshan
+Status: closed · Owner: Barshan
 
 W-row: W5-3-JS follow-up in `docs/state/WORK-ITEMS.md` · Branch: `E27-guarded-javascript-symbol-states`
 
@@ -43,3 +43,12 @@ RATIFY · design-reviewer at b968acf · 2026-12-11
 - The pinned JavaScript benchmark scores two Redux edges, three guarded p-cancelable edges and four ws edges. The new rule targets the three p-cancelable edges and reuses the current state and transition representation (`docs/research/javascript_behavioral_coverage.py:29`, `docs/base/behavioral.md:44`).
 - The model seam leaves mining rules to the generator, and the specification delegates those rules to the behavioral format document. The change requires no new boundary, invariant, diagram or schema. The shared generator remains in place, consistent with O4, and the broader choice in N2 remains open (`docs/diagrams/model-seam.md:5`, `docs/base/specifications.md:235`, `docs/invariants/INVARIANTS.md:16`).
 - The work queue links the new Epic, the filled-copy check found no placeholders, and the planned step names the files, regression command and trailer (`docs/state/WORK-ITEMS.md:20`).
+
+## Audit
+
+The audit ran on a clean checkout of the implementation head `b168164`. CI passed at that commit. [PR #104](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/104) · [CI run 48899924841](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/48899924841)
+
+- The specification diff was empty and the open decisions log had no E27 entry.
+- The pinned JavaScript benchmark recovered 5 of 9 transitions with zero extras.
+
+The closeout PR tracks human acceptance. [closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)

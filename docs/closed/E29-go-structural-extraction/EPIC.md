@@ -1,6 +1,6 @@
 # E29: Add Go structural extraction
 
-Status: ratified · Owner: Barshan
+Status: closed · Owner: Barshan
 
 W-rows: W5-2 and W5-3 in `docs/state/WORK-ITEMS.md` · Branch: `E29-go-structural-extraction`
 
@@ -46,3 +46,12 @@ RATIFY · design-reviewer at 9c7be8a · 2026-12-11
 - Go is in the first rollout wave, and the release prerequisite has been met. The first slice supplies structural definitions and preserves the existing model schema. The applicable rulings cover duplicate IDs, syntax failure, import edges, and the later behavioral work (LANG-1, LANG-2, O1–O4, `docs/state/WORK-ITEMS.md:241`).
 - The design preserves size, encoding and syntax failure order and resolves bindings for each effective scope while sharing the underlying parsed files. Both diagram updates and the team's review before merge are included (`Source/drifter/check.py:484`, `docs/state/WORK-ITEMS.md:262`, `DESIGN.md`).
 - Done criteria 5–7 require vocabulary, declaration coverage, conformance, pinned reference checkouts and contract goldens. Run the golden check with `CI=true` so an unreachable fixture fails the check (`docs/state/WORK-ITEMS.md:263`, `tests/fixture_access.py:23`).
+
+## Audit
+
+The audit ran on a clean checkout of the implementation head `2afb96a`. CI passed at that commit. [PR #106](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/106) · [CI run 48921224014](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/48921224014)
+
+- The spec, structural guide and three diagrams describe shared parsing and Go extraction. The open decisions log had no E29 entry.
+- The 8 Go fixture tests, 4 pinned Go corpus tests and 221 regression tests passed. The regression run included the contract goldens with `CI=true`.
+
+On 2026-12-13, Barshan confirmed that a human reviewed the W5-2 shared extraction seam. [Closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)

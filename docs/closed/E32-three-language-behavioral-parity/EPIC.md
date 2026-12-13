@@ -1,6 +1,6 @@
 # E32: Check behavioral parity in Python, JavaScript and Go
 
-Status: ratified · Owner: Barshan
+Status: closed · Owner: Barshan
 
 W-row: W5-3 behavioral parity in `docs/state/WORK-ITEMS.md` · Branch: `E32-three-language-behavioral-parity`
 
@@ -45,3 +45,12 @@ RATIFY · design-reviewer at `62d9b21` · 2026-12-12
 - The shared parse and miner satisfy O4, with Go structural support already merged. This slice leaves N2 open and uses the existing version 2 Boolean state type (`Source/models/behavioral.schema.json:37`).
 - O1 applies to the reused structural identities. The normalizer stays in the models layer under INV-3, and the exact parity cases and deterministic contract goldens cover INV-1 (`docs/diagrams/dependency.md:76`, `docs/invariants/INVARIANTS.md:16` and `:18`).
 - The Go grammar check selects an existing conformance test (`tests/languages/test_go.py:24`). The proposed parity test checks the expected pairs and excludes extra output. The independent JavaScript benchmark covers its original inputs, and no E32 row is pending in the decision log.
+
+## Audit
+
+The audit ran on a clean checkout of the implementation head `0c5e4f4`. CI passed at that commit. [PR #110](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/110) · [CI run 48941004864](https://github.com/MuhammadSban/DocumentationModelDrifter/actions/runs/48941004864)
+
+- The spec, behavioral guide and two diagrams describe the new Go patterns and existing schema. The open decisions log had no E32 entry.
+- All 251 regression tests passed with the pinned Go corpus. The separate JavaScript benchmark recovered all 9 transitions with zero extras.
+
+The closeout PR tracks human acceptance. [closeout PR #115](https://github.com/MuhammadSban/DocumentationModelDrifter/pull/115)
