@@ -11,8 +11,8 @@ classDiagram
 
     class scope["scope.json"] {
         picks generator input, sets model parameters
-        include: committed source patterns, new defaults can include JavaScript
-        exclude: tests, plus vendored folders in a new JavaScript scope
+        include: committed source patterns or defaults selected by init
+        exclude: language-specific test, fixture and vendor patterns for a new scope
         verbosity: 1 to 4, absent means 4
         volatility: 1 to 4, absent means 1, a check parameter
         defaults written by init
@@ -35,7 +35,7 @@ classDiagram
         what may happen, in what order
         states: id, kind, file, machine, variable, value
         transitions: id, kind, file, source, target, trigger, guard
-        string values of a local or self attribute
+        string or Boolean values of supported variables
         settled in behavioral.md
         schema: behavioral.schema.json
     }
@@ -56,7 +56,11 @@ classDiagram
 
 ## The verbosity ladder
 
-For a repository without a committed scope, `init` keeps the existing Python-only defaults when no JavaScript is present. Otherwise it includes `.py`, `.js`, `.mjs`, `.cjs`, `.jsx` and excludes `tests/**` plus `node_modules`, `vendor` and `third_party` at any depth. A committed scope, including `{}` and its legacy defaults, is never widened automatically. JavaScript uses the same verbosity ladder and ownership rules.
+For a repository without a committed scope, `init` starts with `**/*.py` and excludes `tests/**`.
+It adds the JavaScript extensions (`.js`, `.mjs`, `.cjs`, `.jsx`) or a Go, PHP, Ruby, or Lua pattern
+when eligible files are present. The new scope includes the corresponding exclusions for tests,
+fixtures, or vendored code. A committed scope, including `{}` and its legacy defaults, is used
+as supplied. See [the scope specification](../base/specifications.md#32-the-three-models-and-the-system-model) for the exact patterns.
 
 `scope.json`'s `verbosity` says how much of the code `structural.json` describes. Each level keeps everything the level below it keeps, so a level is a subset of the one above. An absent key means 4, which is what the generator wrote before the parameter existed, so a repository that declares none holds byte-identical models. `drifter init --verbosity` sets it before the first model is generated; afterwards `drifter update --verbosity` changes it, regenerating at the new level and making it the baseline.
 
